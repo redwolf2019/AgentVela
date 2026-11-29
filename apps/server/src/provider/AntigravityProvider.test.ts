@@ -284,8 +284,8 @@ describe("Antigravity model catalog", () => {
         ],
       },
       new Map([
-        ["claude", thinking("low")],
-        ["plain", null],
+        ["claude", [thinking("low")]],
+        ["plain", []],
       ]),
     );
     const thinkingOf = (slug: string) =>
@@ -336,8 +336,8 @@ describe("Antigravity model catalog", () => {
       models: buildAntigravityModelsFromSession(
         setup,
         new Map([
-          ["carbon", thinking(["low", "medium", "high"])],
-          ["fixed", null],
+          ["carbon", [thinking(["low", "medium", "high"])]],
+          ["fixed", []],
         ]),
       ),
     } satisfies ServerProvider;
@@ -345,7 +345,7 @@ describe("Antigravity model catalog", () => {
     const restarted = {
       ...provider,
       checkedAt: "2026-11-23T01:00:00.000Z",
-      models: buildAntigravityModelsFromSession(setup, new Map([["neon", deep]])),
+      models: buildAntigravityModelsFromSession(setup, new Map([["neon", [deep]]])),
     } satisfies ServerProvider;
 
     const merged = mergeProviderSnapshot(probed, restarted);

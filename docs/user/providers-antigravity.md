@@ -27,7 +27,8 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 
 ## Models, planning, and goals
 
-- Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account.
+- Models (including Claude and GPT when included in your plan), thinking levels, and other model options come from `agy acp` for your Antigravity account.
+  - **Orchestrator models**: `agy acp` does not yet expose thinking levels or Planner/Executor controls for Orchestrator models (those are only in the standalone `agy` CLI). AgentVela shows them once `agy acp` exposes them as session config options.
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
 - **Native goals**: Send `/goal <objective>` when supported by your runtime. Use **Stop** to interrupt, then tell Antigravity to stop pursuing it before starting new work (`pause`/`resume`/`clear` are not supported).

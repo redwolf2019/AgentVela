@@ -9,7 +9,6 @@ import {
   type ServerProviderModel,
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
-import { createModelCapabilities } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -24,7 +23,6 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { parseSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
-import { acpProviderOptionDescriptors } from "@t3tools/provider-acp/server/sessionConfig";
 import {
   DeferringFailedCheck,
   makeManagedServerProvider,
@@ -39,9 +37,13 @@ import {
   type ServerProviderDraft,
 } from "@t3tools/provider-core/server/snapshotProbe";
 
-import { antigravityThinkingConfig } from "./acp/AntigravityAcpSupport.ts";
+import {
+  antigravityModelCapabilities,
+  antigravityModelConfigOptions,
+  mergeLiveAntigravityModelConfigOptions,
+  type AntigravityModelConfigOptions,
+} from "./acp/AntigravityModelOptions.ts";
 
-const EMPTY_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
 const MAX_WORKSPACE_SNAPSHOTS = 32;
 const HEALTH_CHECK_TIMEOUT_MS = 90_000;
 const SIGN_IN_MESSAGE = "Sign in with Google to use Antigravity.";
@@ -53,37 +55,6 @@ type SessionSetupResult = Pick<
   "configOptions" | "models"
 >;
 
-type ThinkingConfig = NonNullable<ReturnType<typeof antigravityThinkingConfig>>;
-
-/** Thinking options each model reported when selected; `null` means it has none. */
-export type AntigravityThinkingLevels = ReadonlyMap<string, ThinkingConfig | null>;
-
-function thinkingCapabilities(config: ThinkingConfig | null | undefined) {
-  const descriptor = config
-    ? acpProviderOptionDescriptors({ configOptions: [config], modeState: undefined })[0]
-    : undefined;
-  if (descriptor?.type !== "select") return EMPTY_MODEL_CAPABILITIES;
-  return createModelCapabilities({ optionDescriptors: [descriptor] });
-}
-
-function selectOptionValues(config: ThinkingConfig): ReadonlyArray<string> {
-  return config.options.flatMap((entry) =>
-    "value" in entry ? [entry.value] : entry.options.map((option) => option.value),
-  );
-}
-
-function mergeLiveThinkingConfig(
-  existing: ThinkingConfig | null | undefined,
-  next: ThinkingConfig | null,
-): ThinkingConfig | null | undefined {
-  if (existing === undefined) return undefined;
-  if (next === null) return null;
-  if (existing === null) return undefined;
-  return selectOptionValues(next).includes(existing.currentValue)
-    ? { ...next, currentValue: existing.currentValue }
-    : next;
-}
-
 function sessionModelSlug(setup: SessionSetupResult): string | undefined {
   const config = setup.configOptions?.find(
     (option) => option.id === "model" || option.category === "model",
@@ -93,7 +64,7 @@ function sessionModelSlug(setup: SessionSetupResult): string | undefined {
 
 export function buildAntigravityModelsFromSession(
   setup: SessionSetupResult,
-  thinkingLevels: AntigravityThinkingLevels = new Map(),
+  modelConfigOptions: AntigravityModelConfigOptions = new Map(),
   options?: {
     readonly defaultModel?: string | undefined;
     readonly authoritative?: boolean;
@@ -122,7 +93,7 @@ export function buildAntigravityModelsFromSession(
       : authoritative
         ? currentValue
         : undefined;
-  const currentThinking = antigravityThinkingConfig(setup.configOptions);
+  const currentOptions = antigravityModelConfigOptions(setup.configOptions);
   const seen = new Set<string>();
   // The agent can list two IDs under one name; label the later ones so the picker tells them apart.
   const names = new Set<string>();
@@ -134,8 +105,8 @@ export function buildAntigravityModelsFromSession(
     names.add(baseName);
     const observed =
       authoritative && entry.value === currentValue
-        ? (currentThinking ?? null)
-        : thinkingLevels.get(entry.value);
+        ? currentOptions
+        : modelConfigOptions.get(entry.value);
     return [
       {
         slug: entry.value,
@@ -144,8 +115,8 @@ export function buildAntigravityModelsFromSession(
         ...(entry.value === defaultModel
           ? { isDefault: true, aliases: [ANTIGRAVITY_DEFAULT_MODEL] }
           : {}),
-        // Levels differ per model; an unobserved model reports none so the registry keeps its cached ones.
-        capabilities: thinkingCapabilities(observed),
+        // Options differ per model; an unobserved model reports none so the registry keeps its cached ones.
+        capabilities: antigravityModelCapabilities(observed),
       },
     ];
   });
@@ -274,9 +245,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const discoveredSkills = new Map<string, ServerProvider["skills"]>();
   // Commands of folders whose draft entry a skill scan dropped, so later scans still report them.
   const workspaceCommands = new Map<string, ServerProvider["slashCommands"]>();
-  const thinkingLevels = new Map<string, ThinkingConfig | null>();
+  const modelConfigOptions = new Map<string, ReadonlyArray<EffectAcpSchema.SessionConfigOption>>();
   let defaultModelSlug: string | undefined;
-  const observeThinkingLevels = (
+  const observeModelConfigOptions = (
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
     authoritative: boolean,
   ) => {
@@ -284,14 +255,17 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       (option) => option.id === "model" || option.category === "model",
     );
     if (model?.type !== "select" || !model.currentValue) return;
-    const next = antigravityThinkingConfig(configOptions) ?? null;
+    const next = antigravityModelConfigOptions(configOptions);
     if (authoritative) {
-      thinkingLevels.set(model.currentValue, next);
+      modelConfigOptions.set(model.currentValue, next);
       return;
     }
-    const merged = mergeLiveThinkingConfig(thinkingLevels.get(model.currentValue), next);
+    const merged = mergeLiveAntigravityModelConfigOptions(
+      modelConfigOptions.get(model.currentValue),
+      next,
+    );
     if (merged !== undefined) {
-      thinkingLevels.set(model.currentValue, merged);
+      modelConfigOptions.set(model.currentValue, merged);
     }
   };
   const rememberRuntimeModes = Effect.fn("AntigravityProvider.rememberRuntimeModes")(function* (
@@ -418,7 +392,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const modelSlug = sessionModelSlug(started.sessionSetupResult);
       if (modelSlug) defaultModelSlug = modelSlug;
     }
-    observeThinkingLevels(started.sessionSetupResult.configOptions, authoritative);
+    observeModelConfigOptions(started.sessionSetupResult.configOptions, authoritative);
     const before = yield* SubscriptionRef.get(metadata);
     const supportsTextGeneration = yield* options.supportsTextGeneration;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
@@ -447,10 +421,14 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             label: options.auth?.label ?? "Google account",
           },
           checkedAt: updatedAt,
-          models: buildAntigravityModelsFromSession(started.sessionSetupResult, thinkingLevels, {
-            defaultModel: defaultModelSlug,
-            authoritative,
-          }),
+          models: buildAntigravityModelsFromSession(
+            started.sessionSetupResult,
+            modelConfigOptions,
+            {
+              defaultModel: defaultModelSlug,
+              authoritative,
+            },
+          ),
           supportedRuntimeModes,
           supportsTextGeneration,
           ...(cwd
@@ -479,10 +457,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
     update?: { readonly fromCatalogProbe?: boolean },
   ) {
-    // Only catalog probes report a model's default level; live sessions carry per-thread overrides.
+    // Only catalog probes report a model's default options; live sessions carry per-thread overrides.
     const authoritative = update?.fromCatalogProbe === true;
-    observeThinkingLevels(configOptions, authoritative);
-    const models = buildAntigravityModelsFromSession({ configOptions }, thinkingLevels, {
+    observeModelConfigOptions(configOptions, authoritative);
+    const models = buildAntigravityModelsFromSession({ configOptions }, modelConfigOptions, {
       defaultModel: defaultModelSlug,
       authoritative,
     });
@@ -559,7 +537,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     yield* rememberRuntimeModes(previousModes, RUNTIME_MODES_WITHOUT_AUTO);
     discoveredSkills.clear();
     workspaceCommands.clear();
-    thinkingLevels.clear();
+    modelConfigOptions.clear();
     defaultModelSlug = undefined;
   });
 

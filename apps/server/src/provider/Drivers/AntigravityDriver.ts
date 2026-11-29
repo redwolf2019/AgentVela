@@ -49,14 +49,13 @@ import {
   type AntigravityAuthConfig,
 } from "../antigravityAuthSupport.ts";
 import {
-  antigravityModelOptions,
   antigravityServesT3Code,
   antigravitySessionMode,
-  antigravityThinkingConfig,
   makeAntigravityAcpRuntime,
   OPEN_MODEL_ACCESS_RELEASE,
   type AntigravityAcpRuntimeInput,
 } from "../acp/AntigravityAcpSupport.ts";
+import { antigravityProbeModelSequence } from "../acp/AntigravityModelOptions.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
 import {
@@ -558,13 +557,9 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
           ? provider.onAvailableCommands(event.availableCommands)
           : Effect.void;
       }).pipe(Effect.forkScoped);
-      // Thinking levels differ per model and are reported only for the selected one.
-      const configOptions = started.sessionSetupResult.configOptions ?? [];
-      const current = configOptions.find((option) => option.id === "model")?.currentValue;
-      if (antigravityThinkingConfig(configOptions) !== undefined && typeof current === "string") {
-        for (const model of [...antigravityModelOptions(configOptions), { value: current }]) {
-          yield* runtime.setModel(model.value).pipe(Effect.ignore);
-        }
+      // Per-model config options differ per model and are reported only for the selected one.
+      for (const value of antigravityProbeModelSequence(started.sessionSetupResult.configOptions)) {
+        yield* runtime.setModel(value).pipe(Effect.ignore);
       }
       yield* runtime.drainEvents;
     }, Effect.scoped);

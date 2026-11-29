@@ -376,14 +376,10 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         for (const launch of h.launches) expect(launch.credentialKeys).toEqual([]);
         expect(h.releases).toEqual([h.first.version, h.second.version]);
         const requests = yield* h.readRequests;
-        expect(requests.map((request) => request.method)).toEqual([
-          "initialize",
-          "auth/login",
-          "session/new",
-          "initialize",
-          "auth/login",
-          "session/new",
-        ]);
+        const setOption = "session/set_config_option";
+        expect(requests.map((request) => request.method)).toEqual(
+          [1, 2].flatMap(() => ["initialize", "auth/login", "session/new", setOption, setOption]),
+        );
         expect(
           requests
             .filter((request) => request.method === "auth/login")
