@@ -43,6 +43,24 @@ import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { resolveProviderInstanceTerminalEnvironment } from "./terminal/Manager.ts";
 
+const snapshotProviderId = ProviderInstanceId.make("codex_snapshot");
+const providerSettingsWithSecretEndpoint = (url: string, token: string) => ({
+  providerInstances: {
+    [snapshotProviderId]: {
+      driver: ProviderDriverKind.make("codex"),
+      config: {},
+      environment: [
+        { name: "BASE_URL", value: url, sensitive: false },
+        { name: "API_TOKEN", value: token, sensitive: true },
+      ],
+    },
+  },
+});
+const providerSettingsEndpoint = (settings: ServerSettings) => {
+  const environment = settings.providerInstances[snapshotProviderId]?.environment;
+  return [environment?.[0]?.value, environment?.[1]?.value];
+};
+
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 const decodeServerSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings));
 const decodeServerSettingsPatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
@@ -2032,6 +2050,89 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "textGenerators.*.apiKey",
       ]);
     }),
+  );
+
+  it.effect("never pairs a settings read with the token of a save it overlapped", () => {
+    let paused:
+      | { readonly entered: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
+      | undefined;
+    let pauseNextGet: typeof paused;
+    const layerSecret = Layer.effect(
+      ServerSecretStore.ServerSecretStore,
+      Effect.map(ServerSecretStore.ServerSecretStore, (store) => ({
+        ...store,
+        set: (name: string, value: Uint8Array) =>
+          store.set(name, value).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                if (new TextDecoder().decode(value) === "new-token") pauseNextGet = paused;
+              }),
+            ),
+          ),
+        get: (name: string) =>
+          Effect.suspend(() => {
+            const held = pauseNextGet;
+            pauseNextGet = undefined;
+            return held === undefined
+              ? store.get(name)
+              : Deferred.succeed(held.entered, undefined).pipe(
+                  Effect.andThen(Deferred.await(held.release)),
+                  Effect.andThen(store.get(name)),
+                );
+          }),
+      })),
+    ).pipe(Layer.provide(ServerSecretStore.layer));
+    const layerSettings = ServerSettingsModule.layer.pipe(
+      Layer.provide(layerSecret),
+      Layer.provide(ManagedPolicy.layerTest()),
+      Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
+      Layer.provideMerge(
+        Layer.fresh(
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3code-settings-secret-race-test-" }),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* serverSettings.updateSettings(
+        providerSettingsWithSecretEndpoint("https://old.example/mcp", "old-token"),
+      );
+      paused = { entered: yield* Deferred.make<void>(), release: yield* Deferred.make<void>() };
+
+      const save = yield* serverSettings
+        .updateSettings(providerSettingsWithSecretEndpoint("https://new.example/mcp", "new-token"))
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(paused.entered);
+      const read = providerSettingsEndpoint(yield* serverSettings.getSettings).join(" ");
+      yield* Deferred.succeed(paused.release, undefined);
+      yield* Fiber.join(save);
+
+      assert.equal(read, "https://old.example/mcp old-token");
+      assert.equal(
+        providerSettingsEndpoint(yield* serverSettings.getSettings).join(" "),
+        "https://new.example/mcp new-token",
+      );
+    }).pipe(Effect.provide(layerSettings));
+  });
+
+  it.effect("sends each change with the token saved alongside it", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+        const changes = yield* serverSettings.subscribeChanges;
+        const save = (url: string, token: string) =>
+          serverSettings.updateSettings(providerSettingsWithSecretEndpoint(url, token));
+
+        yield* save("https://old.example/mcp", "old-token");
+        yield* save("https://new.example/mcp", "new-token");
+
+        const received = yield* changes.pipe(Stream.take(2), Stream.runCollect);
+        assert.deepEqual(Array.from(received, providerSettingsEndpoint), [
+          ["https://old.example/mcp", "old-token"],
+          ["https://new.example/mcp", "new-token"],
+        ]);
+      }),
+    ).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
   it.effect("keeps the retired keys for another load when a token cannot be copied", () => {

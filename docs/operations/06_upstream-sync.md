@@ -38,6 +38,15 @@ Several excluded upstream changes may auto-merge without Git conflict markers. A
 - **Simlock device pool enhancements**: Exclude `SimlockDeviceHost` updates, device toolkit/panel Simlock pool changes, and `docs/user/devices.md` Simlock additions.
 - **Self-hosted network defaults**: Preserve fail-closed privacy and mirror controls documented in [07_self-hosted-network-hardening.md](07_self-hosted-network-hardening.md) (no `app.t3.codes` fallbacks, no Google Favicon proxy, `enableProviderUpdateChecks: false` default, Expo OTA disabled by default, `ManagedPolicy` telemetry/SSH enforcement, custom vendor endpoint guards, and MCP connector disclosures).
 
+## Deferred features through `8ce22420f9`
+
+The merge history includes these upstream commits, but their features remain excluded:
+
+- **MCP server and skill configuration** (`5f6bbfe579`, `87e1ca752b`, `fd8bb222c1`): defer until plain environment variables and headers are redacted from MCP read/update responses. The upstream configuration decoder defaults these values to non-sensitive, so a hand-written credential can reach an agent through `t3_mcp_servers_read`.
+- **Machine pressure warnings and resource details** (`70709c4d4d`, `9f887c5a39`, `eec21fa225`, `dd107651e0`, `0319f32a2c`, `51386fc226`): defer the native collector changes, client warnings, and machine metrics exposed through MCP as one feature set.
+
+Reintroducing either feature requires an explicit port of the excluded changes and their later fixes; merging a newer upstream commit alone will not bring them back. Keep the existing process resource monitor and unrelated MCP tools.
+
 ## Post-merge verification
 
 1. **Dependencies and licenses**: Reset `pnpm-lock.yaml` from `HEAD` (`git checkout HEAD -- pnpm-lock.yaml`), regenerate with `vp i`, and run `vp run licenses:sync`.

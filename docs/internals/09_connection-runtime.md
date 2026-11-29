@@ -10,9 +10,9 @@ consume the runtime. Keeping retry and session ownership here prevents competing
   transport retries. Endpoint resolution and opening an RPC session are single attempts. Transient
   failures use jittered, capped exponential backoff that resets only after a connection stays up;
   offline and auth failures wait for an explicit wakeup.
-- Foregrounding, network changes, explicit retries, and offline reports probe the established
-  session rather than blindly reconnecting (OS offline reports are often wrong, especially for
-  loopback). Only a failed probe replaces the socket.
+- Foregrounding, network changes, explicit retries, offline reports, and a request the socket
+  leaves unanswered probe the established session rather than blindly reconnecting (OS offline
+  reports are often wrong, especially for loopback). Only a failed probe replaces the socket.
 - The [registry](../../packages/client-runtime/src/connection/registry.ts) scopes connections by
   environment. An involuntary disconnect keeps the registration and cached projections; explicit
   removal closes the scope and clears credentials, caches, and drafts. Cloud-account changes apply
@@ -44,6 +44,9 @@ active connections stay manageable without extending the credential's lifetime.
 - [Thread detail](../../packages/client-runtime/src/state/threads.ts) separates subscription
   lifetime from cache lifetime: mounted consumers share one live stream (stopping when the last
   unmounts), while a short-lived cache retains state and its replay cursor for fast back navigation.
+- A new mount checks a retained deletion over HTTP so a reimported thread can reopen. A confirmed
+  missing thread stays deleted; a temporary HTTP failure falls back to the socket. A fresh snapshot
+  or deletion ends that recheck.
 - Commit cached state and replay cursor together only after an update completes. Cancellation must
   not advance the cursor past applied data, and an old scope must not overwrite a newer scope's
   cache.

@@ -18,6 +18,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { ListSection } from "../../components/ui/ListSection";
 import { Menu } from "../../components/ui/Menu";
 import { RefreshControl } from "../../components/ui/RefreshControl";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import {
@@ -32,13 +33,15 @@ import {
   useManagedRelayEnvironments,
 } from "./managedRelayState";
 
-const linkedAtFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
-function linkedAtLabel(value: string, resolve: MessageResolver): string {
+function linkedAtLabel(value: string, locale: string, resolve: MessageResolver): string {
   const linkedAt = new Date(value);
   return Number.isNaN(linkedAt.getTime())
     ? resolve(msg("Link date unavailable"))
-    : resolve(msg("Linked {date}", { date: linkedAtFormatter.format(linkedAt) }));
+    : resolve(
+        msg("Linked {date}", {
+          date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(linkedAt),
+        }),
+      );
 }
 
 function endpointLabel(
@@ -70,6 +73,7 @@ function confirmDeregister(environment: RelayClientEnvironmentRecord, onConfirm:
 export function T3ConnectProfilePage() {
   const gt = useGT();
   const resolve = useMessages();
+  const locale = useFormattingLocale();
   const insets = useSafeAreaInsets();
   const session = useSelfHostedRelaySession();
   const discovery = useSelfHostedRelayDiscovery();
@@ -237,7 +241,7 @@ export function T3ConnectProfilePage() {
             <ProfileRow
               key={environment.environmentId}
               title={environment.label}
-              subtitle={`${linkedAtLabel(environment.linkedAt, resolve)} · ${endpointLabel(environment, resolve)}`}
+              subtitle={`${linkedAtLabel(environment.linkedAt, locale, resolve)} · ${endpointLabel(environment, resolve)}`}
               accessory={
                 deregisteringEnvironmentId === environment.environmentId ? (
                   <AppActivityIndicator colorClassName="accent-foreground-muted" size="small" />

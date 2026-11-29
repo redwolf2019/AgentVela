@@ -311,7 +311,9 @@ const serviceRestartCommand = Command.make("restart", projectLocationFlags).pipe
               ? `Queued a restart of the AgentVela service${onVersion}. This session runs inside the service and disconnects when it goes down.\nLogs: ${status.logPath}`
               : status.otherBaseDir !== undefined
                 ? `The AgentVela service serves ${status.otherBaseDir}, so it was not restarted. Pass \`${BootService.formatBootServiceBaseDirOption(status.otherBaseDir)}\` to restart it.`
-                : "AgentVela service is not installed.",
+                : status.installed
+                  ? `An AgentVela service definition was found, but its AgentVela home could not be determined, so it was not restarted. Check ${status.unitPath}.`
+                  : "AgentVela service is not installed.",
         );
       }),
     ),
