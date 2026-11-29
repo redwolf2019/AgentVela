@@ -11,6 +11,7 @@ import {
   IssueInvolvement,
   IssueListSort,
   IssueListState,
+  ProjectId,
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListState,
@@ -52,12 +53,30 @@ export const PullRequestSavedView = Schema.Struct({
 export type PullRequestSavedView = typeof PullRequestSavedView.Type;
 const isPullRequestSavedView = Schema.is(PullRequestSavedView);
 
+export const IssueListFiltersPreference = Schema.Struct({
+  state: IssueListState,
+  involvement: IssueInvolvement,
+  sort: IssueListSort,
+  host: Schema.NullOr(Schema.String),
+  projectId: Schema.NullOr(ProjectId),
+  projectEnvironmentId: Schema.NullOr(EnvironmentId),
+  labels: Schema.Array(Schema.String),
+  assignee: Schema.NullOr(
+    Schema.Struct({ login: Schema.String, name: Schema.NullOr(Schema.String) }),
+  ),
+});
+export type IssueListFiltersPreference = typeof IssueListFiltersPreference.Type;
+const isIssueListFiltersPreference = Schema.is(IssueListFiltersPreference);
+
 export const IssueSavedView = Schema.Struct({
   ...SavedViewIdentity.fields,
   query: Schema.String,
   state: IssueListState,
   involvement: IssueInvolvement,
   sort: IssueListSort,
+  host: Schema.optional(Schema.NullOr(Schema.String)),
+  projectId: Schema.optional(Schema.NullOr(ProjectId)),
+  projectEnvironmentId: Schema.optional(Schema.NullOr(EnvironmentId)),
   labels: Schema.Array(Schema.String),
   assignee: Schema.NullOr(
     Schema.Struct({ login: Schema.String, name: Schema.NullOr(Schema.String) }),
@@ -137,8 +156,6 @@ const isThreadProject = Schema.is(ThreadProject);
 export interface Preferences {
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
-  /** Whether pull requests or issues last held the tab bar slot they share. */
-  readonly sharedSlotTab?: "pullRequests" | "issues";
   readonly pullRequestHideTestFiles?: boolean;
   readonly pullRequestHideViewedFiles?: boolean;
   /** Which hidden-by-default PR activity is shown: bot comments and resolved or dismissed ones. */
@@ -186,6 +203,7 @@ export interface Preferences {
   readonly threadListWorkingShelfExpanded?: boolean;
   readonly threadListFilters?: ThreadListFilters;
   readonly pullRequestListFilters?: PullRequestListPreferences;
+  readonly issueListFilters?: IssueListFiltersPreference;
   readonly workspaceSelections?: WorkspaceSelections;
   readonly pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
   readonly issueSavedViews?: ReadonlyArray<IssueSavedView>;
@@ -238,7 +256,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   const preferences: {
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
-    sharedSlotTab?: "pullRequests" | "issues";
     pullRequestHideTestFiles?: boolean;
     pullRequestHideViewedFiles?: boolean;
     pullRequestActivityVisibility?: PullRequestActivityVisibility;
@@ -278,6 +295,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListWorkingShelfExpanded?: boolean;
     threadListFilters?: ThreadListFilters;
     pullRequestListFilters?: PullRequestListPreferences;
+    issueListFilters?: IssueListFiltersPreference;
     workspaceSelections?: WorkspaceSelections;
     pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
@@ -294,10 +312,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.navigationTabOrder = parsed.navigationTabOrder.filter(
       (tab): tab is string => typeof tab === "string",
     );
-  }
-
-  if (parsed.sharedSlotTab === "pullRequests" || parsed.sharedSlotTab === "issues") {
-    preferences.sharedSlotTab = parsed.sharedSlotTab;
   }
 
   if (typeof parsed.pullRequestHideTestFiles === "boolean") {
@@ -455,6 +469,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isPullRequestListPreferences(parsed.pullRequestListFilters)) {
     preferences.pullRequestListFilters = parsed.pullRequestListFilters;
+  }
+  if (isIssueListFiltersPreference(parsed.issueListFilters)) {
+    preferences.issueListFilters = parsed.issueListFilters;
   }
   if (isWorkspaceSelections(parsed.workspaceSelections)) {
     preferences.workspaceSelections = parsed.workspaceSelections;

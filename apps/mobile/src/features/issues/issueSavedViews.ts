@@ -9,6 +9,9 @@ export function issueViewMatches(view: IssueSavedViewScope, scope: IssueSavedVie
       value.state,
       value.involvement,
       value.sort,
+      value.host ?? null,
+      value.projectId ?? null,
+      value.projectEnvironmentId ?? null,
       [...value.labels].sort(),
       value.assignee?.login ?? null,
     ]);

@@ -1,4 +1,3 @@
-import { useAtom } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import { useGT } from "gt-react-native";
@@ -9,7 +8,8 @@ import { PullRequestLabelDot } from "../pull-requests/PullRequestLabelDot";
 import { PullRequestAvatar } from "../pull-requests/PullRequestPresentation";
 import { pullRequestLabelColor } from "../pull-requests/pullRequestList";
 import { IssueCandidatesSheet } from "./IssueCandidatesSheet";
-import { issueListFiltersAtom, unofferedIssueFilters } from "./issueListFilters";
+import { unofferedIssueFilters } from "./issueListFilters";
+import { useIssueListControls } from "./useIssueListControls";
 
 const matches = (needle: string, ...fields: ReadonlyArray<string | null | undefined>) =>
   needle.length === 0 || fields.some((field) => field?.toLowerCase().includes(needle));
@@ -25,7 +25,8 @@ export function IssueFilterSearchScreen({
   const navigation = useNavigation();
   const { kind, scopes } = route.params;
   const known = useIssueFilterCandidates(scopes);
-  const [filters, setFilters] = useAtom(issueListFiltersAtom);
+  const { controls, patchControls } = useIssueListControls();
+  const filters = { labels: controls.labels, assignee: controls.assignee };
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const labels = kind === "labels";
@@ -71,8 +72,7 @@ export function IssueFilterSearchScreen({
       truncated={known.truncated}
       onToggle={(key) => {
         if (labels) {
-          setFilters({
-            ...filters,
+          patchControls({
             labels: filters.labels.includes(key)
               ? filters.labels.filter((name) => name !== key)
               : [...filters.labels, key].slice(0, 20),
@@ -80,8 +80,7 @@ export function IssueFilterSearchScreen({
           return;
         }
         const actor = known.assignees.find((candidate) => candidate.login === key);
-        setFilters({
-          ...filters,
+        patchControls({
           assignee:
             filters.assignee?.login === key || !actor
               ? null

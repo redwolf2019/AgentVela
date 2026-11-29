@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
   continueIssuePage,
@@ -11,29 +11,21 @@ import {
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  IssueInvolvement,
-  IssueListInput,
-  IssueListSort,
-  IssueListState,
-} from "@t3tools/contracts";
+import { useNavigation } from "@react-navigation/native";
+import type { EnvironmentId, IssueListInput } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { use, useRef, useState, type ReactNode } from "react";
-import { Keyboard, Platform, ScrollView, View } from "react-native";
+import { Keyboard, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useNavigation } from "@react-navigation/native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import { Chip } from "../../components/ui/Chip";
-import { EmptyState } from "../../components/ui/EmptyState";
 import { usePaneRole } from "../../components/ui/Pane";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useContentTopInset } from "../../components/ui/useBarInset";
-import { m, type MessageResolver } from "../../i18n/messages";
+import { m } from "../../i18n/messages";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
@@ -43,53 +35,26 @@ import { useDebouncedValue } from "../../state/queries";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useWorkspaceState } from "../../state/workspace";
-import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
-import { issueParamsKey } from "./issueParams";
-import { IssueListRow } from "./IssueListRow";
 import type { PullRequestFilterMenu } from "../pull-requests/PullRequestListFilters";
-import { issueListFiltersAtom, issueSearchQuery } from "./issueListFilters";
-import { issueViewMatches } from "./issueSavedViews";
-import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { openSettings } from "../settings/settings-navigation";
+import { IssueListFilterBar, useIssueHeaderMenu } from "./IssueListFilterControls";
+import { issueSearchQuery } from "./issueListFilters";
+import {
+  buildIssueHostOptions,
+  buildIssueProjectOptions,
+  decodeIssueProjectOptionId,
+  encodeIssueProjectOptionId,
+  shouldShowIssueHost,
+} from "./issueListOptions";
+import { IssueListEmptyState, IssueListNotices } from "./IssueListNotices";
+import { IssueListRow } from "./IssueListRow";
+import { issueParamsKey } from "./issueParams";
+import { useIssueListControls } from "./useIssueListControls";
 
 const DEFAULT_ISSUE_LIST_INPUT = { state: "open", involvement: "all", limit: 50 } as const;
-const STATES = {
-  open: msg("Open", { $context: "issue state" }),
-  closed: msg("Closed", { $context: "issue state" }),
-  all: msg("All states"),
-} as const satisfies Record<IssueListState, string>;
-const INVOLVEMENT = {
-  all: msg("Everyone", { $context: "issue filter" }),
-  assigned: msg("Assigned to you"),
-  authored: msg("Opened by you"),
-  mentioned: msg("Mentioning you"),
-} as const satisfies Record<IssueInvolvement, string>;
-const SORTS = {
-  updated: msg("Recently updated"),
-  created: msg("Newest", { $context: "sort order" }),
-} as const satisfies Record<IssueListSort, string>;
-// A 12dp inset keeps 16dp chips concentric with Android's 28dp ScreenContent corner.
-const FILTER_ROW_STYLE =
-  Platform.OS === "android"
-    ? { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, gap: 8 }
-    : { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 10, gap: 8 };
-
-function choices<Value extends string>(
-  options: Readonly<Record<Value, string>>,
-  selected: Value,
-  resolve: MessageResolver,
-  /** Prefixes the ids, for a menu that holds more than one set of choices. */
-  field?: string,
-) {
-  return (Object.entries(options) as Array<[Value, string]>).map(([id, title]) => ({
-    id: field ? `${field}:${id}` : id,
-    title: resolve(title),
-    state: id === selected ? ("on" as const) : ("off" as const),
-  }));
-}
 
 const rowKey = (item: EnvironmentIssueEntry) =>
   issueParamsKey({
@@ -104,7 +69,6 @@ export function IssuesScreen(
   props: {
     readonly sidebar?: boolean;
     readonly selectedIssueKey?: string | null;
-    /** Places the list under a header of the caller's (the Android toolbar). */
     readonly renderFrame?: (filters: PullRequestFilterMenu | null, list: ReactNode) => ReactNode;
   } = {},
 ) {
@@ -117,7 +81,6 @@ export function IssuesScreen(
   const projects = useProjects();
   const insets = useSafeAreaInsets();
   const contentTopInset = useContentTopInset();
-  // UIKit insets the list by its column's safe area, which this context can report as 0.
   const columnSafeBottom = useNativeColumnLayoutMetrics()?.safeArea.bottom;
   const bottomSafeArea =
     Platform.OS === "ios" ? (columnSafeBottom ?? insets.bottom) : insets.bottom;
@@ -132,16 +95,17 @@ export function IssuesScreen(
   });
   const debouncedQuery = useDebouncedValue(issueSearchQuery(tab.query), 300);
   const query = tab.searchMode === "resting" ? "" : debouncedQuery;
-  const [state, setState] = useState<IssueListState>("open");
-  const [involvement, setInvolvement] = useState<IssueInvolvement>("all");
   const navigation = useNavigation();
-  const [{ labels, assignee }, setFilters] = useAtom(issueListFiltersAtom);
-  const { themeAppearance } = useAppearancePreferences();
-  const [sort, setSort] = useState<IssueListSort>("updated");
+  const { controls, patchControls, resetControls, applySavedView } = useIssueListControls();
+  const { state, involvement, sort, host, projectId, projectEnvironmentId, labels, assignee } =
+    controls;
+
   const listInput: IssueListInput = {
     ...DEFAULT_ISSUE_LIST_INPUT,
     state,
     involvement,
+    ...(host !== null ? { host } : {}),
+    ...(projectId !== null ? { projectId } : {}),
     ...(query ? { query } : {}),
     ...(labels.length > 0 ? { labels } : {}),
     ...(assignee === null ? {} : { assignee: assignee.login }),
@@ -152,7 +116,11 @@ export function IssuesScreen(
       configs.get(environment.environmentId)?.environment.capabilities.issues === true,
   );
   const connected = capable.filter((environment) => environment.connectionState === "connected");
-  const targets = connected
+  const targetEnvironments =
+    projectId !== null && projectEnvironmentId !== null
+      ? connected.filter((environment) => environment.environmentId === projectEnvironmentId)
+      : connected;
+  const targets = targetEnvironments
     .map((environment) => ({ environmentId: environment.environmentId, input: listInput }))
     .sort((left, right) => left.environmentId.localeCompare(right.environmentId));
   const list = useIssueList(targets);
@@ -165,7 +133,6 @@ export function IssuesScreen(
   const continuable = [...held].filter(([, page]) => Object.keys(page.nextCursors).length > 0);
   const moreFailure = [...held.values()].find((page) => page.moreFailure)?.moreFailure ?? null;
   const loadMore = async (retry = false) => {
-    // With nothing to continue, the spinner and new pages would only re-fire onEndReached forever.
     if (loading.current || continuable.length === 0 || (moreFailure !== null && !retry)) return;
     loading.current = true;
     setLoadingMore(true);
@@ -198,17 +165,50 @@ export function IssuesScreen(
   const groups = groupIssues(held, query, projects, sort);
   const entries = groups.flatMap((group) => group.rows).sort(issueOrder(sort));
   const filterScopes = issueFilterScopes(held, projects);
-  const notices = [
-    // An environment that failed while another answered: its issues are missing from the rows.
+  const environmentLabels = new Map(
+    environments.map((env) => [env.environmentId, env.environmentLabel]),
+  );
+  const hostOptions = buildIssueHostOptions({
+    projects,
+    configs,
+    held,
+    selectedHost: host,
+    allLabel: gt("All platforms", { $context: "issue host filter" }),
+  });
+  const projectOptions = buildIssueProjectOptions({
+    projects,
+    configs,
+    held,
+    environmentLabels,
+    selectedHost: host,
+    selectedProjectId: projectId,
+    selectedEnvironmentId: projectEnvironmentId,
+    allLabel: gt("All projects", { $context: "issue project filter" }),
+  });
+  const activeProjectIdKey = encodeIssueProjectOptionId(projectEnvironmentId, projectId);
+  const selectedHostOption = hostOptions.find((option) => option.host === host?.toLowerCase());
+  const selectedProjectOption = projectOptions.find((option) => option.id === activeProjectIdKey);
+  const showHost = shouldShowIssueHost(entries, held);
+
+  const unconfigured = groups.flatMap((group) =>
+    group.tracker.configured
+      ? []
+      : [
+          {
+            key: `${group.tracker.tracker}:${group.tracker.host}`,
+            text: `${group.tracker.host}: ${
+              group.tracker.detail === null
+                ? gt("This tracker cannot be read.")
+                : issueTrackerDetailText(group.tracker.detail, messages)
+            }`,
+          },
+        ],
+  );
+  const errors = [
     ...(entries.length > 0 && list.error ? [list.error] : []),
-    ...groups.flatMap((group) => [
-      ...(group.tracker.configured
-        ? []
-        : [
-            `${group.tracker.host}: ${group.tracker.detail === null ? gt("This tracker cannot be read.") : issueTrackerDetailText(group.tracker.detail, messages)}`,
-          ]),
-      ...group.errors.map((error) => `${error.projectTitle}: ${error.message}`),
-    ]),
+    ...groups.flatMap((group) =>
+      group.errors.map((error) => `${error.projectTitle}: ${error.message}`),
+    ),
   ];
 
   const paneRole = usePaneRole();
@@ -233,76 +233,56 @@ export function IssuesScreen(
   const scrollToTop = () =>
     void listRef.current?.scrollToOffset({ offset: -contentTopInset, animated: false });
 
-  const customized =
-    state !== "open" ||
-    involvement !== "all" ||
-    sort !== "updated" ||
-    labels.length > 0 ||
-    assignee !== null;
-  // The Android header's filter button opens every filter, as the pull request list's does.
-  const headerMenu: PullRequestFilterMenu | null =
-    Platform.OS === "android"
-      ? {
-          actions: [
-            {
-              id: "state",
-              title: gt("State", { $context: "issue state filter" }),
-              subactions: choices(STATES, state, messages, "state"),
-            },
-            {
-              id: "involvement",
-              title: gt("Involvement"),
-              subactions: choices(INVOLVEMENT, involvement, messages, "involvement"),
-            },
-            {
-              id: "labels",
-              title:
-                labels.length === 0
-                  ? gt("Labels…")
-                  : gt("Labels ({count})…", { count: labels.length }),
-            },
-            {
-              id: "assignee",
-              title:
-                assignee === null
-                  ? gt("Assignee…")
-                  : gt("Assignee: {name}…", { name: assignee.name ?? assignee.login }),
-            },
-            {
-              id: "sort",
-              title: gt("Sort", { $context: "noun, sort order menu" }),
-              subactions: choices(SORTS, sort, messages, "sort"),
-            },
-            {
-              id: "reset",
-              title: gt("Reset filters"),
-              attributes: { disabled: !customized },
-            },
-          ],
-          onSelect: (id) => {
-            const [field, value] = id.split(":");
-            if (field === "state") setState(value as IssueListState);
-            if (field === "involvement") setInvolvement(value as IssueInvolvement);
-            if (field === "sort") setSort(value as IssueListSort);
-            if (field === "labels" || field === "assignee")
-              navigation.navigate("IssueFilterSearch", { kind: field, scopes: filterScopes });
-            if (field === "reset") {
-              setState("open");
-              setInvolvement("all");
-              setSort("updated");
-              setFilters({ labels: [], assignee: null });
-            }
-          },
-          customized,
-        }
-      : null;
+  const patchAndResetPages = (patch: Parameters<typeof patchControls>[0]) => {
+    patchControls(patch);
+    setPages(new Map());
+    scrollToTop();
+  };
+
+  const selectHostFilter = (nextHost: string | null) => {
+    const matchingProject =
+      nextHost === null ||
+      selectedProjectOption?.host === null ||
+      selectedProjectOption?.host === nextHost;
+    patchAndResetPages({
+      host: nextHost,
+      ...(matchingProject ? {} : { projectId: null, projectEnvironmentId: null }),
+    });
+  };
+
+  const selectProjectFilter = (optionId: string) => {
+    const decoded = decodeIssueProjectOptionId(optionId);
+    patchAndResetPages({
+      projectId: decoded.projectId,
+      projectEnvironmentId: decoded.environmentId,
+    });
+  };
+
+  const openSourceControlSettings = () =>
+    openSettings(navigation, "SettingsEnvironmentSourceControl");
+
+  const headerMenu = useIssueHeaderMenu({
+    controls,
+    hostOptions,
+    projectOptions,
+    activeProjectIdKey,
+    onPatch: patchAndResetPages,
+    onSelectHost: selectHostFilter,
+    onSelectProject: selectProjectFilter,
+    onReset: () => {
+      resetControls();
+      setPages(new Map());
+    },
+    onOpenSearch: (kind) =>
+      navigation.navigate("IssueFilterSearch", { kind, scopes: filterScopes }),
+  });
 
   const content = (
     <View className={sidebar ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
       <LegendList
         ref={listRef}
         data={entries}
-        extraData={selectedKey}
+        extraData={{ selectedKey, showHost }}
         keyExtractor={rowKey}
         estimatedItemSize={84}
         drawDistance={1_000}
@@ -312,7 +292,6 @@ export function IssuesScreen(
           <RefreshControl
             refreshing={list.isPending && list.answers.length > 0}
             onRefresh={list.refresh}
-            // The list already accounts for the navigation header in its content inset.
             progressViewOffset={Platform.OS === "ios" ? 60 : undefined}
           />
         }
@@ -342,118 +321,43 @@ export function IssuesScreen(
             onSelect={selectIssue}
             selected={selectedKey === rowKey(item)}
             sidebar={sidebar}
+            showHost={showHost}
           />
         )}
-        // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
         ListHeaderComponentStyle={{ zIndex: 1 }}
         ListHeaderComponent={
           <>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ overflow: "visible" }}
-              contentContainerStyle={
-                sidebar && Platform.OS === "android"
-                  ? { ...FILTER_ROW_STYLE, paddingHorizontal: 20 }
-                  : FILTER_ROW_STYLE
-              }
-            >
-              <SavedViewsMenu
-                read={(preferences) => preferences.issueSavedViews}
-                write={(issueSavedViews) => ({ issueSavedViews })}
-                list="issue"
-                suggestedName={involvement === "assigned" ? gt("Issues Assigned to Me") : ""}
-                matches={issueViewMatches}
-                scope={{
-                  query: tab.searchMode === "resting" ? "" : tab.query,
-                  state,
-                  involvement,
-                  sort,
-                  labels,
-                  assignee,
-                }}
-                onApply={(view) => {
-                  setState(view.state);
-                  setInvolvement(view.involvement);
-                  setSort(view.sort);
-                  setFilters({ labels: view.labels, assignee: view.assignee });
-                  const viewQuery = view.query.trim();
-                  workspace.dispatch(
-                    viewQuery
-                      ? { type: "search", tab: "issues" }
-                      : { type: "cancel", tab: "issues", scrollToTop: true },
-                  );
-                  workspace.dispatch({ type: "query", tab: "issues", query: viewQuery });
-                  scrollToTop();
-                }}
-              />
-              <ListFilterMenu
-                label={messages(STATES[state])}
-                active={state !== "open"}
-                accessibilityLabel={gt("Filter by state")}
-                actions={choices(STATES, state, messages)}
-                onSelect={(id) => {
-                  setState(id as IssueListState);
-                  scrollToTop();
-                }}
-              />
-              <ListFilterMenu
-                label={messages(INVOLVEMENT[involvement])}
-                active={involvement !== "all"}
-                accessibilityLabel={gt("Filter by involvement")}
-                actions={choices(INVOLVEMENT, involvement, messages)}
-                onSelect={(id) => {
-                  setInvolvement(id as IssueInvolvement);
-                  scrollToTop();
-                }}
-              />
-              <Chip
-                label={
-                  labels.length === 0
-                    ? gt("Labels")
-                    : labels.length === 1
-                      ? labels[0]!
-                      : gt("Labels {count}", { count: labels.length })
-                }
-                selected={labels.length > 0}
-                trailingIcon="chevron.down"
-                glass
-                colorScheme={themeAppearance}
-                accessibilityLabel={gt("Filter by label")}
-                onPress={() =>
-                  navigation.navigate("IssueFilterSearch", { kind: "labels", scopes: filterScopes })
-                }
-              />
-              <Chip
-                label={assignee === null ? gt("Assignee") : (assignee.name ?? assignee.login)}
-                selected={assignee !== null}
-                trailingIcon="chevron.down"
-                glass
-                colorScheme={themeAppearance}
-                accessibilityLabel={gt("Filter by assignee")}
-                onPress={() =>
-                  navigation.navigate("IssueFilterSearch", {
-                    kind: "assignee",
-                    scopes: filterScopes,
-                  })
-                }
-              />
-              <ListFilterMenu
-                label={messages(SORTS[sort])}
-                active={sort !== "updated"}
-                accessibilityLabel={gt("Sort issues")}
-                actions={choices(SORTS, sort, messages)}
-                onSelect={(id) => {
-                  setSort(id as IssueListSort);
-                  scrollToTop();
-                }}
-              />
-            </ScrollView>
-            {notices.map((notice) => (
-              <Text key={notice} selectable className="px-4 py-1.5 text-sm text-foreground-muted">
-                {notice}
-              </Text>
-            ))}
+            <IssueListFilterBar
+              sidebar={sidebar}
+              query={tab.searchMode === "resting" ? "" : tab.query}
+              controls={controls}
+              hostOptions={hostOptions}
+              projectOptions={projectOptions}
+              activeProjectIdKey={activeProjectIdKey}
+              selectedHostLabel={selectedHostOption?.label}
+              selectedProjectLabel={selectedProjectOption?.label}
+              filterScopes={filterScopes}
+              onPatch={patchAndResetPages}
+              onSelectHost={selectHostFilter}
+              onSelectProject={selectProjectFilter}
+              onApplyView={(view) => {
+                applySavedView(view);
+                setPages(new Map());
+                const viewQuery = view.query.trim();
+                workspace.dispatch(
+                  viewQuery
+                    ? { type: "search", tab: "issues" }
+                    : { type: "cancel", tab: "issues", scrollToTop: true },
+                );
+                workspace.dispatch({ type: "query", tab: "issues", query: viewQuery });
+                scrollToTop();
+              }}
+            />
+            <IssueListNotices
+              unconfigured={unconfigured}
+              errors={errors}
+              onOpenSettings={openSourceControlSettings}
+            />
           </>
         }
         ListFooterComponent={
@@ -474,7 +378,6 @@ export function IssuesScreen(
               />
             </View>
           ) : continuable.length > 0 ? (
-            // A filtered page can be too short to scroll, which leaves nothing to reach the end of.
             <View className="items-center py-4">
               <Button
                 label={gt("Load more")}
@@ -485,40 +388,16 @@ export function IssuesScreen(
           ) : undefined
         }
         ListEmptyComponent={
-          list.isPending && list.answers.length === 0 ? (
-            <View className="items-center py-12">
-              <AppActivityIndicator colorClassName="accent-icon" />
-            </View>
-          ) : (
-            <View className="px-8 py-12">
-              <EmptyState
-                title={
-                  list.error
-                    ? gt("Couldn't load issues")
-                    : connected.length > 0
-                      ? query
-                        ? gt("No results")
-                        : gt("No matching issues")
-                      : capable.length > 0
-                        ? gt("Environment offline")
-                        : environments.length > 0
-                          ? gt("Issues unavailable")
-                          : gt("Connect an environment")
-                }
-                detail={
-                  list.error ??
-                  (connected.length > 0
-                    ? gt("Issues from your environments' projects appear here.")
-                    : capable.length > 0
-                      ? gt("Reconnect to load issues.")
-                      : environments.length > 0
-                        ? gt("Update the environment's AgentVela server to browse issues.")
-                        : gt("Add an environment in Settings to browse its issues."))
-                }
-                variant="plain"
-              />
-            </View>
-          )
+          <IssueListEmptyState
+            isPendingEmpty={list.isPending && list.answers.length === 0}
+            listError={list.error}
+            connectedCount={connected.length}
+            capableCount={capable.length}
+            environmentCount={environments.length}
+            query={query}
+            hasGroups={groups.length > 0}
+            onOpenSettings={openSourceControlSettings}
+          />
         }
       />
     </View>

@@ -30,6 +30,7 @@ import {
 } from "./components/IssueTrackerSection";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+import { GitLabWatchedIssueProjectsSection } from "./components/GitLabWatchedIssueProjectsSection";
 import {
   SourceControlHostFieldsForm,
   SourceControlTokenForm,
@@ -155,6 +156,14 @@ export function SettingsSourceControlProviderRouteScreen({
                 disabled={disabled}
                 onSaved={discovery.refresh}
               />
+            </SettingsSection>
+          ) : null}
+          {kind === "gitlab" ? (
+            <SettingsSection
+              title={gt("Watched projects for issues")}
+              footer={gt("Follow remote GitLab projects in Issues without cloning them locally.")}
+            >
+              <GitLabWatchedIssueProjectsSection environment={environment} disabled={disabled} />
             </SettingsSection>
           ) : null}
         </>

@@ -3,6 +3,7 @@ import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-l
 import { isSourceControlProviderOffered } from "@t3tools/client-runtime/operations/projects";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
+  normalizeSourceControlTokenHost,
   readHostCredentialSettings,
   sourceControlClients,
   type SourceControlDefinition,
@@ -198,11 +199,12 @@ export function SourceControlTokenForm(props: {
   const gt = useGT();
   const { definition, credentials } = props;
   const { environmentId } = props.environment;
-  // Translates the GitHub definition's English `tokenAccess`, as the web settings do.
   const tokenAccess =
     definition.kind === "github"
       ? gt("read and write access to pull requests and contents")
-      : credentials.tokenAccess;
+      : definition.kind === "gitlab"
+        ? gt("api scope for issues, merge requests, and repositories")
+        : credentials.tokenAccess;
   const { tokens } = readHostCredentialSettings(
     props.environment.serverConfig.settings,
     definition.kind,
@@ -215,7 +217,7 @@ export function SourceControlTokenForm(props: {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const target = host.trim().toLowerCase();
+  const target = normalizeSourceControlTokenHost(definition.kind, host);
   const saved = hasToken(tokens[target]);
   const savedHosts = Object.entries(tokens)
     .filter(([, value]) => hasToken(value))
