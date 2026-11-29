@@ -1,6 +1,7 @@
 ---
-import { getImage } from "astro:assets";
-import desktopScreenshot from "../../assets/app-desktop.webp";
+import { Image } from "astro:assets";
+import overviewEnglish from "../../assets/app-desktop.webp";
+import overviewChinese from "../../assets/app-desktop.zh-CN.webp";
 import Layout from "../../layouts/Layout.astro";
 import {
   ANDROID_PLAY_STORE_URL,
@@ -17,12 +18,7 @@ export const getStaticPaths = localeStaticPaths;
 const { locale } = Astro.props;
 const t = messagesFor(locale).home;
 
-const screenshot = await getImage({
-  src: desktopScreenshot,
-  widths: [864, 1180, 1728, 2360],
-  format: "webp",
-  quality: 90,
-});
+const overviewImage = locale === "zh-Hans" ? overviewChinese : overviewEnglish;
 ---
 
 <Layout
@@ -93,22 +89,19 @@ const screenshot = await getImage({
         </p>
       </div>
 
-      <!-- The rise wrapper is separate so its animated transform does not override the preview tilt. -->
       <div data-rise style="--d:520ms">
         <div class="hero-preview">
           <figure class="hero-screenshot-frame">
-            <picture>
-              <img
-                src={desktopScreenshot.src}
-                srcset={`${screenshot.srcSet.attribute}, ${desktopScreenshot.src} ${desktopScreenshot.width}w`}
-                sizes="(max-width: 960px) min(864px, calc(100vw - 20px)), min(1180px, calc(100vw - 60px))"
-                alt={t.screenshotAlt}
-                width={desktopScreenshot.width}
-                height={desktopScreenshot.height}
-                loading="eager"
-                decoding="async"
-              />
-            </picture>
+            <Image
+              src={overviewImage}
+              widths={[480, 864, 1180, overviewImage.width]}
+              sizes="(max-width: 960px) min(864px, calc(100vw - 20px)), min(1180px, calc(100vw - 60px))"
+              alt={t.screenshotAlt}
+              format="webp"
+              quality={90}
+              loading="eager"
+              decoding="async"
+            />
           </figure>
         </div>
       </div>
@@ -654,25 +647,15 @@ const screenshot = await getImage({
   .hero-screenshot-frame {
     position: relative;
     overflow: hidden;
-    aspect-ratio: 2880 / 1800;
     border-radius: 12px;
     background: #000;
-    /* The screenshot is true black like the page, so this edge defines the window. */
     box-shadow: 0 0 0 1px var(--border-strong);
   }
 
-  .hero-screenshot-frame picture {
+  .hero-screenshot-frame :global(img) {
     display: block;
     width: 100%;
-    height: 100%;
-  }
-
-  .hero-screenshot-frame img {
-    width: calc(100% + 4px);
-    height: calc(100% + 4px);
-    margin: -2px;
-    object-fit: cover;
-    object-position: center top;
+    height: auto;
   }
 
   .harness-grid {

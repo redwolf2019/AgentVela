@@ -31,7 +31,7 @@ export const en = {
     downloadForAndroid: "Download for Android",
     sourceLink: "Steal our code (legally)",
     alsoOnPhone: "Also on your phone:",
-    screenshotAlt: "AgentVela running Claude, Codex, Muse, and Gemini subagents in one thread",
+    screenshotAlt: "AgentVela overview: multiple agents, self-hosting, and cross-device access",
     endorsementsTitle: "Tolerated by over {users} devs",
     endorsementsSub: "Some of them even tweeted about it.",
     endorsementsLabel: "Developer endorsements",

@@ -33,7 +33,7 @@ export const es: Messages = {
     sourceLink: "Roba nuestro código (legalmente)",
     alsoOnPhone: "También en tu teléfono:",
     screenshotAlt:
-      "AgentVela ejecutando subagentes de Claude, Codex, Muse y Gemini en un mismo hilo",
+      "AgentVela: varios agentes de programación, alojamiento propio y acceso desde distintos dispositivos",
     endorsementsTitle: "Tolerado por más de {users} desarrolladores",
     endorsementsSub: "Algunos hasta tuitearon cosas buenas.",
     endorsementsLabel: "Opiniones de desarrolladores",

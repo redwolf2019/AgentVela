@@ -32,7 +32,7 @@ export const ptBR: Messages = {
     sourceLink: "Roube nosso código (legalmente)",
     alsoOnPhone: "Também no seu celular:",
     screenshotAlt:
-      "AgentVela executando subagentes do Claude, Codex, Muse e Gemini em uma mesma thread",
+      "AgentVela: vários agentes de programação, hospedagem própria e acesso em diferentes dispositivos",
     endorsementsTitle: "Tolerado por mais de {users} devs",
     endorsementsSub: "Alguns até tuitaram sobre isso.",
     endorsementsLabel: "Depoimentos de desenvolvedores",
