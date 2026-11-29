@@ -6193,6 +6193,7 @@ export interface ClaudeAdapterV2Options {
    * SessionStart hooks have run, so cwd-keyed workspace scans can be refreshed.
    */
   readonly onSessionInit?: (cwd: string) => Effect.Effect<void>;
+  readonly onRateLimitObserved?: (info: SDKRateLimitInfo) => Effect.Effect<void>;
   /**
    * Applies Claude Code's reported model ids for a turn's cwd, so turns send ids its backend
    * accepts. Defaults to the catalog unchanged.
@@ -11584,6 +11585,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (message.type === "rate_limit_event") {
             const rateLimitInfo = message.rate_limit_info;
             if (!rateLimitInfo) return;
+            if (adapterOptions.onRateLimitObserved) {
+              yield* adapterOptions.onRateLimitObserved(rateLimitInfo).pipe(Effect.ignore);
+            }
             const now = yield* DateTime.now;
             const context = yield* Ref.get(activeTurn);
             if (context === null) {
@@ -16199,7 +16203,7 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
     input: ProviderAdapterDriverCreateInput<ClaudeSettings>,
     hooks: Pick<
       ClaudeAdapterV2Options,
-      "onSessionInit" | "modelCatalog" | "routeModelCatalog"
+      "onSessionInit" | "onRateLimitObserved" | "modelCatalog" | "routeModelCatalog"
     > = {},
   ) {
     const { instanceId, environment, enabled, config } = input;

@@ -86,7 +86,9 @@ import {
   getProviderVersionLabel,
   providerAuthLabel,
 } from "./providerStatus";
+import { canQueryProviderSubscriptionUsage } from "@t3tools/client-runtime/state/subscription-usage";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ProviderUsageSection } from "./ProviderUsageSection";
 
 const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -1442,6 +1444,16 @@ export function ProviderInstanceCard({
           }
         />
       </SettingsSection>
+
+      {environmentId !== undefined &&
+      liveProvider !== undefined &&
+      canQueryProviderSubscriptionUsage(liveProvider) ? (
+        <ProviderUsageSection
+          key={`${environmentId}:${liveProvider.instanceId}`}
+          environmentId={environmentId}
+          provider={liveProvider}
+        />
+      ) : null}
 
       {setup || environmentFields.length > 0 ? (
         <SettingsSection title={gt("Setup")}>

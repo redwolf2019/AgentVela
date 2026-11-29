@@ -658,6 +658,10 @@
     "./pull-request-references": {
       "types": "./src/pullRequestReferences.ts",
       "default": "./src/pullRequestReferences.ts"
+    },
+    "./state/subscription-usage": {
+      "types": "./src/state/subscriptionUsage.ts",
+      "default": "./src/state/subscriptionUsage.ts"
     }
   },
   "scripts": {

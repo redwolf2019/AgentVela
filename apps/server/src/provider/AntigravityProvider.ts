@@ -235,6 +235,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     setup: { canAuthenticate: true, canInstall: true },
     supportsConversationRollback: true,
     supportsTextGeneration: false,
+    ...(settings.enabled && !usesCredentials ? { supportsSubscriptionUsageQuery: true } : {}),
     workspaceSnapshots: [],
   } satisfies ServerProviderDraft;
   const metadata = yield* SubscriptionRef.make<AntigravityProviderState>({

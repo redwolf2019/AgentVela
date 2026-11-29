@@ -4102,6 +4102,7 @@ export default function ChatView(props: ChatViewProps) {
                   onUpdateProjectScript={updateProjectScriptStable}
                   onDeleteProjectScript={deleteProjectScriptStable}
                   contextWindow={activeContextWindow}
+                  activeProvider={activeProviderStatus}
                   taskList={findLatestTaskList(serverProjection)}
                 />
 

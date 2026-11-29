@@ -93,7 +93,7 @@ function codexRouteBaseUrl(config: unknown): string | null | undefined {
   return provider ? (provider.base_url ?? null) : undefined;
 }
 
-function routesToNativeOpenai(config: unknown): boolean {
+export function routesToNativeOpenai(config: unknown): boolean {
   const baseUrl = codexRouteBaseUrl(config);
   if (baseUrl === undefined) return false;
   if (baseUrl === null) return true;
@@ -609,7 +609,7 @@ const codexProcessEnvironment = Effect.fn("codexProcessEnvironment")(function* (
   };
 });
 
-const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(function* (input: {
+export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(function* (input: {
   readonly binaryPath: string;
   readonly homePath?: string | undefined;
   readonly launchArgs?: string | undefined;
@@ -666,7 +666,7 @@ const codexProcessGroupIsBusy = Effect.fn("codexProcessGroupIsBusy")(
   Effect.orElseSucceed(() => false),
 );
 
-const stopCodexAfterStartupWork = (pid: number, processScope: Scope.Closeable) =>
+export const stopCodexAfterStartupWork = (pid: number, processScope: Scope.Closeable) =>
   codexProcessGroupIsBusy(pid).pipe(
     Effect.repeat({ schedule: Schedule.spaced("500 millis"), while: (busy) => busy }),
     Effect.timeoutOption(CODEX_STARTUP_WORK_GRACE),
@@ -1064,44 +1064,52 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
           : undefined,
       );
 
-  return buildServerProvider({
-    presentation: CODEX_PRESENTATION,
-    enabled: codexSettings.enabled,
-    checkedAt,
-    models: pipe(
-      appendCustomCodexModels(snapshot.models ?? [], codexSettings.customModels),
-      applyPreferredCodexDefaultModel,
-      (models) => applyConfiguredCodexServiceTier(models, snapshot.serviceTier),
-      (models) => applyConfiguredCodexCyberAccess(models, snapshot),
-    ),
-    skills: snapshot.skills,
-    slashCommands: [
-      COMPACT_SLASH_COMMAND,
-      {
-        name: "goal",
-        description: "Set a goal Codex keeps working toward until it is done",
-        input: { hint: "Objective, or pause, resume, clear" },
+  const supportsSubscriptionUsageQuery =
+    codexSettings.enabled &&
+    !managedAuth &&
+    !snapshot.endpoint &&
+    snapshot.account.account?.type !== "apiKey";
+  return {
+    ...buildServerProvider({
+      presentation: CODEX_PRESENTATION,
+      enabled: codexSettings.enabled,
+      checkedAt,
+      models: pipe(
+        appendCustomCodexModels(snapshot.models ?? [], codexSettings.customModels),
+        applyPreferredCodexDefaultModel,
+        (models) => applyConfiguredCodexServiceTier(models, snapshot.serviceTier),
+        (models) => applyConfiguredCodexCyberAccess(models, snapshot),
+      ),
+      skills: snapshot.skills,
+      slashCommands: [
+        COMPACT_SLASH_COMMAND,
+        {
+          name: "goal",
+          description: "Set a goal Codex keeps working toward until it is done",
+          input: { hint: "Objective, or pause, resume, clear" },
+        },
+        {
+          name: "feedback",
+          description: "Send this thread and Codex logs to OpenAI",
+          input: { hint: "Describe the issue (optional)" },
+        },
+      ],
+      probe: {
+        installed: true,
+        version: snapshot.version ?? null,
+        status: snapshot.models === undefined ? "warning" : accountStatus.status,
+        auth: snapshot.endpoint
+          ? { ...accountStatus.auth, endpoint: snapshot.endpoint }
+          : accountStatus.auth,
+        ...(accountStatus.message
+          ? { message: accountStatus.message }
+          : snapshot.models === undefined
+            ? { message: "Codex did not return its model catalog in time." }
+            : {}),
       },
-      {
-        name: "feedback",
-        description: "Send this thread and Codex logs to OpenAI",
-        input: { hint: "Describe the issue (optional)" },
-      },
-    ],
-    probe: {
-      installed: true,
-      version: snapshot.version ?? null,
-      status: snapshot.models === undefined ? "warning" : accountStatus.status,
-      auth: snapshot.endpoint
-        ? { ...accountStatus.auth, endpoint: snapshot.endpoint }
-        : accountStatus.auth,
-      ...(accountStatus.message
-        ? { message: accountStatus.message }
-        : snapshot.models === undefined
-          ? { message: "Codex did not return its model catalog in time." }
-          : {}),
-    },
-  });
+    }),
+    ...(supportsSubscriptionUsageQuery ? { supportsSubscriptionUsageQuery: true } : {}),
+  };
 });
 
 export { makePendingCodexProvider };

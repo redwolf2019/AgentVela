@@ -22,6 +22,7 @@ const makeProviderRegistryMock = (
   getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
     Effect.succeed(makeManualOnlyProviderMaintenanceCapabilities({ provider, packageName: null })),
   setProviderMaintenanceActionState: () => Effect.succeed(providers),
+  setProviderSubscriptionUsage: () => Effect.void,
   streamChanges: Stream.empty,
 });
 

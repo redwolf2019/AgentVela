@@ -7,6 +7,7 @@ import {
   type ProviderRuntimeModeLimit,
   type SecretReference,
   type ServerProvider,
+  type ServerProviderSubscriptionUsage,
   type ServerProviderUpdateState,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -141,6 +142,11 @@ export class ProviderRegistry extends Context.Service<
       readonly state: ServerProviderUpdateState | null;
       readonly targetVersion?: string | undefined;
     }) => Effect.Effect<ReadonlyArray<ServerProvider>>;
+
+    readonly setProviderSubscriptionUsage: (input: {
+      readonly instanceId: ProviderInstanceId;
+      readonly usage: ServerProviderSubscriptionUsage | null;
+    }) => Effect.Effect<void>;
 
     readonly streamChanges: Stream.Stream<ReadonlyArray<ServerProvider>>;
   }
@@ -581,6 +587,9 @@ export const layer = Layer.effect(
         { readonly update?: ServerProviderUpdateState; readonly targetVersion?: string | undefined }
       >
     >(new Map());
+    const subscriptionUsageStatesRef = yield* Ref.make<
+      ReadonlyMap<ProviderInstanceId, ServerProviderSubscriptionUsage>
+    >(new Map());
 
     const liveSubsRef = yield* Ref.make<ReadonlyMap<ProviderInstanceId, ProviderInstance>>(
       new Map(),
@@ -598,6 +607,7 @@ export const layer = Layer.effect(
       const {
         workspaceSnapshots: _workspaceSnapshots,
         workspaceRescannedAt: _workspaceRescannedAt,
+        subscriptionUsage: _subscriptionUsage,
         ...machineProvider
       } = provider;
       yield* writeProviderStatusCache({ filePath, provider: machineProvider }).pipe(
@@ -613,13 +623,29 @@ export const layer = Layer.effect(
     ) {
       const maintenanceActionStates = yield* Ref.get(maintenanceActionStatesRef);
       const updateState = maintenanceActionStates.get(provider.instanceId)?.update;
-      if (!updateState) {
-        const { updateState: _updateState, ...providerWithoutUpdateState } = provider;
-        return providerWithoutUpdateState;
+      const withUpdate = !updateState
+        ? (({ updateState: _updateState, ...rest }) => rest)(provider)
+        : { ...provider, updateState };
+      if (!withUpdate.enabled || withUpdate.auth.status === "unauthenticated") {
+        yield* Ref.update(subscriptionUsageStatesRef, (current) => {
+          if (!current.has(withUpdate.instanceId)) return current;
+          const next = new Map(current);
+          next.delete(withUpdate.instanceId);
+          return next;
+        });
+        const { subscriptionUsage: _subscriptionUsage, ...withoutUsage } = withUpdate;
+        return withoutUsage;
+      }
+      const subscriptionUsage = (yield* Ref.get(subscriptionUsageStatesRef)).get(
+        withUpdate.instanceId,
+      );
+      if (!subscriptionUsage) {
+        const { subscriptionUsage: _subscriptionUsage, ...withoutUsage } = withUpdate;
+        return withoutUsage;
       }
       return {
-        ...provider,
-        updateState,
+        ...withUpdate,
+        subscriptionUsage,
       };
     });
 
@@ -752,6 +778,29 @@ export const layer = Layer.effect(
         return yield* upsertProviders([nextProvider], {
           persist: false,
         });
+      },
+    );
+
+    const setProviderSubscriptionUsage = Effect.fn("setProviderSubscriptionUsage")(
+      function* (input: {
+        readonly instanceId: ProviderInstanceId;
+        readonly usage: ServerProviderSubscriptionUsage | null;
+      }) {
+        yield* Ref.update(subscriptionUsageStatesRef, (previous) => {
+          const next = new Map(previous);
+          if (input.usage === null) next.delete(input.instanceId);
+          else next.set(input.instanceId, input.usage);
+          return next;
+        });
+
+        const existingProviders = yield* Ref.get(providersRef);
+        const matchingProvider = existingProviders.find(
+          (candidate) => candidate.instanceId === input.instanceId,
+        );
+        if (!matchingProvider) return;
+
+        const nextProvider = yield* applyProviderUpdateState(matchingProvider);
+        yield* upsertProviders([nextProvider], { persist: false });
       },
     );
 
@@ -1062,12 +1111,24 @@ export const layer = Layer.effect(
             .filter((instanceId) => previousSubs.has(instanceId)),
         );
         if (rebuiltInstanceIds.size > 0) {
+          yield* Ref.update(subscriptionUsageStatesRef, (previous) => {
+            const next = new Map(previous);
+            let changed = false;
+            for (const instanceId of rebuiltInstanceIds) {
+              if (next.delete(instanceId)) changed = true;
+            }
+            return changed ? next : previous;
+          });
           const [previousProviders, providers] = yield* Ref.modify(
             providersRef,
             (previousProviders) => {
               const providers = previousProviders.map((provider) => {
                 if (!rebuiltInstanceIds.has(provider.instanceId)) return provider;
-                const { workspaceSnapshots: _workspaceSnapshots, ...machineSnapshot } = provider;
+                const {
+                  workspaceSnapshots: _workspaceSnapshots,
+                  subscriptionUsage: _subscriptionUsage,
+                  ...machineSnapshot
+                } = provider;
                 return machineSnapshot;
               });
               return [[previousProviders, providers] as const, providers];
@@ -1165,6 +1226,17 @@ export const layer = Layer.effect(
             }
           }
           return next;
+        });
+        yield* Ref.update(subscriptionUsageStatesRef, (previous) => {
+          const next = new Map(previous);
+          let changed = false;
+          for (const instanceId of previous.keys()) {
+            if (!knownInstanceIds.has(instanceId)) {
+              next.delete(instanceId);
+              changed = true;
+            }
+          }
+          return changed ? next : previous;
         });
       }),
     );
@@ -1455,6 +1527,7 @@ export const layer = Layer.effect(
       ),
       getProviderMaintenanceCapabilitiesForInstance,
       setProviderMaintenanceActionState,
+      setProviderSubscriptionUsage,
       get streamChanges() {
         return Stream.fromPubSub(changesPubSub);
       },

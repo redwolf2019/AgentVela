@@ -78,7 +78,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
 }
 
 /** One label, hairline, and value row; the whole row opens the details tooltip. */
-function UsageRow({
+export function UsageRow({
   label,
   fill,
   tone,

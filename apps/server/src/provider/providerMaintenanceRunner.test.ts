@@ -230,6 +230,7 @@ function makeRegistry(
       getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
         Effect.succeed(lifecycleFor(provider)),
       setProviderMaintenanceActionState,
+      setProviderSubscriptionUsage: () => Effect.void,
       streamChanges: Stream.empty,
     };
 

@@ -184,6 +184,7 @@ import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.t
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
+import * as ProviderSubscriptionUsageService from "./provider/ProviderSubscriptionUsageService.ts";
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
 import * as ProviderInstallation from "./provider/providerInstallation.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
@@ -1461,6 +1462,8 @@ export const layerWsRpc = (
         yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
       const acpRegistrySessions = yield* AcpRegistrySessions.AcpRegistrySessions;
       const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
+      const providerSubscriptionUsage =
+        yield* ProviderSubscriptionUsageService.ProviderSubscriptionUsageService;
       const providerAuth = yield* ProviderAuthService.ProviderAuthService;
       const providerInstallation = yield* ProviderInstallation.ProviderInstallation;
       const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
@@ -2601,6 +2604,8 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.serverUpdateProvider]: (input) =>
           providerMaintenanceRunner.updateProvider(input),
+        [WS_METHODS.serverQueryProviderUsage]: (input) =>
+          providerSubscriptionUsage.queryUsage(input.instanceId),
         [WS_METHODS.providerAuthStart]: (input) => providerAuth.start(input, currentSessionId),
         [WS_METHODS.providerAuthRespond]: (input) =>
           Effect.annotateCurrentSpan({ instanceId: input.instanceId }).pipe(
@@ -3576,6 +3581,8 @@ export const layer = Layer.unwrap(
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
+    const providerSubscriptionUsage =
+      yield* ProviderSubscriptionUsageService.ProviderSubscriptionUsageService;
     const serverReleaseMonitor = yield* ServerReleaseMonitor.ServerReleaseMonitor;
     const pullRequests = yield* PullRequestService.PullRequestService;
     const issues = yield* IssueService.IssueService;
@@ -3646,6 +3653,12 @@ export const layer = Layer.unwrap(
                 Layer.succeed(
                   ProviderMaintenanceRunner.ProviderMaintenanceRunner,
                   providerMaintenanceRunner,
+                ),
+              ),
+              Layer.provide(
+                Layer.succeed(
+                  ProviderSubscriptionUsageService.ProviderSubscriptionUsageService,
+                  providerSubscriptionUsage,
                 ),
               ),
               Layer.provide(

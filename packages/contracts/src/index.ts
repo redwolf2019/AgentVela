@@ -17,6 +17,7 @@ export * from "./terminal.ts";
 export * from "./provider.ts";
 export * from "./providerInstance.ts";
 export * from "./providerSetup.ts";
+export * from "./providerSubscriptionUsage.ts";
 export * from "./providerRuntime.ts";
 export * from "./providerPolicy.ts";
 export * from "./modelSelection.ts";

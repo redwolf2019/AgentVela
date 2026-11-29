@@ -1,4 +1,5 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { canQueryProviderSubscriptionUsage } from "@t3tools/client-runtime/state/subscription-usage";
 import { useGT } from "gt-react-native";
 import type { MenuAction } from "@react-native-menu/menu";
 import {
@@ -28,6 +29,7 @@ import {
   planClaudeAccountSave,
   type ClaudeAccountDraft,
 } from "./claude-accounts";
+import { ProviderSubscriptionUsage } from "./ProviderSubscriptionUsage";
 import type { SettingsTarget } from "./settings-environment-filter";
 
 function useProviderInstanceMutation(environment: SettingsTarget) {
@@ -163,11 +165,22 @@ export function ClaudeAccount({
           initial={{ name: instance?.displayName ?? "", configDir }}
           onDone={() => setEditing(false)}
         />
-      ) : error ? (
-        <Text accessibilityRole="alert" className="px-4 pb-3 text-danger-foreground">
-          {error}
-        </Text>
-      ) : null}
+      ) : (
+        <>
+          {error ? (
+            <Text accessibilityRole="alert" className="px-4 pb-3 text-danger-foreground">
+              {error}
+            </Text>
+          ) : null}
+          {canQueryProviderSubscriptionUsage(provider) ? (
+            <ProviderSubscriptionUsage
+              key={`${environment.environmentId}:${provider.instanceId}`}
+              environmentId={environment.environmentId}
+              provider={provider}
+            />
+          ) : null}
+        </>
+      )}
     </View>
   );
 }

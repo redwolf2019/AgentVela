@@ -1,12 +1,19 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import { CodexSettings, ProviderDriverKind } from "@t3tools/contracts";
+import {
+  CodexSettings,
+  ProviderDriverKind,
+  type ServerProviderSubscriptionUsage,
+} from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as Signature from "effect/crypto/Signature";
+import type * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -23,6 +30,10 @@ import {
   type CodexAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
+import {
+  codexRateLimitSnapshotToSubscriptionUsage,
+  queryCodexSubscriptionUsage,
+} from "../codexSubscriptionUsage.ts";
 import {
   checkCodexProviderStatus,
   makePendingCodexProvider,
@@ -229,6 +240,8 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
         Effect.map((capabilities) => withCodexNativeLatestVersion(capabilities, httpClient)),
       );
 
+    const passiveUsageQueue = yield* Queue.unbounded<ServerProviderSubscriptionUsage, Cause.Done>();
+    yield* Effect.addFinalizer(() => Queue.end(passiveUsageQueue));
     const orchestrationAdapter = yield* createCodexAdapterV2(
       {
         instanceId,
@@ -243,6 +256,18 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
           Effect.map((value) => value.models),
         ),
         compatibility: installation.compatibility,
+        onRateLimitsUpdated: (rateLimitSnapshot) =>
+          DateTime.now.pipe(
+            Effect.flatMap((now) => {
+              const update = codexRateLimitSnapshotToSubscriptionUsage(
+                rateLimitSnapshot,
+                DateTime.formatIso(now),
+              );
+              return update
+                ? Queue.offer(passiveUsageQueue, update).pipe(Effect.asVoid)
+                : Effect.void;
+            }),
+          ),
       },
     ).pipe(
       Effect.mapError(
@@ -361,6 +386,12 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
       enabled,
       snapshot,
       snapshotForCwd,
+      querySubscriptionUsage: queryCodexSubscriptionUsage({
+        codexSettings: effectiveConfig,
+        environment: processEnv,
+        cwd: process.cwd(),
+      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+      passiveSubscriptionUsage: Stream.fromQueue(passiveUsageQueue),
       orchestrationAdapter,
       textGeneration,
     } satisfies ProviderInstance;

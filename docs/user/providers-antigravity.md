@@ -54,4 +54,5 @@ Add a separate Antigravity instance in **Settings → Providers** for each Googl
 ## Check access and troubleshoot
 
 - Use **Refresh provider status** (web/desktop) or **Refresh models** (mobile) to reload models and access.
+- For Google account (**Google account** or **Gemini Enterprise**) instances on Antigravity **1.1.11+**, click **Check usage** in **Settings → Providers** or the **Subscription usage** section in a thread's details panel to run a one-shot local `/usage` check (never polled in the background; API key and Vertex/Agent Platform instances are excluded).
 - For `SUBSCRIPTION_REQUIRED` or account restriction errors, see [Google's account plans](https://antigravity.google/docs/plans).

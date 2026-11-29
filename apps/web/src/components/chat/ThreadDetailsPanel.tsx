@@ -1,9 +1,11 @@
+import { canQueryProviderSubscriptionUsage } from "@t3tools/client-runtime/state/subscription-usage";
 import type {
   EditorId,
   EnvironmentId,
   ProjectId,
   ProjectScript,
   ResolvedKeybindingsConfig,
+  ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
 
@@ -26,6 +28,7 @@ import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import { ThreadDetailsSubscriptionUsage } from "./ThreadDetailsSubscriptionUsage";
 import { ThreadDetailsContext } from "./ThreadDetailsUsage";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
@@ -88,6 +91,7 @@ interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   contextWindow: ContextWindowSnapshot | null;
+  activeProvider?: ServerProvider | null;
   taskList: TaskListPlan | null;
 }
 
@@ -327,6 +331,18 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
 
               {visible.context && props.contextWindow ? (
                 <ThreadDetailsContext usage={props.contextWindow} />
+              ) : null}
+
+              {visible.usage &&
+              props.activeProvider &&
+              canQueryProviderSubscriptionUsage(props.activeProvider) &&
+              props.activeProvider.installed &&
+              props.activeProvider.auth.status !== "unauthenticated" ? (
+                <ThreadDetailsSubscriptionUsage
+                  key={`${props.environmentId}:${props.activeProvider.instanceId}`}
+                  environmentId={props.environmentId}
+                  provider={props.activeProvider}
+                />
               ) : null}
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}

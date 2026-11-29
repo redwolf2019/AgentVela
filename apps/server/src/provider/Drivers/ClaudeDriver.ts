@@ -1,6 +1,11 @@
-import { ClaudeSettings, ProviderDriverKind } from "@t3tools/contracts";
+import {
+  ClaudeSettings,
+  ProviderDriverKind,
+  type ServerProviderSubscriptionUsage,
+} from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import type * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -26,6 +31,10 @@ import {
   type ClaudeAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
+import {
+  claudeRateLimitEventToSubscriptionUsage,
+  queryClaudeSubscriptionUsage,
+} from "../claudeSubscriptionUsage.ts";
 import {
   checkClaudeProviderStatus,
   makePendingClaudeProvider,
@@ -167,6 +176,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
     // Retain reports until the registry subscribes; end its listener on teardown.
     const workspaceRescans = yield* Queue.unbounded<string, Cause.Done>();
     yield* Effect.addFinalizer(() => Queue.end(workspaceRescans));
+    const passiveUsageQueue = yield* Queue.unbounded<ServerProviderSubscriptionUsage, Cause.Done>();
+    yield* Effect.addFinalizer(() => Queue.end(passiveUsageQueue));
     const orchestrationAdapter = yield* createClaudeAdapterV2(
       {
         instanceId,
@@ -178,6 +189,15 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
       },
       {
         onSessionInit: (cwd) => Queue.offer(workspaceRescans, cwd).pipe(Effect.asVoid),
+        onRateLimitObserved: (info) =>
+          DateTime.now.pipe(
+            Effect.flatMap((now) => {
+              const update = claudeRateLimitEventToSubscriptionUsage(info, DateTime.formatIso(now));
+              return update
+                ? Queue.offer(passiveUsageQueue, update).pipe(Effect.asVoid)
+                : Effect.void;
+            }),
+          ),
         modelCatalog,
         routeModelCatalog: modelRoutes.route,
       },
@@ -369,6 +389,16 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         ),
       orchestrationAdapter,
       textGeneration,
+      querySubscriptionUsage: queryClaudeSubscriptionUsage({
+        claudeSettings: effectiveConfig,
+        environment: processEnv,
+        cwd: stateDir,
+      }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      ),
+      passiveSubscriptionUsage: Stream.fromQueue(passiveUsageQueue),
     } satisfies ProviderInstance;
   }),
 };

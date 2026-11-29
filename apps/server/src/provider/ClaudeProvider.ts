@@ -69,6 +69,7 @@ import {
   resolveClaudeUpdateRequiredModels,
   withUltracodeToggle,
 } from "./ClaudeModelCatalog.ts";
+import { isThirdPartyClaudeEnvironment } from "./claudeSubscriptionUsage.ts";
 
 const DEFAULT_CLAUDE_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
@@ -441,7 +442,7 @@ function dedupeSlashCommands(
   return [...commandsByName.values()];
 }
 
-function waitForAbortSignal(signal: AbortSignal): Promise<void> {
+export function waitForAbortSignal(signal: AbortSignal): Promise<void> {
   if (signal.aborted) {
     return Promise.resolve();
   }
@@ -787,16 +788,19 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   }
 
   // First-party account fields cannot verify custom endpoint credentials.
-  const baseUrl =
-    (yield* readClaudeSettingsEnv(claudeSettings, cwd, resolvedEnvironment)).ANTHROPIC_BASE_URL ??
-    resolvedEnvironment.ANTHROPIC_BASE_URL;
+  const settingsEnv = yield* readClaudeSettingsEnv(claudeSettings, cwd, resolvedEnvironment);
+  const baseUrl = settingsEnv.ANTHROPIC_BASE_URL ?? resolvedEnvironment.ANTHROPIC_BASE_URL;
   const customApiEndpoint = customClaudeApiEndpointHost(baseUrl) !== undefined;
+  const thirdPartyProvider = isThirdPartyClaudeEnvironment({
+    ...resolvedEnvironment,
+    ...settingsEnv,
+  });
   const endpoint = customApiEndpoint ? URL.parse(baseUrl?.trim() ?? "")?.origin : undefined;
   if (!customApiEndpoint && claudeAuthStatus(capabilities) === "unauthenticated") {
     const path = yield* Path.Path;
     const configDir = (yield* makeClaudeEnvironment(claudeSettings, resolvedEnvironment))
       .CLAUDE_CONFIG_DIR;
-    return buildServerProvider({
+    const draft = buildServerProvider({
       presentation: CLAUDE_PRESENTATION,
       enabled: claudeSettings.enabled,
       checkedAt,
@@ -815,6 +819,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
             : claudeSignedOutMessage({ configDir, cwd: path.resolve(cwd ?? ".") }),
       },
     });
+    return !thirdPartyProvider ? { ...draft, supportsSubscriptionUsageQuery: true } : draft;
   }
 
   // A proxy's ANTHROPIC_AUTH_TOKEN reads as an API key; the endpoint is what the token is for.
@@ -828,27 +833,35 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       authMethod: capabilities.tokenSource,
       apiKeySource: capabilities.apiKeySource,
     });
-  const provider = buildServerProvider({
-    presentation: CLAUDE_PRESENTATION,
-    enabled: claudeSettings.enabled,
-    checkedAt,
-    models,
-    updateRequiredModels,
-    slashCommands: dedupedSlashCommands,
-    skills,
-    probe: {
-      installed: true,
-      version: parsedVersion,
-      status: "ready",
-      auth: {
-        status: "authenticated",
-        ...(capabilities.email ? { email: capabilities.email } : {}),
-        ...(capabilities.workspaceId ? { workspaceId: capabilities.workspaceId } : {}),
-        ...(authMetadata ? authMetadata : {}),
+  const supportsSubscriptionUsageQuery =
+    !customApiEndpoint &&
+    !thirdPartyProvider &&
+    (capabilities.apiProvider === undefined || capabilities.apiProvider === "firstParty") &&
+    authMetadata?.type !== "apiKey";
+  const provider = {
+    ...buildServerProvider({
+      presentation: CLAUDE_PRESENTATION,
+      enabled: claudeSettings.enabled,
+      checkedAt,
+      models,
+      updateRequiredModels,
+      slashCommands: dedupedSlashCommands,
+      skills,
+      probe: {
+        installed: true,
+        version: parsedVersion,
+        status: "ready",
+        auth: {
+          status: "authenticated",
+          ...(capabilities.email ? { email: capabilities.email } : {}),
+          ...(capabilities.workspaceId ? { workspaceId: capabilities.workspaceId } : {}),
+          ...(authMetadata ? authMetadata : {}),
+        },
+        ...(versionUpgradeMessage ? { message: versionUpgradeMessage } : {}),
       },
-      ...(versionUpgradeMessage ? { message: versionUpgradeMessage } : {}),
-    },
-  });
+    }),
+    ...(supportsSubscriptionUsageQuery ? { supportsSubscriptionUsageQuery: true } : {}),
+  };
   // Claude Code lists gateway models only while its one gateway cache holds this base URL, and
   // then all of them, including those already configured as custom models.
   return hasNonCatalogModels ? provider : { ...provider, modelsIncomplete: true };

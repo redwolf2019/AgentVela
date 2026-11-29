@@ -74,6 +74,7 @@ import {
   AntigravityProbeIncompatibility,
   makeAntigravityProvider,
 } from "../AntigravityProvider.ts";
+import { queryAntigravitySubscriptionUsage } from "../antigravitySubscriptionUsage.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import {
@@ -796,6 +797,19 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
       textGeneration,
       auth: authFlow.controller,
       refreshModels,
+      querySubscriptionUsage: queryAntigravitySubscriptionUsage({
+        settings,
+        auth,
+        profileDirectory,
+        runtimeTempDirectory: directories.runtimeTemp,
+        processEnvironment,
+        userHome,
+        installation,
+      }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      ),
     } satisfies ProviderInstance;
   }),
 };

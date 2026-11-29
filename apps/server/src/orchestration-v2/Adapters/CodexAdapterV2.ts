@@ -2058,7 +2058,10 @@ export type CodexAdapterV2DriverEnv =
 
 export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapterV2")(function* (
   { instanceId, environment, enabled, config }: ProviderAdapterDriverCreateInput<CodexSettings>,
-  hooks: Pick<CodexAdapterV2Options, "resolveRuntime" | "compatibility" | "models"> = {},
+  hooks: Pick<
+    CodexAdapterV2Options,
+    "resolveRuntime" | "compatibility" | "models" | "onRateLimitsUpdated"
+  > = {},
 ) {
   const clientFactory = yield* CodexAppServerClientFactory;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
@@ -2128,6 +2131,7 @@ export interface CodexAdapterV2Options {
   };
   /** Omitting this reports a command the user stopped as one that finished by itself. */
   readonly watchCommandStops?: PortScanner.PortDiscovery["Service"]["watchAgentCommandStops"];
+  readonly onRateLimitsUpdated?: (snapshot: CodexRateLimitSnapshot) => Effect.Effect<void>;
 }
 
 export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
@@ -5393,6 +5397,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerNotification("account/rateLimits/updated", (payload) =>
           Effect.gen(function* () {
+            if (adapterOptions.onRateLimitsUpdated) {
+              yield* adapterOptions.onRateLimitsUpdated(payload.rateLimits).pipe(Effect.ignore);
+            }
             const snapshot = yield* Ref.updateAndGet(rateLimitSnapshot, (previous) =>
               mergeCodexRateLimits(previous, payload.rateLimits),
             );

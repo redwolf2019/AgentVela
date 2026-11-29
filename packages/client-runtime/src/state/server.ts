@@ -1721,6 +1721,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:update-provider",
       tag: WS_METHODS.serverUpdateProvider,
     }),
+    queryProviderUsage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:query-provider-usage",
+      tag: WS_METHODS.serverQueryProviderUsage,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => `${environmentId}:${input.instanceId}`,
+      },
+    }),
     updateServer,
     stageServerUpdate: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:stage-update",

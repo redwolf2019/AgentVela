@@ -44,7 +44,7 @@ To switch accounts mid-thread, pick another compatible Codex instance sharing th
 - **App access approvals**: Respond to external app access requests directly in chat (one-time, session, or permanent depending on the tool).
 - **MCP OAuth sign-in**: Click **Sign in** on the thread notice, approve in your browser, and paste the final redirect URL into **Finish sign-in** (requires provider management permission).
 - **Daybreak**: Models with cyber access programs show a **Cyber Access** option (`Standard` or `Daybreak`, initialized from `daybreak = true` in `config.toml`).
-- **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
+- **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment. For existing Codex CLI ChatGPT logins, use **Check usage** in **Settings → Providers** or the **Subscription usage** section in a thread's details panel to read current limits manually (never polled in the background; managed **Connect with ChatGPT** accounts keep the **Manage usage** link).
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.
 
 ## OpenAI Chrome extension

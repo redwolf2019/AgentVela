@@ -6,6 +6,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { canQueryProviderSubscriptionUsage } from "@t3tools/client-runtime/state/subscription-usage";
 import {
   AuthProvidersManageScope,
   isManagedDriverAllowed,
@@ -36,6 +37,7 @@ import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilt
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
+import { ProviderSubscriptionUsage, StandardCodexAccount } from "./ProviderSubscriptionUsage";
 import { CLAUDE_DRIVER } from "./claude-accounts";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 
@@ -99,6 +101,12 @@ function EnvironmentProviders({
   const claudeAccounts = providers.filter(
     (provider) => provider.driver === CLAUDE_DRIVER && !canManageProvider(provider),
   );
+  const standardCodexAccounts = providers.filter(
+    (provider) =>
+      provider.driver === "codex" &&
+      !canManageProvider(provider) &&
+      canQueryProviderSubscriptionUsage(provider),
+  );
   const canAddClaude = isManagedDriverAllowed(
     environment.serverConfig.managedPolicy,
     CLAUDE_DRIVER,
@@ -118,6 +126,13 @@ function EnvironmentProviders({
           <T>Configure a provider with in-app sign-in in web or desktop Settings.</T>
         </Text>
       ) : null}
+      {standardCodexAccounts.map((provider) => (
+        <StandardCodexAccount
+          key={provider.instanceId}
+          environment={environment}
+          provider={provider}
+        />
+      ))}
       {claudeAccounts.map((provider) => (
         <ClaudeAccount key={provider.instanceId} environment={environment} provider={provider} />
       ))}
@@ -535,6 +550,13 @@ function ProviderAccount({
                 setError(gt("Could not open the sign-in page."));
             })().catch(() => setError(gt("Could not open the sign-in page.")));
           }}
+        />
+      ) : null}
+      {canQueryProviderSubscriptionUsage(provider) ? (
+        <ProviderSubscriptionUsage
+          key={`${environmentId}:${provider.instanceId}`}
+          environmentId={environmentId}
+          provider={provider}
         />
       ) : null}
     </View>

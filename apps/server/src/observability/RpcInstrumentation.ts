@@ -41,6 +41,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverCheckForUpdate]: "server",
   [WS_METHODS.serverRefreshProviders]: "server",
   [WS_METHODS.serverUpdateProvider]: "server",
+  [WS_METHODS.serverQueryProviderUsage]: "server",
   [WS_METHODS.providerAuthStart]: "provider",
   [WS_METHODS.providerAuthComplete]: "provider",
   [WS_METHODS.providerMcpSignInStart]: "provider",

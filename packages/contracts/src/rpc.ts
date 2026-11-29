@@ -60,6 +60,11 @@ import {
   ProviderSetupError,
   ProviderSetupInput,
 } from "./providerSetup.ts";
+import {
+  ServerQueryProviderUsageError,
+  ServerQueryProviderUsageInput,
+  ServerQueryProviderUsageResult,
+} from "./providerSubscriptionUsage.ts";
 
 import {
   AcpRegistryAcceptUrlAuthInput,
@@ -582,6 +587,7 @@ export const WS_METHODS = {
   serverGetConfig: "server.getConfig",
   serverCheckForUpdate: "server.checkForUpdate",
   serverRefreshProviders: "server.refreshProviders",
+  serverQueryProviderUsage: "server.queryProviderUsage",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -810,6 +816,12 @@ const WsServerUpdateProviderRpc = Rpc.make(WS_METHODS.serverUpdateProvider, {
   payload: ServerProviderUpdateInput,
   success: ServerProviderUpdatedPayload,
   error: Schema.Union([ServerProviderUpdateError, EnvironmentAuthorizationError]),
+});
+
+const WsServerQueryProviderUsageRpc = Rpc.make(WS_METHODS.serverQueryProviderUsage, {
+  payload: ServerQueryProviderUsageInput,
+  success: ServerQueryProviderUsageResult,
+  error: Schema.Union([ServerQueryProviderUsageError, EnvironmentAuthorizationError]),
 });
 
 const ProviderSetupRpcError = Schema.Union([ProviderSetupError, EnvironmentAuthorizationError]);
@@ -2466,6 +2478,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
   WsServerUpdateProviderRpc,
+  WsServerQueryProviderUsageRpc,
   WsProviderAuthStartRpc,
   WsProviderAuthCompleteRpc,
   WsChatGptReconnectProfileRpc,

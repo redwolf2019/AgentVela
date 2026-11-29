@@ -72,6 +72,7 @@ import * as OpenCodeRuntime from "@t3tools/provider-opencode/server/OpenCodeRunt
 import * as OpenCodeServerLedger from "@t3tools/provider-opencode/server/OpenCodeServerLedger";
 import * as ProviderHostLive from "./provider/ProviderHostLive.ts";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
+import * as ProviderSubscriptionUsageService from "./provider/ProviderSubscriptionUsageService.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
@@ -847,6 +848,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(ServerReleaseMonitor.layer),
   Layer.provide(layerServerSettings),
   Layer.provide(ProviderMaintenanceRunner.layer),
+  Layer.provide(ProviderSubscriptionUsageService.layer),
   Layer.provide(layerCommandReadiness),
   Layer.provide(ServerHttp.layerBrowserApiCors),
   Layer.provide(ServerHttp.layerHttpCompression),

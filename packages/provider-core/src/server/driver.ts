@@ -9,6 +9,7 @@ import type {
   ProviderInstanceId,
   ProviderRuntimeModeLimit,
   ServerProvider,
+  ServerProviderSubscriptionUsage,
   ServerProviderWorkspaceSnapshot,
 } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
@@ -66,6 +67,8 @@ export interface ProviderInstance {
   readonly invalidateCaches?: Effect.Effect<void>;
   /** Moves a long-lived service onto a newly updated binary before its version is read back. */
   readonly afterUpdate?: Effect.Effect<void, ProviderDriverError>;
+  readonly querySubscriptionUsage?: Effect.Effect<ServerProviderSubscriptionUsage>;
+  readonly passiveSubscriptionUsage?: Stream.Stream<ServerProviderSubscriptionUsage>;
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
   readonly auth?: ProviderAuthController;
