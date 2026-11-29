@@ -7,6 +7,7 @@ import {
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   collectComposerContextReferences,
+  replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 import { Schema } from "effect";
 import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "../../proposedPlan";
@@ -141,17 +142,31 @@ export function recallableComposerPrompt(
   return trimmed;
 }
 
-/** A sent message's text as the composer can hold it, with the mention records its chips need. */
+/**
+ * A sent message's text as the composer can hold it, with the mention records its chips need.
+ * `attachmentChips` maps the context ids of attachments put back in the draft to their new chips.
+ */
 export function recallComposerMessage(
   message: Pick<ComposerPromptHistoryMessage, "text" | "context">,
+  attachmentChips: ReadonlyMap<string, string> = new Map(),
 ): Pick<ComposerPromptHistoryEntry, "prompt" | "mentions"> {
   const records = message.context?.records ?? [];
   const threadRecords = records.filter(isThreadContextRecord);
   const environmentRecords = records.filter(isEnvironmentContextRecord);
-  const prompt = recallableComposerPrompt(
+  const recalled = recallableComposerPrompt(
     message.text,
-    new Set([...threadRecords, ...environmentRecords].map((record) => record.contextId)),
+    new Set([
+      ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
+      ...attachmentChips.keys(),
+    ]),
   );
+  const prompt =
+    attachmentChips.size === 0
+      ? recalled
+      : replaceComposerContextReferences(
+          recalled,
+          (occurrence) => attachmentChips.get(occurrence.contextId) ?? occurrence.source,
+        );
   // A record whose chip is gone from the text would put the chip back when written to the draft.
   const referenced = new Set<string>(
     collectComposerContextReferences(prompt).map((reference) => reference.contextId),

@@ -38,14 +38,16 @@ Several excluded upstream changes may auto-merge without Git conflict markers. A
 - **Simlock device pool enhancements**: Exclude `SimlockDeviceHost` updates, device toolkit/panel Simlock pool changes, and `docs/user/devices.md` Simlock additions.
 - **Self-hosted network defaults**: Preserve fail-closed privacy and mirror controls documented in [07_self-hosted-network-hardening.md](07_self-hosted-network-hardening.md) (no `app.t3.codes` fallbacks, no Google Favicon proxy, `enableProviderUpdateChecks: false` default, Expo OTA disabled by default, `ManagedPolicy` telemetry/SSH enforcement, custom vendor endpoint guards, and MCP connector disclosures).
 
-## Deferred features through `8ce22420f9`
+## Deferred features through `defcc4d77a`
 
 The merge history includes these upstream commits, but their features remain excluded:
 
-- **MCP server and skill configuration** (`5f6bbfe579`, `87e1ca752b`, `fd8bb222c1`): defer until plain environment variables and headers are redacted from MCP read/update responses. The upstream configuration decoder defaults these values to non-sensitive, so a hand-written credential can reach an agent through `t3_mcp_servers_read`.
-- **Machine pressure warnings and resource details** (`70709c4d4d`, `9f887c5a39`, `eec21fa225`, `dd107651e0`, `0319f32a2c`, `51386fc226`): defer the native collector changes, client warnings, and machine metrics exposed through MCP as one feature set.
+- **MCP server and skill configuration** (`5f6bbfe579`, `87e1ca752b`, `fd8bb222c1`, `610aacf91c`): defer until plain environment variables and headers are redacted from MCP read/update responses. The upstream configuration decoder defaults these values to non-sensitive, so a hand-written credential can reach an agent through `t3_mcp_servers_read`. The project-level configuration extension does not fix this exposure.
+- **Machine pressure warnings and resource details** (`70709c4d4d`, `9f887c5a39`, `eec21fa225`, `dd107651e0`, `0319f32a2c`, `51386fc226`, `517cbe5555`): defer the native collector changes, client warnings, and machine metrics exposed through MCP as one feature set.
+- **Customizable sidebar rows** (`3952ee33ec`): defer the layout settings and persistence changes. A port must remove Usage and machine-pressure blocks, preserve AgentVela's context-window interface, and address oversized components. The later tooltip fix (`20c2b7bd84`) is adapted to the existing row layout.
+- **GitLab CI logs and retries** (`1195af4b0d`) and **Forgejo auto-merge** (`35a76344eb`): defer to separate feature changes. Validate GitLab's token HTTP transport and self-hosted endpoints, and Forgejo's server capabilities and unknown auto-merge state before enabling them.
 
-Reintroducing either feature requires an explicit port of the excluded changes and their later fixes; merging a newer upstream commit alone will not bring them back. Keep the existing process resource monitor and unrelated MCP tools.
+Reintroducing these features requires an explicit port of the excluded changes and their later fixes; merging a newer upstream commit alone will not bring them back. Keep the existing process resource monitor and unrelated MCP tools.
 
 ## Post-merge verification
 

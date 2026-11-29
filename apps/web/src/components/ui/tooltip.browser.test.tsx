@@ -342,3 +342,37 @@ it("closes a nested tooltip when exiting both nested and enclosing triggers dire
   await userEvent.hover(screen.getByRole("button", { name: "Outside" }));
   await expect.element(page.getByText("Settle thread")).not.toBeInTheDocument();
 });
+
+it("keeps a shared tooltip anchored while its trigger moves during exit", async () => {
+  const tree = (moved: boolean) => (
+    <div className="p-40">
+      <SharedTooltipProvider>
+        <SharedTooltipTrigger
+          holdPositionOnExit
+          sideOffset={moved ? 8 : 4}
+          label="Frozen position"
+          render={
+            <button type="button" style={{ transform: moved ? "translateX(120px)" : undefined }} />
+          }
+        >
+          Moving trigger
+        </SharedTooltipTrigger>
+      </SharedTooltipProvider>
+    </div>
+  );
+  await using screen = await render(tree(false));
+  const trigger = screen.getByRole("button", { name: "Moving trigger" });
+  await userEvent.hover(trigger);
+  const popup = page.getByText("Frozen position");
+  await expect.element(popup).toBeVisible();
+  const positioner = popup.element().closest<HTMLElement>('[data-slot="tooltip-positioner"]')!;
+  positioner.style.transition = "none";
+  const before = positioner.getBoundingClientRect();
+  using _timers = fakeTimers();
+  await userEvent.unhover(trigger);
+  await screen.rerender(tree(true));
+  await vi.waitFor(() =>
+    expect(positioner.getBoundingClientRect().top).toBeCloseTo(before.top - 4, 0),
+  );
+  expect(positioner.getBoundingClientRect().left).toBeCloseTo(before.left, 0);
+});

@@ -49,10 +49,12 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -134,6 +136,7 @@ interface BoxThread {
   /** Waiting there fails with this, as a thread deleted there does. */
   readonly gone: Ref.Ref<boolean>;
   readonly interrupted: Ref.Ref<number>;
+  readonly interruptFailure: Ref.Ref<Effect.Effect<void, Orchestrator.OrchestratorV2Error>>;
   /** What each interrupt or stop there did, once per command id. */
   readonly stops: Ref.Ref<ReadonlyArray<"interrupt" | "thread.stop" | "delegated-tasks">>;
   /** The launch starts no run, as one recorded before its run was kept. */
@@ -154,6 +157,8 @@ interface BoxThread {
   readonly sent: Ref.Ref<ReadonlyArray<string>>;
   /** Runs as the launch there is answered, before the laptop hears back. */
   readonly afterLaunch: Ref.Ref<Effect.Effect<void>>;
+  /** Once set, the box's thread calls go to this real orchestration. */
+  readonly real: Ref.Ref<ThreadManagement.ThreadManagementService["Service"] | null>;
 }
 
 const makeBoxThread = Effect.gen(function* () {
@@ -183,6 +188,9 @@ const makeBoxThread = Effect.gen(function* () {
     nestedSettled: yield* Deferred.make<void>(),
     gone: yield* Ref.make(false),
     interrupted: yield* Ref.make(0),
+    interruptFailure: yield* Ref.make<Effect.Effect<void, Orchestrator.OrchestratorV2Error>>(
+      Effect.void,
+    ),
     stops: yield* Ref.make<ReadonlyArray<"interrupt" | "thread.stop" | "delegated-tasks">>([]),
     runless: yield* Ref.make(false),
     interruptedOnce: yield* Deferred.make<void>(),
@@ -196,6 +204,7 @@ const makeBoxThread = Effect.gen(function* () {
     releaseStop: yield* Deferred.make<void>(),
     sent: yield* Ref.make<ReadonlyArray<string>>([]),
     afterLaunch: yield* Ref.make<Effect.Effect<void>>(Effect.void),
+    real: yield* Ref.make<ThreadManagement.ThreadManagementService["Service"] | null>(null),
   } satisfies BoxThread;
 });
 
@@ -272,11 +281,26 @@ const boxToolkitLayer = (thread: BoxThread) => {
       const status = yield* Ref.get(thread.status);
       const runless = yield* Ref.get(thread.runless);
       const model = yield* Ref.get(thread.executedModel);
+      const sent = yield* Ref.get(thread.sent);
+      const laterEnded = yield* Deferred.isDone(thread.laterFinished);
       return shell === null
         ? (null as never)
         : {
             ...idleThreadProjection(shell),
-            runs: runless ? [] : [runOf(status)],
+            runs: runless
+              ? []
+              : [
+                  runOf(status),
+                  ...(sent.length === 0
+                    ? []
+                    : [
+                        {
+                          ...runOf(laterEnded ? "completed" : "running"),
+                          id: boxLaterRunId,
+                          ordinal: 2,
+                        },
+                      ]),
+                ],
             providerTurns: (model === null
               ? []
               : [{ runAttemptId: "attempt:box", ordinal: 1, model }]) as never,
@@ -293,7 +317,18 @@ const boxToolkitLayer = (thread: BoxThread) => {
         yield* Deferred.succeed(thread.interruptedOnce, undefined);
       }
     });
-  const layerBoxThreads = Layer.mock(ThreadManagement.ThreadManagementService)({
+  type Threads = ThreadManagement.ThreadManagementService["Service"];
+  // Once `thread.real` is set, each call goes to that orchestration instead of the fakes below.
+  const there = <A, E, B, F>(
+    fake: Effect.Effect<A, E>,
+    real: (threads: Threads) => Effect.Effect<B, F>,
+  ) =>
+    Ref.get(thread.real).pipe(
+      Effect.flatMap((threads): Effect.Effect<A | B, E | F> =>
+        threads === null ? fake : real(threads),
+      ),
+    );
+  const mocked = {
     getThreadShell: shellOf,
     getProjectThreadRecords: (input) => projectionOf(input.threadId),
     getThreadRecords: (threadId) => projectionOf(threadId),
@@ -503,7 +538,9 @@ const boxToolkitLayer = (thread: BoxThread) => {
         };
       }),
     interruptThread: (input) =>
-      recordStop(input.commandId, "interrupt").pipe(
+      Ref.get(thread.interruptFailure).pipe(
+        Effect.flatten,
+        Effect.andThen(recordStop(input.commandId, "interrupt")),
         Effect.as({ type: "interrupt_requested", run: runOf("running") } as never),
       ),
     dispatch: (command) =>
@@ -528,6 +565,42 @@ const boxToolkitLayer = (thread: BoxThread) => {
             : { run: { id: boxLaterRunId, status: "running" }, delivery: "started" }) as never,
         ),
       ),
+  } satisfies Partial<Threads>;
+  const layerBoxThreads = Layer.mock(ThreadManagement.ThreadManagementService)({
+    getThreadShell: (threadId) =>
+      there(mocked.getThreadShell(threadId), (real) => real.getThreadShell(threadId)),
+    getProjectThreadRecords: ((...args: Parameters<Threads["getProjectThreadRecords"]>) =>
+      there(mocked.getProjectThreadRecords(args[0]), (real) =>
+        real.getProjectThreadRecords(...args),
+      )) as never,
+    getThreadRecords: ((...args: Parameters<Threads["getThreadRecords"]>) =>
+      there(mocked.getThreadRecords(args[0]), (real) => real.getThreadRecords(...args))) as never,
+    getRunCount: (threadId) =>
+      there(mocked.getRunCount(threadId), (real) => real.getRunCount(threadId)),
+    waitForThread: (input) =>
+      there(mocked.waitForThread(input), (real) => real.waitForThread(input)),
+    getTimelinePage: (threadId, options) =>
+      there(mocked.getTimelinePage(threadId, options), (real) =>
+        real.getTimelinePage(threadId, options),
+      ),
+    getMessagesById: (threadId, ids) =>
+      there(Effect.succeed(new Map()), (real) => real.getMessagesById(threadId, ids)),
+    interruptThread: (input) =>
+      there(mocked.interruptThread(input), (real) => real.interruptThread(input)),
+    dispatch: (command) =>
+      there(mocked.dispatch(command), (real) =>
+        recordStop(command.commandId, "thread.stop").pipe(
+          Effect.when(Effect.succeed(command.type === "thread.stop")),
+          Effect.andThen(real.dispatch(command)),
+        ),
+      ),
+    stopDelegatedTasks: (input) =>
+      there(mocked.stopDelegatedTasks(input), (real) =>
+        recordStop(input.commandId, "delegated-tasks").pipe(
+          Effect.andThen(real.stopDelegatedTasks(input)),
+        ),
+      ),
+    sendToThread: (input) => there(mocked.sendToThread(input), (real) => real.sendToThread(input)),
   });
   const layerBoxLaunches = Layer.mock(ThreadLaunch.ThreadLaunchService)({
     launch: (input) =>
@@ -571,8 +644,9 @@ const boxToolkitLayer = (thread: BoxThread) => {
         ),
       ),
   });
-  return Layer.merge(
+  return Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
+    McpHttpServer.layerThreadToolkit,
     McpHttpServer.layerProjectRegistration,
   ).pipe(
     Layer.provide(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
@@ -603,7 +677,12 @@ const boxToolkitLayer = (thread: BoxThread) => {
         list: () => Effect.succeed([boxClaude.instanceId]),
       }),
     ),
-    Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
+    Layer.provide(
+      Layer.merge(
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        Layer.mock(ThreadSearch.ThreadSearch)({}),
+      ),
+    ),
     Layer.provide(
       Layer.mock(ProjectService.ProjectService)({
         getById: (id) =>
@@ -775,6 +854,74 @@ const makeLaptop = (
           ),
     };
   });
+
+/** The box's own real orchestration (its own in-memory SQLite), with no provider process. */
+const makeBoxState = Effect.gen(function* () {
+  const boxAdapter = {
+    ...adapter,
+    openSession: (input) =>
+      Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        return {
+          instanceId,
+          driver,
+          providerSessionId: input.providerSessionId,
+          providerSession: {
+            id: input.providerSessionId,
+            driver,
+            providerInstanceId: instanceId,
+            status: "ready",
+            cwd: input.runtimePolicy.cwd ?? process.cwd(),
+            model: modelSelection.model,
+            capabilities: CodexProviderCapabilitiesV2,
+            createdAt: now,
+            updatedAt: now,
+            lastError: null,
+          },
+          events: Stream.never,
+          ensureThread: () => Effect.die("unused"),
+          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          startTurn: () => Effect.void,
+          steerTurn: () => Effect.void,
+          interruptTurn: () => Effect.void,
+          respondToRuntimeRequest: () => Effect.void,
+          readThreadSnapshot: () => Effect.die("unused"),
+          rollbackThread: () => Effect.die("unused"),
+          forkThread: () => Effect.die("unused"),
+        };
+      }),
+  } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+  const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+  const layerDatabase = Layer.succeedContext(database);
+  const layerOrchestrator = Layer.mergeAll(
+    layerDatabase,
+    ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
+    ProviderReplayHarness.layerWithRegistry(
+      { name: "remote-delegation-box" },
+      ProviderAdapterRegistry.layerFromAdapters([boxAdapter]),
+      { databaseLayer: layerDatabase, runEffectWorker: false },
+    ),
+  ).pipe(
+    Layer.provide(
+      Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+        offer: () => Effect.void,
+        take: Effect.never,
+      }),
+    ),
+  );
+  const state = yield* ThreadManagement.layer.pipe(
+    Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
+    Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
+    Layer.fresh,
+    Layer.build,
+  );
+  return {
+    threads: Context.get(state, ThreadManagement.ThreadManagementService),
+    orchestrator: Context.get(state, Orchestrator.OrchestratorV2),
+    sink: Context.get(state, EventSink.EventSinkV2),
+    sessions: Context.get(state, ProviderSessionManager.ProviderSessionManagerV2),
+  };
+});
 
 const parentThreadId = ThreadId.make("thread:laptop-parent");
 const parentRunId = RunId.make("run:laptop-parent");
@@ -2850,6 +2997,331 @@ it.effect("a local task runs in this thread's project", () =>
       });
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result.content)).toContain("invalid_request");
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect.each(["visible", "outside recent runs", "read failure"] as const)(
+  "cancelling a queued follow-up task there cancels only its own run (%s)",
+  (scenario) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const box_ = yield* makeBoxState;
+        const b = yield* serveBox(thread);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const a = yield* makeLaptop(database, offers);
+        yield* a.remote.start();
+        yield* linkTo(a.links, b, "full-access");
+        yield* seedParent(a);
+        const delegated = yield* delegateToBox(a);
+        yield* Ref.set(thread.reply, "All green.");
+        yield* Ref.set(thread.status, "completed");
+        yield* Deferred.succeed(thread.finished, undefined);
+        expect(yield* taskResult(a, delegated.taskId)).toMatchObject({ status: "completed" });
+
+        // The box's real orchestration takes over the thread, created as the launch recorded it.
+        const remoteId = delegated.remoteChild.threadId;
+        const launchedWith = (yield* Ref.get(thread.launchedWith))!;
+        const linkOrigin = (yield* Ref.get(thread.linkOrigin))!;
+        const delegatedFrom = (yield* Ref.get(thread.delegatedFrom))!;
+        yield* box_.orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("command:box:create-task-thread"),
+          threadId: remoteId,
+          projectId: boxProject,
+          title: "Run the full suite on the box.",
+          modelSelection: launchedWith.modelSelection!,
+          runtimeMode: launchedWith.runtimeMode!,
+          interactionMode: launchedWith.interactionMode!,
+          branch: null,
+          worktreePath: null,
+          linkOrigin: linkOrigin as never,
+          delegatedFrom: delegatedFrom!,
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        yield* Ref.set(thread.real, box_.threads);
+
+        type Sent = { taskId?: NodeId; runId: RunId; delivery: string };
+        const busy = yield* a.call("t3_thread_send", {
+          environmentId: box.environmentId,
+          threadId: remoteId,
+          message: "Now run the slow suite too.",
+        });
+        expect(busy.isError, JSON.stringify(busy.content)).toBe(false);
+        const busySent = busy.structuredContent as Sent;
+        const queued = yield* a.call("t3_thread_send", {
+          environmentId: box.environmentId,
+          threadId: remoteId,
+          message: "Then the flaky suite.",
+          mode: "queue",
+        });
+        expect(queued.isError, JSON.stringify(queued.content)).toBe(false);
+        const queuedSent = queued.structuredContent as Sent;
+        expect(busySent.delivery).toBe("started");
+        expect(queuedSent.delivery).toBe("queued");
+
+        const { subagents } = yield* a.threads.getThreadRecords(parentThreadId, ["subagents"]);
+        const queuedTask = subagents.find((task) => task.id === queuedSent.taskId)!;
+        expect(queuedTask.remoteChild).toMatchObject({
+          threadId: remoteId,
+          runId: queuedSent.runId,
+        });
+
+        if (scenario === "outside recent runs") {
+          for (let index = 0; index < 50; index++) {
+            yield* box_.threads.sendToThread({
+              projectId: boxProject,
+              threadId: remoteId,
+              commandId: CommandId.make(`command:later-queued:${index}`),
+              messageId: MessageId.make(`message:later-queued:${index}`),
+              text: "Later queued work",
+              attachments: [],
+              mode: "queue",
+              createdBy: "user",
+              creationSource: "mcp",
+            });
+          }
+        }
+        if (scenario === "read failure") {
+          yield* Ref.set(thread.real, {
+            ...box_.threads,
+            getTimelinePage: () =>
+              Effect.fail(
+                new Orchestrator.OrchestratorProjectionError({
+                  threadId: remoteId,
+                  cause: new Error("Read unavailable"),
+                }),
+              ),
+          });
+        }
+
+        const runsOf = (projection: { runs: ReadonlyArray<OrchestrationV2Run> }) =>
+          projection.runs.map(({ id, status, queueHeld }) => ({ id, status, queueHeld }));
+        const before = runsOf(yield* box_.orchestrator.getThreadProjection(remoteId));
+
+        yield* a.call("task_cancel", { taskId: queuedTask.id });
+        expect(yield* taskResult(a, queuedTask.id)).toMatchObject({ status: "cancelled" });
+
+        if (scenario === "read failure") {
+          expect(runsOf(yield* box_.orchestrator.getThreadProjection(remoteId))).toEqual(before);
+          expect((yield* taskResult(a, queuedTask.id))?.result).toContain("could not be stopped");
+          yield* Ref.set(thread.real, box_.threads);
+          yield* a.call("task_cancel", { taskId: queuedTask.id });
+        }
+        yield* a.call("task_cancel", { taskId: queuedTask.id });
+
+        expect(runsOf(yield* box_.orchestrator.getThreadProjection(remoteId))).toEqual(
+          before.map((run) =>
+            run.id === queuedSent.runId ? { ...run, status: "cancelled" } : run,
+          ),
+        );
+        expect(yield* Ref.get(thread.stops)).toEqual([]);
+
+        // Resuming the queue there cannot start the cancelled task's run.
+        yield* box_.orchestrator.dispatch({
+          type: "queue.resume",
+          commandId: CommandId.make("command:box:resume"),
+          threadId: remoteId,
+        });
+        const resumed = yield* box_.orchestrator.getThreadProjection(remoteId);
+        expect(resumed.runs.find((run) => run.id === queuedSent.runId)?.status).toBe("cancelled");
+
+        yield* a.threads.stopDelegatedTasks({
+          threadId: parentThreadId,
+          commandId: CommandId.make("command:stop:after-queued-cancel"),
+        });
+        yield* stoppedThere(a, queuedTask.id);
+        const stopped = yield* box_.orchestrator.getThreadProjection(remoteId);
+        expect(stopped.runs.find((run) => run.id === busySent.runId)?.status).toBe("interrupted");
+        expect(yield* Ref.get(thread.stops)).toContain("thread.stop");
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+const checkPendingStopAfterCancelRetry = (
+  environment: Effect.Success<ReturnType<typeof makeLaptop>>,
+  taskId: NodeId,
+  clientRequestId: string,
+) =>
+  Effect.gen(function* () {
+    yield* environment.threads.stopDelegatedTasks({
+      threadId: parentThreadId,
+      commandId: CommandId.make("command:stop:after-raced-cancel"),
+    });
+    yield* environment.call("task_cancel", { taskId, clientRequestId });
+    const { subagents } = yield* environment.threads.getThreadRecords(parentThreadId, [
+      "subagents",
+    ]);
+    expect(subagents.find((task) => task.id === taskId)?.remoteChild).toMatchObject({
+      stoppedThere: false,
+      stopCount: 1,
+    });
+    yield* environment.remote.start();
+    yield* stoppedThere(environment, taskId);
+  });
+
+it.effect("a cancellation retry keeps its run scope when the task result wins the race", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+      const a = yield* makeLaptop(database, offers, linking);
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedParent(a);
+      const delegated = yield* delegateToBox(a);
+      const { subagents } = yield* a.threads.getThreadRecords(parentThreadId, ["subagents"]);
+      const snapshot = subagents.find((task) => task.id === delegated.taskId)!;
+      yield* Ref.set(thread.status, "completed");
+      yield* Deferred.succeed(thread.finished, undefined);
+      expect(yield* taskResult(a, delegated.taskId)).toMatchObject({ status: "completed" });
+      const input = { taskId: delegated.taskId, clientRequestId: "raced-cancel" };
+      yield* a.remote.cancel({ ...parentScope, thread: parentScope.thread! }, snapshot, input);
+      expect(yield* Ref.get(thread.stops)).toEqual(["interrupt"]);
+      const after = yield* makeLaptop(database, offers, linking);
+      yield* after.call("task_cancel", input);
+      expect(yield* Ref.get(thread.stops)).toEqual(["interrupt"]);
+      yield* checkPendingStopAfterCancelRetry(after, delegated.taskId, input.clientRequestId);
+      yield* after.call("task_cancel", { ...input, clientRequestId: "later-stop" });
+      expect(yield* Ref.get(thread.stops)).toEqual([
+        "interrupt",
+        "thread.stop",
+        "delegated-tasks",
+        "thread.stop",
+        "delegated-tasks",
+      ]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("a queued cancellation keeps its scope when a restarted follower retries it", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+      yield* Ref.set(thread.status, "queued");
+      yield* Ref.set(
+        thread.interruptFailure,
+        Effect.fail(
+          new Orchestrator.OrchestratorProjectionError({
+            threadId: ThreadId.make("thread:unavailable"),
+          }),
+        ),
+      );
+      const task = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const before = yield* makeLaptop(database, offers, linking);
+          yield* linkTo(before.links, b, "full-access");
+          yield* seedParent(before);
+          const delegated = yield* delegateToBox(before);
+          yield* before.call("task_cancel", {
+            taskId: delegated.taskId,
+            clientRequestId: "queued-stop",
+          });
+          expect(yield* taskResult(before, delegated.taskId)).toMatchObject({
+            status: "cancelled",
+          });
+          return delegated;
+        }),
+      );
+      expect(yield* Ref.get(thread.stops)).toEqual([]);
+      yield* Ref.set(thread.status, "running");
+      yield* Ref.set(thread.interruptFailure, Effect.void);
+      const after = yield* makeLaptop(database, offers, linking);
+      yield* after.remote.start();
+      yield* Deferred.await(thread.interruptedOnce);
+      yield* stoppedThere(after, task.taskId, null);
+      expect(yield* Ref.get(thread.stops)).toEqual(["interrupt"]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect.each([0, 1])(
+  "a failure after %i stop-scope writes leaves cancellation retryable",
+  (writes) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const b = yield* serveBox(thread);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const sql = Context.get(database, SqlClient.SqlClient);
+        const a = yield* makeLaptop(database, offers);
+        yield* linkTo(a.links, b, "full-access");
+        yield* seedParent(a);
+        yield* Ref.set(thread.status, "queued");
+        const task = yield* delegateToBox(a);
+        yield* sql.unsafe(`CREATE TRIGGER fail_stop_scope BEFORE INSERT ON orchestration_command_receipts
+        WHEN NEW.command_type = 'remote-stop-run' AND
+        (SELECT count(*) FROM orchestration_command_receipts WHERE command_type = 'remote-stop-run') >= ${writes}
+        BEGIN SELECT RAISE(FAIL, 'stop scope unavailable'); END`);
+        const input = { taskId: task.taskId, clientRequestId: "retry-scope-write" };
+        expect((yield* a.call("task_cancel", input)).isError).toBe(true);
+        expect(yield* Ref.get(thread.stops)).toEqual([]);
+        const { subagents } = yield* a.threads.getThreadRecords(parentThreadId, ["subagents"]);
+        expect(subagents.find((candidate) => candidate.id === task.taskId)?.result).toBeNull();
+        const rows = yield* sql`SELECT command_id FROM orchestration_command_receipts
+        WHERE command_type = 'remote-stop-run'`;
+        expect(rows).toHaveLength(writes);
+        yield* sql`DROP TRIGGER fail_stop_scope`;
+        expect((yield* a.call("task_cancel", input)).isError).not.toBe(true);
+        expect(yield* Ref.get(thread.stops)).toEqual(["interrupt"]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("a run cancellation cannot acknowledge a parent Stop that won the result race", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+      const before = yield* makeLaptop(database, offers, linking, Effect.never);
+      yield* linkTo(before.links, b, "full-access");
+      yield* seedParent(before);
+      yield* Ref.set(thread.status, "queued");
+      const delegated = yield* delegateToBox(before);
+      const { subagents } = yield* before.threads.getThreadRecords(parentThreadId, ["subagents"]);
+      const snapshot = subagents.find((task) => task.id === delegated.taskId)!;
+      yield* before.threads.stopDelegatedTasks({
+        threadId: parentThreadId,
+        commandId: CommandId.make("command:parent-stop-wins"),
+      });
+      yield* before.remote.cancel({ ...parentScope, thread: parentScope.thread! }, snapshot, {
+        clientRequestId: "cancel-before-parent-stop",
+      });
+      yield* before.call("task_cancel", {
+        taskId: delegated.taskId,
+        clientRequestId: "cancel-before-parent-stop",
+      });
+      const pending = yield* before.threads.getThreadRecords(parentThreadId, ["subagents"]);
+      expect(
+        pending.subagents.find((task) => task.id === delegated.taskId)?.remoteChild?.stoppedThere,
+      ).not.toBe(true);
+      const after = yield* makeLaptop(database, offers, linking);
+      yield* after.remote.start();
+      yield* stoppedThere(after, delegated.taskId, null);
+      expect(yield* Ref.get(thread.stops)).toEqual(["interrupt", "thread.stop", "delegated-tasks"]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

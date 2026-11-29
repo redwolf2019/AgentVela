@@ -45,6 +45,29 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
 
+For a remote task without a local result, cancellation targets its own run when that run is queued,
+terminal, or absent from the remote read's 50-run window. A known active run or a missing run ID
+uses whole-thread Stop. A task already marked cancelled uses the same run-state check unless it
+owes a counted Stop.
+If the task has no local result yet, a failed state read leaves the remote stop outstanding: local
+cancellation reports the failure, and the follower retries through the existing recovery path.
+Parent Stop and counted stop obligations retain whole-thread scope. A new cancellation request for
+a locally completed, failed, or interrupted task also retains the existing whole-thread, best-effort
+behavior. Replaying the same cancellation request keeps its original scope.
+
+Before sending a stop, the sender records the selected run or thread scope in the existing command
+receipt store. That receipt records the scope decision, not delivery; `stoppedThere` remains the
+delivery acknowledgement. Replays use the recorded scope even if the task result wins a race or
+the sender restarts. The sender also records the scope under the follower's recovery key before
+sending, so a failed interrupt cannot widen when the queued run starts before recovery. A replay
+of a run-specific cancellation cannot acknowledge a later counted whole-thread Stop obligation.
+Cancellation recovery and parent Stop use separate idempotency keys. The state machine also rejects
+a cancellation acknowledgement when parent interruption won the result race before a stop counter
+was assigned.
+Both scope records must be saved before sending. A storage failure sends no remote stop and leaves
+the local task result unchanged. If only the request record was saved, retrying that request keeps
+its scope and fills in the recovery record before continuing.
+
 ## Hosted web is a client
 
 The hosted web app stores its connection catalog in the browser and connects directly to each
