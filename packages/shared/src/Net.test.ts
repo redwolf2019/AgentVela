@@ -7,6 +7,20 @@ import { vi } from "vite-plus/test";
 
 import * as NetService from "./Net.ts";
 
+vi.mock("node:os", async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeOS>();
+  return { ...actual, networkInterfaces: vi.fn(actual.networkInterfaces) };
+});
+
+const ipv4Interface = (address: string): NodeOS.NetworkInterfaceInfoIPv4 => ({
+  family: "IPv4",
+  address,
+  internal: false,
+  netmask: "255.255.255.0",
+  mac: "00:00:00:00:00:00",
+  cidr: null,
+});
+
 const closeServer = (server: NodeNet.Server) =>
   Effect.sync(() => {
     try {
@@ -57,6 +71,9 @@ it.layer(NetService.layer)("NetService", (it) => {
         Effect.gen(function* () {
           const net = yield* NetService.NetService;
           const port = yield* net.reserveLoopbackPort();
+          using _interfaces = vi.spyOn(NodeOS, "networkInterfaces").mockReturnValue({
+            gone: [ipv4Interface("192.0.2.123")],
+          });
           const listen = NodeNet.Server.prototype.listen;
           const spy = vi.spyOn(NodeNet.Server.prototype, "listen").mockImplementation(function (
             this: NodeNet.Server,
@@ -77,6 +94,7 @@ it.layer(NetService.layer)("NetService", (it) => {
           try {
             assert.equal(yield* net.isPortAvailableOnLoopback(port), true);
             assert.equal(yield* net.canListenOnHost(port, "::"), true);
+            assert.equal(yield* net.findAvailablePort(port, "0.0.0.0"), port);
             for (const host of ["192.0.2.123", "2001:db8::1"]) {
               assert.equal(yield* net.canListenOnHost(port, host), false);
               const error = yield* net.probeListenOnHost(port, host).pipe(Effect.flip);
@@ -89,6 +107,18 @@ it.layer(NetService.layer)("NetService", (it) => {
             spy.mockRestore();
           }
         }),
+    );
+
+    it.effect("does not let duplicate interface probes occupy each other's port", () =>
+      Effect.gen(function* () {
+        const net = yield* NetService.NetService;
+        const port = yield* net.reserveLoopbackPort();
+        using _interfaces = vi.spyOn(NodeOS, "networkInterfaces").mockReturnValue({
+          first: [ipv4Interface("127.0.0.1")],
+          alias: [ipv4Interface("127.0.0.1")],
+        });
+        assert.equal(yield* net.findAvailablePort(port, "0.0.0.0"), port);
+      }),
     );
 
     it.effect("isPortAvailableOnLoopback reports false for an occupied port", () =>
