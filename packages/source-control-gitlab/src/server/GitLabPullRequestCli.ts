@@ -1,4 +1,3 @@
-import { removeAgentCredits } from "@t3tools/source-control-core/server/mergeMessage";
 import { isCommitSha } from "@t3tools/source-control-core/server/pullRequestUtils";
 import {
   diffFileSection,
@@ -40,6 +39,11 @@ import type {
 } from "@t3tools/contracts";
 
 import * as GitLabCli from "./GitLabCli.ts";
+import * as GitLabCredentials from "./GitLabCredentials.ts";
+import {
+  runMergeRequestCliAction,
+  runMergeRequestHttpAction,
+} from "./gitLabMergeRequestHttpActions.ts";
 import {
   AWARD_EMOJI_GRAPHQL_QUERY,
   PIPELINE_STAGES_GRAPHQL_QUERY,
@@ -1016,49 +1020,10 @@ function colourLabels(
   return rest.map((label) => byName.get(label.name) ?? label);
 }
 
-function actionArgs(
-  action: PullRequestAction,
-  mergeMethod: PullRequestMergeMethod | undefined,
-): ReadonlyArray<string> {
-  switch (action) {
-    case "merge":
-      return [
-        "merge",
-        // glab defaults to auto-merge during a running pipeline.
-        "--auto-merge=false",
-        "--yes",
-        ...(mergeMethod === "squash" ? ["--squash"] : []),
-      ];
-    case "enable-auto-merge":
-      return [
-        "merge",
-        "--auto-merge=true",
-        "--yes",
-        ...(mergeMethod === "squash" ? ["--squash"] : []),
-      ];
-    case "disable-auto-merge":
-      return [];
-    case "ready":
-      return ["update", "--ready"];
-    case "draft":
-      return ["update", "--draft"];
-    case "close":
-      return ["close"];
-    case "update-branch":
-      return ["rebase"];
-    case "reopen":
-      return ["reopen"];
-    case "revert":
-      return [];
-    case "approve-workflows":
-    case "delete-branch":
-      throw new Error(`GitLab merge request action ${action} is unsupported`);
-  }
-}
-
 /** @public */
 export const make = Effect.gen(function* () {
   const gitlab = yield* GitLabCli.GitLabCli;
+  const credentialsOpt = yield* Effect.serviceOption(GitLabCredentials.GitLabCredentials);
 
   const api = (input: {
     readonly cwd: string;
@@ -2839,64 +2804,67 @@ export const make = Effect.gen(function* () {
           return summary;
         }
         if (input.action === "revert") return yield* revertMergeRequest(input);
-        const executeMr = (subcommand: string, ...flags: ReadonlyArray<string>) =>
-          gitlab.execute({
-            cwd: input.cwd,
-            host: input.host,
-            args: ["mr", subcommand, String(input.number), "--repo", input.repository, ...flags],
-          });
-        const [subcommand, ...flags] = actionArgs(input.action, input.mergeMethod);
-        if (input.action === "merge" || input.action === "enable-auto-merge") {
-          if (input.mergeMethod === "rebase") {
-            // GitLab's rebase takes no SHA, so the reviewed head is checked just before it.
-            if (input.expectedHeadSha !== undefined) {
-              const current = yield* getDiffRefs(input);
-              if (current.headSha !== input.expectedHeadSha) {
-                return yield* new GitLabMutationRefusedError({
-                  command: "glab",
-                  cwd: input.cwd,
-                  operation: "runMergeRequestAction",
-                  reasons: [`the head is now ${current.headSha}, not ${input.expectedHeadSha}`],
-                });
-              }
-            }
-            // A rebase changes the source SHA, so wait for it before reading the merge guard.
-            yield* executeMr("rebase");
-          }
-          const refs = yield* getDiffRefs(input);
-          // After a rebase, the head checked above is replaced by its rebased commits.
-          flags.push(
-            "--sha",
-            input.mergeMethod === "rebase" ? refs.headSha : (input.expectedHeadSha ?? refs.headSha),
+        const useHttpAction =
+          Option.isSome(credentialsOpt) &&
+          Option.isSome(
+            yield* credentialsOpt.value
+              .resolve(input.host ?? credentialsOpt.value.defaultHost)
+              .pipe(Effect.orElseSucceed(() => Option.none())),
           );
-          if (input.removeAgentCreditsOnMerge === true) {
-            // Read after the SHA guard, so a push since then fails the merge instead of
-            // merging commits whose credits these messages don't cover.
-            const messages = yield* graphqlRead({
-              cwd: input.cwd,
-              host: input.host,
+        const deps = {
+          api,
+          getDiffRefs,
+          getMergeMessages: (req: {
+            readonly cwd: string;
+            readonly host?: string | undefined;
+            readonly repository: string;
+            readonly number: number;
+          }) =>
+            graphqlRead({
+              cwd: req.cwd,
+              host: req.host,
               operation: "getMergeMessages",
               query: MERGE_MESSAGES_GRAPHQL_QUERY,
-              variables: { fullPath: input.repository, iid: String(input.number) },
+              variables: { fullPath: req.repository, iid: String(req.number) },
               decode: decodeMergeMessagesJson,
-            });
-            // glab drops an empty message, which would bring the credits back.
-            const clean = (message: string) => {
-              const cleaned = removeAgentCredits(message);
-              return cleaned.trim() === "" ? (messages.title ?? message) : cleaned;
-            };
-            const merge = messages.merge === null ? null : clean(messages.merge);
-            if (merge !== null && merge !== messages.merge) flags.push("--message", merge);
-            const squashes = input.mergeMethod === "squash" || messages.squashOnMerge;
-            const squash = messages.squash === null || !squashes ? null : clean(messages.squash);
-            if (squash !== null && squash !== messages.squash) {
-              // glab takes a squash message only alongside --squash, which changes nothing here.
-              if (!flags.includes("--squash")) flags.push("--squash");
-              flags.push("--squash-message", squash);
-            }
-          }
+            }),
+          makeRefusedError: (reasons: ReadonlyArray<string>) =>
+            new GitLabMutationRefusedError({
+              command: "glab",
+              cwd: input.cwd,
+              operation: "runMergeRequestAction",
+              reasons: [...reasons],
+            }),
+          makeReadError: (operation: string, cause: unknown) =>
+            new GitLabMergeRequestReadError({
+              command: "glab",
+              cwd: input.cwd,
+              operation,
+              cause,
+            }),
+        };
+        if (useHttpAction) {
+          return yield* runMergeRequestHttpAction(deps, input);
         }
-        yield* executeMr(subcommand!, ...flags);
+        return yield* runMergeRequestCliAction(
+          {
+            ...deps,
+            executeMr: (subcommand, ...flags) =>
+              gitlab.execute({
+                cwd: input.cwd,
+                host: input.host,
+                args: [
+                  "mr",
+                  subcommand,
+                  String(input.number),
+                  "--repo",
+                  input.repository,
+                  ...flags,
+                ],
+              }),
+          },
+          input,
+        );
       },
     ),
 

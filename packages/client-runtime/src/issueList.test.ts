@@ -182,6 +182,39 @@ describe("issueFilterScopes", () => {
     ]);
     expect(issueFilterScopes(held, [])).toEqual([]);
   });
+
+  it("includes watched virtual GitLab scopes when there are no local projects", () => {
+    const watchedScope = {
+      projectId: "watched:gitlab:git.internal:8080:team/app" as ProjectId,
+      tracker: "gitlab" as IssueTrackerKind,
+      host: "git.internal:8080",
+      scope: "team/app",
+    };
+    const held = new Map([
+      [
+        environmentId,
+        holdIssuePages(
+          [
+            [
+              environmentId,
+              answer({
+                trackers: [
+                  tracker({
+                    tracker: "gitlab" as IssueTrackerKind,
+                    host: "git.internal:8080",
+                  }),
+                ],
+                entries: [],
+                scopes: [watchedScope],
+              }),
+            ],
+          ],
+          new Map(),
+        ).get(environmentId)!,
+      ],
+    ]);
+    expect(issueFilterScopes(held, [])).toEqual([{ environmentId, input: watchedScope }]);
+  });
 });
 
 describe("groupIssues", () => {

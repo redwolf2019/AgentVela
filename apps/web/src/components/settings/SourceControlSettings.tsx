@@ -39,6 +39,7 @@ import { IssueTrackerSettings } from "./IssueTrackerSettings";
 import { SourceControlHostSettings } from "./SourceControlHostSettings";
 import { SourceControlAccountSettings } from "./SourceControlAccountSettings";
 import { SourceControlAppSignInSettings } from "./SourceControlAppSignInSettings";
+import { GitLabWatchedIssueProjectsSettings } from "./GitLabWatchedIssueProjectsSettings";
 import { SourceControlTokenSettings } from "./SourceControlTokenSettings";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SourceControlWritingSettingsSection } from "./SourceControlWritingSettings";
@@ -542,6 +543,12 @@ export function SourceControlSettingsPanel() {
                 credentials={credentials}
                 auth={item.auth}
                 onSaved={handleScan}
+              />
+            ) : null}
+            {item.kind === "gitlab" ? (
+              <GitLabWatchedIssueProjectsSettings
+                key={`watched-${environmentId}`}
+                environmentId={environmentId}
               />
             ) : null}
           </div>

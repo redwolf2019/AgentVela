@@ -5,11 +5,16 @@ import {
   type SourceControlAppSignIn,
   type SourceControlDefinition,
 } from "@t3tools/source-control-core/shared/definition";
-import type { ServerSettings, SourceControlAppAccessInput } from "@t3tools/contracts";
+import type {
+  ServerSettings,
+  SourceControlAppAccessInput,
+  SourceControlProviderKind,
+} from "@t3tools/contracts";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
 
 export {
   isMonochromeSourceControlIcon,
+  parseGitRemoteHost,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
   type ChangeRequestLink,
   type ChangeRequestTerminology,
@@ -63,4 +68,85 @@ export function appSignInTargetForRemote(remoteUrl: string): {
     appSignIn,
     input: { provider: definition.kind, host: parsed.host, repository },
   };
+}
+
+export function normalizeSourceControlTokenHost(kind: string, raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/u, "");
+  if (!trimmed) return "";
+  if (kind === "gitlab") {
+    if (/^http:\/\//iu.test(trimmed)) {
+      return `http://${trimmed.slice("http://".length).toLowerCase()}`;
+    }
+    if (/^https:\/\//iu.test(trimmed)) {
+      return trimmed.slice("https://".length).toLowerCase();
+    }
+  }
+  return trimmed.toLowerCase();
+}
+
+export function readWatchedIssueProjects(
+  settings: Pick<ServerSettings, "sourceControlHosts"> | null | undefined,
+  kind: SourceControlProviderKind | string,
+): Readonly<Record<string, ReadonlyArray<string>>> {
+  const raw = settings?.sourceControlHosts[kind] as
+    | { readonly watchedIssueProjects?: Readonly<Record<string, ReadonlyArray<string>>> }
+    | undefined;
+  const record = raw?.watchedIssueProjects;
+  if (!record || typeof record !== "object") return {};
+  const result: Record<string, ReadonlyArray<string>> = {};
+  for (const [host, projects] of Object.entries(record)) {
+    const normalizedHost = normalizeSourceControlTokenHost(String(kind), host);
+    if (!normalizedHost || !Array.isArray(projects)) continue;
+    const cleaned = [
+      ...new Set(
+        projects
+          .filter((entry): entry is string => typeof entry === "string")
+          .map((entry) => entry.trim().replace(/^\/+|\/+$/gu, ""))
+          .filter((entry) => entry.length > 0),
+      ),
+    ];
+    if (cleaned.length > 0) result[normalizedHost] = cleaned;
+  }
+  return result;
+}
+
+export function toggleWatchedIssueProject(
+  current: Readonly<Record<string, ReadonlyArray<string>>>,
+  host: string,
+  projectPath: string,
+  forceAdd?: boolean,
+): Record<string, ReadonlyArray<string>> {
+  const cleaned = projectPath.trim().replace(/^\/+|\/+$/gu, "");
+  const existing = current[host] ?? [];
+  const lower = cleaned.toLowerCase();
+  const has = existing.some((item) => item.toLowerCase() === lower);
+  const nextList =
+    has && !forceAdd
+      ? existing.filter((item) => item.toLowerCase() !== lower)
+      : has
+        ? existing
+        : [...existing, cleaned];
+  const next: Record<string, ReadonlyArray<string>> = {};
+  for (const [key, list] of Object.entries(current)) {
+    if (key !== host && list.length > 0) next[key] = list;
+  }
+  if (nextList.length > 0) next[host] = nextList;
+  return next;
+}
+
+export function listWatchedIssueHostOptions(
+  tokens: Readonly<Record<string, unknown>>,
+  watched: Readonly<Record<string, ReadonlyArray<string>>>,
+  kind = "gitlab",
+  defaultHost = "gitlab.com",
+): ReadonlyArray<string> {
+  return [
+    ...new Set(
+      [
+        ...Object.keys(tokens).map((host) => normalizeSourceControlTokenHost(kind, host)),
+        ...Object.keys(watched),
+        defaultHost,
+      ].filter((host) => host.length > 0),
+    ),
+  ];
 }

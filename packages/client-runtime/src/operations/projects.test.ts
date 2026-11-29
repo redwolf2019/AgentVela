@@ -28,9 +28,10 @@ describe("add project shared logic", () => {
     expect(getAddProjectInitialQuery("C:\\dev")).toBe("C:\\dev\\");
   });
 
-  it("offers only GitHub until other hosts are turned on", () => {
+  it("offers GitHub and GitLab by default until turned off or other hosts are turned on", () => {
     const ready = () => ({ ready: true, hint: null });
-    expect(sortAddProjectProviderSources(ready, {})).toEqual(["github"]);
+    expect(sortAddProjectProviderSources(ready, {})).toEqual(["github", "gitlab"]);
+    expect(sortAddProjectProviderSources(ready, { gitlab: false })).toEqual(["github"]);
     expect(sortAddProjectProviderSources(ready, { gitlab: true, github: false })).toEqual([
       "gitlab",
     ]);

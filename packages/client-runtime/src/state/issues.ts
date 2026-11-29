@@ -343,6 +343,16 @@ export function createIssueEnvironmentAtoms<R, E>(
       concurrency: serialPerEnvironment,
       onSuccess: refreshDetail,
     }),
+    listHostScopes: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:issues:list-host-scopes",
+      tag: WS_METHODS.issuesListHostScopes,
+      scheduler: commandScheduler,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.tracker, input.host, input.query ?? ""]),
+      },
+    }),
   };
 }
 

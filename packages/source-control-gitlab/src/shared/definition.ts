@@ -1,8 +1,13 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import {
+  makeProviderSettingsSchema,
+  SourceControlProviderKind,
+  TrimmedNonEmptyString,
+} from "@t3tools/contracts";
 import {
   buildCommitUrl,
   changeRequestUrlBelow,
   defineSourceControl,
+  hostCredentialSettingsFields,
   isChangeRequestInProjectRepository,
   isChangeRequestOnProjectHost,
   parseChangeRequestPath,
@@ -11,7 +16,10 @@ import {
   repositoryUrlFromPagePath,
   projectChangeRequestHost,
   remoteWebOrigin,
+  SourceControlHostName,
 } from "@t3tools/source-control-core/shared/definition";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { icon } from "./icon.ts";
 import { gitLabReferenceAutolinks } from "./referenceAutolinks.ts";
 
@@ -55,11 +63,82 @@ function webHost(host: string): string {
   return host === "altssh.gitlab.com" ? "gitlab.com" : host;
 }
 
+const GITLAB_AUTHORITY_PATTERN =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:]+\])(?::\d{1,5})?$/iu;
+
+export function isValidGitLabHost(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (/^https?:\/\//iu.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed.replace(/\/+$/u, ""));
+      if (parsed.username !== "" || parsed.password !== "") return false;
+      if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return false;
+      if (parsed.port !== "" && (Number(parsed.port) < 1 || Number(parsed.port) > 65_535)) {
+        return false;
+      }
+      return GITLAB_AUTHORITY_PATTERN.test(parsed.host);
+    } catch {
+      return false;
+    }
+  }
+  const authority = trimmed.replace(/\/+$/u, "");
+  if (!GITLAB_AUTHORITY_PATTERN.test(authority)) return false;
+  const portMatch = /:(\d+)$/u.exec(authority);
+  if (portMatch !== null) {
+    const port = Number(portMatch[1]);
+    if (port < 1 || port > 65_535) return false;
+  }
+  return true;
+}
+
+export function normalizeGitLabHostKey(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/u, "");
+  if (!trimmed) return "";
+  if (/^http:\/\//iu.test(trimmed)) {
+    return `http://${trimmed.slice("http://".length).toLowerCase()}`;
+  }
+  if (/^https:\/\//iu.test(trimmed)) {
+    return trimmed.slice("https://".length).toLowerCase();
+  }
+  return trimmed.toLowerCase();
+}
+
+export function gitLabAuthorityOf(raw: string): string {
+  return normalizeGitLabHostKey(raw).replace(/^http:\/\//iu, "");
+}
+
+export function gitLabOriginForHost(raw: string): string {
+  const normalized = normalizeGitLabHostKey(raw);
+  if (!normalized) return "https://gitlab.com";
+  return normalized.startsWith("http://") ? normalized : `https://${normalized}`;
+}
+
+export const settings = makeProviderSettingsSchema({
+  ...hostCredentialSettingsFields,
+  watchedIssueProjects: Schema.Record(
+    SourceControlHostName,
+    Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(200)),
+  ).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+    Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+  ),
+});
+export type GitLabSettings = typeof settings.Type;
+
 export const definition = defineSourceControl({
   kind: KIND,
   label: "GitLab",
   pickerLabel: "GitLab",
   icon,
+  credentials: {
+    cliName: "glab",
+    cliLabel: "GitLab CLI",
+    loginCommand: "glab auth login",
+    tokenEnvVar: "GITLAB_TOKEN",
+    tokenAccess: "api scope for issues, merge requests, and repositories",
+    newTokenUrl: (host) => `${gitLabOriginForHost(host)}/-/user_settings/personal_access_tokens`,
+  },
   changeRequest: {
     shortLabel: "MR",
     shortLabelWithArticle: "an MR",
@@ -134,4 +213,5 @@ export const definition = defineSourceControl({
     const identity = withCanonicalKey(saved);
     return isChangeRequestOnProjectHost(projectChangeRequestHost(identity, KIND), identity, link);
   },
+  settings,
 });

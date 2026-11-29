@@ -554,6 +554,15 @@ export function IssuesPage() {
           <T>Add a project whose remote is on a supported tracker.</T>
         </EmptyDescription>
       </EmptyHeader>
+      <EmptyContent>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void navigate({ to: "/settings/source-control" })}
+        >
+          <T>Open Settings</T>
+        </Button>
+      </EmptyContent>
     </Empty>
   ) : (
     <div className="flex flex-col gap-6">
@@ -588,11 +597,20 @@ export function IssuesPage() {
               </span>
             </h2>
             {!group.tracker.configured ? (
-              <p className="px-3 text-sm text-muted-foreground">
-                {group.tracker.detail === null
-                  ? gt("This tracker cannot be read right now.")
-                  : issueTrackerDetailText(group.tracker.detail, resolve)}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3">
+                <p className="text-sm text-muted-foreground">
+                  {group.tracker.detail === null
+                    ? gt("This tracker cannot be read right now.")
+                    : issueTrackerDetailText(group.tracker.detail, resolve)}
+                </p>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void navigate({ to: "/settings/source-control" })}
+                >
+                  <T>Open Settings</T>
+                </Button>
+              </div>
             ) : null}
             {group.errors.map((error) => (
               <p

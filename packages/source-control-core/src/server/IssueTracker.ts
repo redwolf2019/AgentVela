@@ -202,6 +202,13 @@ export interface IssueTrackerApi {
   readonly listCandidates?: (
     input: IssueScopeTarget,
   ) => Effect.Effect<IssueCandidates, IssueTrackerError>;
+
+  /** Lists accessible scopes on a host (e.g., projects) for watching issues without local clones. */
+  readonly listScopes?: (input: {
+    readonly cwd: string;
+    readonly host: string;
+    readonly query?: string | undefined;
+  }) => Effect.Effect<ReadonlyArray<IssueTrackerScope>, IssueTrackerError>;
 }
 
 /**

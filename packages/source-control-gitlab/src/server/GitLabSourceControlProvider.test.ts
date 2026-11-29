@@ -1,16 +1,21 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, SourceControlProviderKind } from "@t3tools/contracts";
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { refineUnknownRemoteProvider } from "@t3tools/source-control-core/server/discovery";
 import { processOutput } from "@t3tools/source-control-testing/TestSourceControlHost";
-import { assert, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as GitLabCli from "./GitLabCli.ts";
+import * as GitLabCredentials from "./GitLabCredentials.ts";
+import * as GitLabHttpApi from "./GitLabHttpApi.ts";
 import { parseGitLabAuthStatusHosts } from "./gitLabAuthStatus.ts";
 import * as GitLabSourceControlProvider from "./GitLabSourceControlProvider.ts";
 import { definition } from "../shared/definition.ts";
@@ -369,5 +374,126 @@ it.effect.each([
     });
     assert.strictEqual(requests.length, 2);
     assert.deepStrictEqual(requests[0], ["api", "projects/:fullpath"]);
+  }),
+);
+
+it.effect("discovers saved GitLab token over HTTP when glab binary is absent", () =>
+  Effect.gen(function* () {
+    const requestedUrls: Array<string> = [];
+    const hostLayer = TestSourceControlHost.layer({
+      settings: applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+        sourceControlHosts: {
+          gitlab: {
+            tokens: { "http://git.internal:8080": "glpat-selfhosted" },
+          },
+        },
+      }),
+    });
+    const discoverySpec = yield* GitLabSourceControlProvider.makeDiscovery.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          GitLabCredentials.layer,
+          GitLabHttpApi.layer.pipe(
+            Layer.provide(
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((req) => {
+                  requestedUrls.push(req.url);
+                  return Effect.succeed(
+                    HttpClientResponse.fromWeb(
+                      req,
+                      new Response(JSON.stringify({ username: "ada" }), { status: 200 }),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+        ).pipe(Layer.provideMerge(hostLayer)),
+      ),
+    );
+
+    const probed = yield* discoverySpec.probe("/repo");
+    expect(requestedUrls).toEqual(["http://git.internal:8080/api/v4/user"]);
+    expect(probed.status).toBe("available");
+    expect(probed.auth.status).toBe("authenticated");
+    expect(Option.getOrUndefined(probed.auth.account)).toBe("ada");
+    expect(Option.getOrUndefined(probed.auth.host)).toBe("git.internal:8080");
+  }).pipe(Effect.provideService(SpawnExecutableResolution, () => undefined)),
+);
+
+it.effect("refines self-hosted remotes via saved token or disabled host claim without glab", () =>
+  Effect.gen(function* () {
+    const hostLayer = TestSourceControlHost.layer({
+      settings: applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+        sourceControlHosts: {
+          gitlab: {
+            tokens: {
+              "http://git.internal:8080": "glpat-http",
+              "disabled.internal": "glpat-disabled",
+            },
+            hosts: { "disabled.internal": { enabled: false } },
+          },
+        },
+      }),
+    });
+    const discoverySpec = yield* GitLabSourceControlProvider.makeDiscovery.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          GitLabCredentials.layer,
+          GitLabHttpApi.layer.pipe(
+            Layer.provide(
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((req) =>
+                  Effect.succeed(
+                    HttpClientResponse.fromWeb(req, new Response("{}", { status: 200 })),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ).pipe(Layer.provideMerge(hostLayer)),
+      ),
+    );
+    const provider = yield* makeProvider({});
+
+    const sshIdentity = {
+      canonicalKey: normalizeGitRemoteUrl("git@git.internal:team/app.git"),
+      locator: {
+        source: "git-remote" as const,
+        remoteName: "origin",
+        remoteUrl: "git@git.internal:team/app.git",
+      },
+      rootPath: "/repo",
+      provider: SourceControlProviderKind.make("unknown"),
+    };
+    const refinedSsh = yield* provider.refineRepositoryIdentity!({
+      identity: sshIdentity,
+      resolveContext: ({ cwd, context }) =>
+        discoverySpec.refineUnknownRemote({ cwd, context }).pipe(
+          Effect.map((p) => (p ? { ...context, provider: p } : context)),
+          Effect.orDie,
+        ),
+    });
+    expect(refinedSsh.provider).toBe("gitlab");
+
+    const disabledVerdict = yield* discoverySpec.refineUnknownRemote({
+      cwd: "/repo",
+      context: {
+        provider: {
+          kind: SourceControlProviderKind.make("unknown"),
+          name: "disabled.internal",
+          baseUrl: "https://disabled.internal",
+        },
+        remoteName: "origin",
+        remoteUrl: "https://disabled.internal/team/app.git",
+      },
+    });
+    expect(disabledVerdict).toEqual({
+      kind: "gitlab",
+      name: "GitLab Self-Hosted",
+      baseUrl: "https://disabled.internal",
+    });
   }),
 );

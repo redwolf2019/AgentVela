@@ -160,12 +160,17 @@ export function getDefaultCloneUrl(
 
 export type OfferedSourceControlProviders = ServerSettings["offeredSourceControlProviders"];
 
-/** Whether the project pickers offer a host. Only the default host is on until the user turns others on. */
+const DEFAULT_OFFERED_PROVIDERS: ReadonlySet<string> = new Set(["github", "gitlab"]);
+
+/** Whether the project pickers offer a host. GitHub and GitLab are on until turned off. */
 export function isSourceControlProviderOffered(
   offered: OfferedSourceControlProviders | undefined,
   kind: SourceControlProviderKind,
 ): boolean {
-  return offered?.[kind] ?? kind === sourceControlClients.get(undefined).kind;
+  return (
+    offered?.[kind] ??
+    (DEFAULT_OFFERED_PROVIDERS.has(kind) || kind === sourceControlClients.get(undefined).kind)
+  );
 }
 
 export function sortAddProjectProviderSources(

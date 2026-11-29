@@ -180,6 +180,10 @@ export const discovery = {
     "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
 } satisfies SourceControlCliDiscoverySpec;
 
+import { makeGitLabDiscovery } from "./gitLabDiscovery.ts";
+
+export const makeDiscovery = makeGitLabDiscovery(discovery);
+
 export const make = Effect.gen(function* () {
   const gitlab = yield* GitLabCli.GitLabCli;
   const { git } = yield* SourceControlHost.SourceControlHost;

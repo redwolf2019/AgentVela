@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import {
+  normalizeSourceControlTokenHost,
   readHostCredentialSettings,
   type SourceControlDefinition,
   type SourceControlHostCredentials,
@@ -36,11 +37,12 @@ export function SourceControlTokenSettings({
   readonly onSaved: () => void;
 }) {
   const gt = useGT();
-  // Translates the GitHub definition's English `tokenAccess`.
   const tokenAccess =
     definition.kind === "github"
       ? gt("read and write access to pull requests and contents")
-      : credentials.tokenAccess;
+      : definition.kind === "gitlab"
+        ? gt("api scope for issues, merge requests, and repositories")
+        : credentials.tokenAccess;
   const { tokens } = useEnvironmentSettings(environmentId, (settings) =>
     readHostCredentialSettings(settings, definition.kind),
   );
@@ -55,7 +57,7 @@ export function SourceControlTokenSettings({
     readonly draft: string | SecretReference;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-  const normalizedHost = host.trim().toLowerCase();
+  const normalizedHost = normalizeSourceControlTokenHost(definition.kind, host);
   const savedToken = tokens[normalizedHost];
   const isSaved = hasToken(savedToken);
   const savedHosts = Object.entries(tokens)

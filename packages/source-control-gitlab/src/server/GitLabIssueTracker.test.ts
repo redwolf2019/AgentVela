@@ -475,4 +475,41 @@ describe("GitLabIssueTracker", () => {
       expect(requests).toBe(0);
     }),
   );
+
+  it.effect("lists membership projects as scopes and forwards search queries", () =>
+    Effect.gen(function* () {
+      const calls: Array<{ readonly host: string | undefined; readonly path: string }> = [];
+      const api = yield* tracker((args, input) => {
+        calls.push({ host: input.host, path: args[1]! });
+        return JSON.stringify([
+          { path_with_namespace: "team/web", name_with_namespace: "Team / Web App" },
+          { path_with_namespace: "team/api", name_with_namespace: null },
+          { path_with_namespace: "   ", name_with_namespace: "Blank" },
+        ]);
+      });
+
+      const allScopes = yield* api.listScopes!({ cwd: "/w", host: "git.company.com" });
+      const filteredScopes = yield* api.listScopes!({
+        cwd: "/w",
+        host: "git.company.com",
+        query: " web app ",
+      });
+
+      expect(allScopes).toEqual([
+        { key: "team/web", name: "Team / Web App" },
+        { key: "team/api", name: "team/api" },
+      ]);
+      expect(filteredScopes).toHaveLength(2);
+      expect(calls).toEqual([
+        {
+          host: "git.company.com",
+          path: "projects?membership=true&simple=true&archived=false&order_by=last_activity_at&per_page=50",
+        },
+        {
+          host: "git.company.com",
+          path: "projects?membership=true&simple=true&archived=false&order_by=last_activity_at&per_page=50&search=web+app",
+        },
+      ]);
+    }),
+  );
 });

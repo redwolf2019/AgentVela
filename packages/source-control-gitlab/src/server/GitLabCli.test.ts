@@ -1,17 +1,25 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it, afterEach, expect, vi } from "@effect/vitest";
+import { assert, describe, it, afterEach, expect, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import { HttpClient, HttpClientResponse, UrlParams, type HttpClientRequest } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
-import { VcsProcessExitError } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  VcsProcessExitError,
+  VcsProcessSpawnError,
+} from "@t3tools/contracts";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as GitLabCli from "./GitLabCli.ts";
+import * as GitLabCredentials from "./GitLabCredentials.ts";
+import * as GitLabHttpApi from "./GitLabHttpApi.ts";
 import { userFacingSourceControlDetail } from "@t3tools/source-control-core/server/SourceControlProvider";
 
 const mockedRun = vi.fn<SourceControlHost.SourceControlHost["Service"]["process"]["run"]>();
@@ -497,6 +505,211 @@ layer("GitLabCli.layer", (it) => {
 
       assert.strictEqual(error._tag, "GitLabCliRateLimitError");
       assert.strictEqual(error.cause, cause);
+    }),
+  );
+});
+
+describe("GitLabCli HTTP mode", () => {
+  function makeHttpEnv(input: {
+    readonly tokens?: Record<string, string>;
+    readonly responder: (req: HttpClientRequest.HttpClientRequest) => Response;
+    readonly processRun?: NonNullable<
+      TestSourceControlHost.TestSourceControlHostOptions["process"]
+    >["run"];
+    readonly gitExecute?: NonNullable<
+      TestSourceControlHost.TestSourceControlHostOptions["git"]
+    >["execute"];
+  }) {
+    const hostLayer = TestSourceControlHost.layer({
+      settings: applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+        sourceControlHosts: {
+          gitlab: { tokens: input.tokens ?? { "gitlab.com": "glpat-http-token" } },
+        },
+      }),
+      process: {
+        run:
+          input.processRun ??
+          ((cmd) => {
+            if (cmd.command === "git" && cmd.args[0] === "remote") {
+              return Effect.succeed(
+                processOutput("origin\thttps://gitlab.com/team/web.git (fetch)\n"),
+              );
+            }
+            return Effect.fail(
+              new VcsProcessSpawnError({
+                operation: cmd.operation,
+                command: cmd.command,
+                cwd: cmd.cwd,
+                cause: new Error(`Unexpected command ${cmd.command}`),
+              }),
+            );
+          }),
+      },
+      git: {
+        resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+        ...(input.gitExecute ? { execute: input.gitExecute } : {}),
+      },
+    });
+    const credsLayer = GitLabCredentials.layer.pipe(Layer.provide(hostLayer));
+    const httpApiLayer = GitLabHttpApi.layer.pipe(
+      Layer.provide(
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((req) =>
+            Effect.succeed(HttpClientResponse.fromWeb(req, input.responder(req))),
+          ),
+        ),
+      ),
+    );
+    return GitLabCli.layer.pipe(
+      Layer.provideMerge(Layer.mergeAll(hostLayer, credsLayer, httpApiLayer, NodeServices.layer)),
+    );
+  }
+
+  it.effect(
+    "serves listMergeRequests, getMergeRequest, createRepository, and createMergeRequest over HTTP without glab",
+    () =>
+      Effect.gen(function* () {
+        const requests: Array<{ url: string; method: string; body: string }> = [];
+        const layer = makeHttpEnv({
+          responder: (req) => {
+            const query = UrlParams.toString(req.urlParams);
+            const url = query ? `${req.url}?${query}` : req.url;
+            const body =
+              req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+            requests.push({ url, method: req.method, body });
+            if (req.url.endsWith("/namespaces/team")) {
+              return new Response(JSON.stringify({ id: 99 }), { status: 200 });
+            }
+            if (req.method === "POST" && req.url.endsWith("/projects")) {
+              return new Response(
+                JSON.stringify({
+                  path_with_namespace: "team/new-repo",
+                  web_url: "https://gitlab.com/team/new-repo",
+                  http_url_to_repo: "https://gitlab.com/team/new-repo.git",
+                  ssh_url_to_repo: "git@gitlab.com:team/new-repo.git",
+                }),
+                { status: 201 },
+              );
+            }
+            if (req.url.endsWith("/merge_requests") && req.method === "GET") {
+              return new Response(
+                JSON.stringify([
+                  {
+                    iid: 15,
+                    title: "HTTP listed MR",
+                    web_url: "https://gitlab.com/team/web/-/merge_requests/15",
+                    source_branch: "feat/http",
+                    target_branch: "main",
+                    state: "opened",
+                  },
+                ]),
+                { status: 200 },
+              );
+            }
+            if (req.url.endsWith("/merge_requests/42")) {
+              return new Response(
+                JSON.stringify({
+                  iid: 42,
+                  title: "HTTP viewed MR",
+                  web_url: "https://gitlab.com/team/web/-/merge_requests/42",
+                  source_branch: "feat/view",
+                  target_branch: "main",
+                  state: "opened",
+                }),
+                { status: 200 },
+              );
+            }
+            return new Response(JSON.stringify({ iid: 43 }), { status: 201 });
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const glab = yield* GitLabCli.GitLabCli;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const bodyFile = yield* fileSystem.makeTempFileScoped({ prefix: "t3-gitlab-http-mr-" });
+          yield* fileSystem.writeFileString(bodyFile, "HTTP body");
+
+          const listed = yield* glab.listMergeRequests({
+            cwd: "/repo",
+            headSelector: "feat/http",
+            state: "open",
+          });
+          expect(listed).toHaveLength(1);
+          expect(listed[0]?.number).toBe(15);
+
+          const single = yield* glab.getMergeRequest({ cwd: "/repo", reference: "42" });
+          expect(single.number).toBe(42);
+          expect(single.title).toBe("HTTP viewed MR");
+
+          const repo = yield* glab.createRepository({
+            cwd: "/repo",
+            repository: "team/new-repo",
+            visibility: "private",
+          });
+          expect(repo.nameWithOwner).toBe("team/new-repo");
+
+          yield* glab.createMergeRequest({
+            cwd: "/repo",
+            baseBranch: "main",
+            headSelector: "feat/new",
+            title: "New HTTP MR",
+            bodyFile,
+          });
+        }).pipe(Effect.scoped, Effect.provide(layer));
+
+        expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+          "GET https://gitlab.com/api/v4/projects/team%2Fweb/merge_requests?source_branch=feat%2Fhttp&per_page=20&page=1&state=opened",
+          "GET https://gitlab.com/api/v4/projects/team%2Fweb/merge_requests/42",
+          "GET https://gitlab.com/api/v4/namespaces/team",
+          "POST https://gitlab.com/api/v4/projects",
+          "POST https://gitlab.com/api/v4/projects/team%2Fweb/merge_requests",
+        ]);
+        expect(JSON.parse(requests[4]!.body)).toMatchObject({
+          source_branch: "feat/new",
+          target_branch: "main",
+          title: "New HTTP MR",
+          description: "HTTP body",
+        });
+      }),
+  );
+
+  it.effect("falls back to git fetch and checkout when glab binary is unavailable", () =>
+    Effect.gen(function* () {
+      const gitArgs: Array<ReadonlyArray<string>> = [];
+      const layer = makeHttpEnv({
+        responder: () => new Response("{}", { status: 200 }),
+        processRun: (cmd) => {
+          if (cmd.command === "git" && cmd.args[0] === "remote") {
+            return Effect.succeed(
+              processOutput("origin\thttps://gitlab.com/team/web.git (fetch)\n"),
+            );
+          }
+          return Effect.fail(
+            new VcsProcessSpawnError({
+              operation: cmd.operation,
+              command: "glab",
+              cwd: cmd.cwd,
+              cause: Object.assign(new Error("spawn glab ENOENT"), { code: "ENOENT" }),
+            }),
+          );
+        },
+        gitExecute: (cmd) =>
+          Effect.sync(() => {
+            gitArgs.push(cmd.args);
+            return processOutput("");
+          }),
+      });
+
+      yield* Effect.gen(function* () {
+        const glab = yield* GitLabCli.GitLabCli;
+        yield* glab.checkoutMergeRequest({ cwd: "/repo", reference: "42" });
+      }).pipe(Effect.provide(layer));
+
+      expect(gitArgs).toEqual([
+        ["fetch", "origin", "refs/merge-requests/42/head"],
+        ["checkout", "-B", "mr-42", "FETCH_HEAD"],
+      ]);
     }),
   );
 });

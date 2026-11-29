@@ -28,8 +28,6 @@ import {
   withMentionReference,
   decodeLabelEventsJson,
   decodeLinkedMergeRequestsJson,
-  decodeProjectLabelsJson,
-  decodeProjectMembersJson,
   decodeTemplateEntriesJson,
   decodeTemplateJson,
   ISSUE_AWARD_EMOJI_GRAPHQL_QUERY,
@@ -37,6 +35,7 @@ import {
   PAGE_SIZE,
   type GitLabTemplateEntry,
 } from "./gitLabIssueJson.ts";
+import { listGitLabCandidates, listGitLabScopes } from "./gitLabIssueScopes.ts";
 import {
   awardReactions,
   decodeAwardEmojiJson,
@@ -779,32 +778,9 @@ export const make: Effect.Effect<IssueTrackerApi, never, GitLabCli.GitLabCli> = 
           Effect.map((templates) => ({ templates, blankIssuesEnabled: true })),
         ),
 
-      listCandidates: (input) =>
-        Effect.all(
-          [
-            read({
-              cwd: input.cwd,
-              host: input.host,
-              operation: "listCandidates",
-              path: paged(`projects/${projectPath(input.scope)}/labels`, 1),
-              decode: decodeProjectLabelsJson,
-            }),
-            read({
-              cwd: input.cwd,
-              host: input.host,
-              operation: "listCandidates",
-              path: paged(`projects/${projectPath(input.scope)}/members/all`, 1),
-              decode: decodeProjectMembersJson,
-            }),
-          ],
-          { concurrency: 2 },
-        ).pipe(
-          Effect.map(([labels, assignees]) => ({
-            labels,
-            assignees,
-            truncated: labels.length >= PAGE_SIZE || assignees.length >= PAGE_SIZE,
-          })),
-        ),
+      listCandidates: listGitLabCandidates(read, paged),
+
+      listScopes: listGitLabScopes(read),
     };
   },
 );

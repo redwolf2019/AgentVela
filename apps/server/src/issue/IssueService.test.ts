@@ -4,13 +4,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import {
+  DEFAULT_SERVER_SETTINGS,
   IssueTrackerAccountId,
   IssueTrackerKind,
   type IssueTrackerProjectBinding,
+  type ServerSettings as ServerSettingsShape,
   SourceControlProviderKind,
   type OrchestrationProjectShell,
   type ProjectId,
 } from "@t3tools/contracts";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import {
   IssueTrackerError,
   type IssueTrackerApi,
@@ -25,6 +28,7 @@ import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as IssueService from "./IssueService.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
@@ -162,6 +166,7 @@ function makeService(input: {
   readonly readBindings?: ReturnType<
     IssueTrackerBindings.IssueTrackerBindingsRepository["Service"]["list"]
   >;
+  readonly settings?: ServerSettingsShape;
 }) {
   return IssueService.IssueService.pipe(
     Effect.provide(
@@ -194,6 +199,13 @@ function makeService(input: {
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: () => Effect.succeed(null),
             }),
+            ...(input.settings
+              ? [
+                  Layer.mock(ServerSettings.ServerSettingsService)({
+                    getSettings: Effect.succeed(input.settings),
+                  }),
+                ]
+              : []),
           ),
         ),
       ),
@@ -1027,6 +1039,134 @@ describe("IssueService with a standalone tracker", () => {
         "old-created-recent-update",
         "new-created-older-update",
       ]);
+    }),
+  );
+
+  it.effect(
+    "lists, opens details, and resolves URLs for watched GitLab projects with zero local clones",
+    () =>
+      Effect.gen(function* () {
+        const gitlab = IssueTrackerKind.make("gitlab");
+        const listed: Array<{ host: string; scope: string }> = [];
+        const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+          sourceControlHosts: {
+            gitlab: {
+              hosts: { "disabled.internal": { enabled: false } },
+              watchedIssueProjects: {
+                "http://git.internal:8080": ["team/app", "team/ops"],
+                "disabled.internal": ["secret/repo"],
+              },
+            },
+          },
+        });
+        const service = yield* makeService({
+          projects: [],
+          settings,
+          trackers: [
+            fakeTracker({
+              kind: gitlab,
+              listIssues: (input) => {
+                listed.push({ host: input.host, scope: input.scope });
+                return Effect.succeed({
+                  items: [issue(`${input.scope}#12`)],
+                  nextCursor: null,
+                });
+              },
+            }),
+          ],
+        });
+
+        const result = yield* service.list({ state: "open" });
+        expect(listed).toEqual([
+          { host: "git.internal:8080", scope: "team/app" },
+          { host: "git.internal:8080", scope: "team/ops" },
+        ]);
+        expect(result.entries.map((entry) => entry.key)).toEqual(["team/app#12", "team/ops#12"]);
+
+        const watchedApp = result.entries[0]!;
+        const detail = yield* service.detail({
+          projectId: watchedApp.projectId,
+          tracker: gitlab,
+          host: "git.internal:8080",
+          scope: "team/app",
+          key: "12",
+        });
+        expect(detail.key).toBe("12");
+
+        const resolved = yield* service.resolveUrl("http://git.internal:8080/team/ops/-/issues/42");
+        expect(resolved.tracker).toBe(gitlab);
+        expect(resolved.host).toBe("git.internal:8080");
+        expect(resolved.scope).toBe("team/ops");
+        expect(resolved.key).toBe("42");
+        expect(resolved.writable).toBe(true);
+      }),
+  );
+
+  it.effect("deduplicates watched GitLab projects against matching local GitLab clones", () =>
+    Effect.gen(function* () {
+      const gitlab = IssueTrackerKind.make("gitlab");
+      const scopesRead: Array<string> = [];
+      const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+        sourceControlHosts: {
+          gitlab: {
+            watchedIssueProjects: {
+              "gitlab.com": ["acme/web", "acme/docs"],
+            },
+          },
+        },
+      });
+      const service = yield* makeService({
+        projects: [
+          project({
+            id: "local-web",
+            provider: "gitlab",
+            host: "gitlab.com",
+            repository: "acme/web",
+          }),
+        ],
+        settings,
+        trackers: [
+          fakeTracker({
+            kind: gitlab,
+            listIssues: (input) => {
+              scopesRead.push(input.scope);
+              return Effect.succeed({ items: [], nextCursor: null });
+            },
+          }),
+        ],
+      });
+
+      const result = yield* service.list({ state: "open" });
+      expect(scopesRead).toEqual(["acme/web", "acme/docs"]);
+      expect(result.scopes).toHaveLength(2);
+      expect(result.scopes?.[0]?.projectId).toBe("local-web");
+    }),
+  );
+
+  it.effect("lists host scopes for a tracker when supported", () =>
+    Effect.gen(function* () {
+      const gitlab = IssueTrackerKind.make("gitlab");
+      const calls: Array<{ host: string; query?: string | undefined }> = [];
+      const service = yield* makeService({
+        projects: [],
+        trackers: [
+          fakeTracker({
+            kind: gitlab,
+            listScopes: (input) => {
+              calls.push({ host: input.host, query: input.query });
+              return Effect.succeed([{ key: "team/app", name: "Team / App" }]);
+            },
+          }),
+        ],
+      });
+
+      const res = yield* service.listHostScopes({
+        tracker: gitlab,
+        host: "git.internal:8080",
+        query: "app",
+      });
+      expect(calls).toEqual([{ host: "git.internal:8080", query: "app" }]);
+      expect(res).toEqual({ scopes: [{ key: "team/app", name: "Team / App" }] });
     }),
   );
 });

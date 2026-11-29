@@ -631,6 +631,18 @@ export const IssueTrackerScope = Schema.Struct({
 });
 export type IssueTrackerScope = typeof IssueTrackerScope.Type;
 
+export const IssueHostScopesInput = Schema.Struct({
+  tracker: IssueTrackerKind,
+  host: TrimmedNonEmptyString,
+  query: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
+});
+export type IssueHostScopesInput = typeof IssueHostScopesInput.Type;
+
+export const IssueHostScopesResult = Schema.Struct({
+  scopes: Schema.Array(IssueTrackerScope),
+});
+export type IssueHostScopesResult = typeof IssueHostScopesResult.Type;
+
 /**
  * A standalone tracker as the settings page sees it: the descriptor, whether a credential is
  * stored and still works, and the scopes it can reach. `scopes` is empty until connected.

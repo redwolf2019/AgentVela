@@ -1,10 +1,18 @@
 import {
   makeSourceControlDefinitionRegistry,
+  readSourceControlHostSettings,
   recognizeRemoteWith,
 } from "@t3tools/source-control-core/shared/definition";
 import { describe, expect, it } from "vite-plus/test";
 
-import { definition } from "./definition.ts";
+import {
+  definition,
+  gitLabAuthorityOf,
+  gitLabOriginForHost,
+  isValidGitLabHost,
+  normalizeGitLabHostKey,
+  settings,
+} from "./definition.ts";
 
 const parse = (url: string) => definition.parseChangeRequestUrl(new URL(url));
 
@@ -237,5 +245,56 @@ describe("GitLab repository keys", () => {
   ])("leaves the key of %s alone", (remoteUrl, key) => {
     expect(registry.repositoryKeyFromRemote(remoteUrl)).toBe(key);
     expect(registry.canonicalRepositoryKey(key)).toBe(key);
+  });
+});
+
+describe("GitLab hosts and settings", () => {
+  it("validates and normalizes HTTPS, port, and explicit HTTP hosts", () => {
+    expect(isValidGitLabHost("gitlab.com")).toBe(true);
+    expect(isValidGitLabHost("git.company.com:8443")).toBe(true);
+    expect(isValidGitLabHost("https://Git.Company.com/")).toBe(true);
+    expect(isValidGitLabHost("http://git.internal:8080/")).toBe(true);
+    expect(isValidGitLabHost("[::1]:8080")).toBe(true);
+
+    expect(isValidGitLabHost("")).toBe(false);
+    expect(isValidGitLabHost("https://user:pass@gitlab.com")).toBe(false);
+    expect(isValidGitLabHost("gitlab.com/group/project")).toBe(false);
+    expect(isValidGitLabHost("gitlab.com:99999")).toBe(false);
+    expect(isValidGitLabHost("gitlab.com:0")).toBe(false);
+
+    expect(normalizeGitLabHostKey("https://Git.Company.COM/")).toBe("git.company.com");
+    expect(normalizeGitLabHostKey("http://Git.Internal:8080/")).toBe("http://git.internal:8080");
+    expect(gitLabAuthorityOf("http://Git.Internal:8080/")).toBe("git.internal:8080");
+    expect(gitLabOriginForHost("gitlab.com")).toBe("https://gitlab.com");
+    expect(gitLabOriginForHost("code.internal:8443")).toBe("https://code.internal:8443");
+    expect(gitLabOriginForHost("http://git.internal:8080")).toBe("http://git.internal:8080");
+  });
+
+  it("builds PAT URLs and decodes watchedIssueProjects safely", () => {
+    expect(definition.credentials?.newTokenUrl("gitlab.com")).toBe(
+      "https://gitlab.com/-/user_settings/personal_access_tokens",
+    );
+    expect(definition.credentials?.newTokenUrl("git.company.com:8443")).toBe(
+      "https://git.company.com:8443/-/user_settings/personal_access_tokens",
+    );
+    expect(definition.credentials?.newTokenUrl("http://git.internal:8080")).toBe(
+      "http://git.internal:8080/-/user_settings/personal_access_tokens",
+    );
+
+    expect(readSourceControlHostSettings(settings, {})).toEqual({
+      hosts: {},
+      tokens: {},
+      signIns: {},
+      watchedIssueProjects: {},
+    });
+    expect(
+      readSourceControlHostSettings(settings, {
+        tokens: { "HTTP://Git.Internal:8080": "glpat-test" },
+        watchedIssueProjects: { "Git.Company.COM": ["group/project"] },
+      }),
+    ).toMatchObject({
+      tokens: { "http://git.internal:8080": "glpat-test" },
+      watchedIssueProjects: { "git.company.com": ["group/project"] },
+    });
   });
 });
