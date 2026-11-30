@@ -2128,9 +2128,6 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  // Command 2 finishes during reply 1; agy dequeues command 2 after reply 1's usage_update and
-  // needs >3 s before streaming reply 2. Wait for reply 2 (bounded by the 2-minute quiet limit),
-  // but still finalize at 3 s when both commands were batched into reply 1.
   it.effect.each([
     { case: "separate second wake", batched: false, stalls: false },
     { case: "batched into one wake reply", batched: true, stalls: false },
@@ -2178,7 +2175,6 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         yield* startTurn(1, false);
         yield* throughPromptSettled;
 
-        // Command 1 finishes and wakes the model.
         yield* writeFile(
           generated("messages"),
           "msg-1.json",
@@ -2201,7 +2197,6 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
           rawOutput: { output: "ok larastan", exit_code: 0 },
         });
 
-        // 500 ms later, command 2 also finishes while reply 1 is still in flight.
         yield* TestClock.adjust("500 millis");
         yield* writeFile(
           generated("messages"),
@@ -2220,7 +2215,6 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         });
         assert.equal((yield* Queue.takeAll(scheduledFinalizes)).at(-1), "2 minutes");
 
-        // Reply 1 streams and ends with usage_update #1.
         yield* TestClock.adjust("8 seconds");
         yield* send({
           sessionUpdate: "agent_message_chunk",
@@ -2278,7 +2272,6 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         yield* send(usage);
         assert.equal(yield* Queue.take(scheduledFinalizes), "3000 millis");
 
-        // Advance past the 3-second debounce.
         yield* TestClock.adjust("3 seconds");
         if (batched) {
           const run = yield* until((event) => event.type === "turn.terminal");
@@ -2289,7 +2282,6 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
           return;
         }
 
-        // Pending wake for command 2 must extend into the 2-minute quiet window before finalizing.
         assert.equal(yield* Queue.take(scheduledFinalizes), "2 minutes");
         if (stalls) {
           yield* TestClock.adjust("2 minutes");
@@ -2297,6 +2289,14 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
           const terminal = run.at(-1);
           assert.equal(terminal?.type === "turn.terminal" && terminal.status, "completed");
           assert.lengthOf(offers, 0);
+          yield* startTurn(2, false);
+          yield* send({ ...usage, used: 12345 });
+          const late = (yield* until(
+            (event) =>
+              event.type === "provider_thread.updated" &&
+              event.providerThread.contextUsage?.usedTokens === 12345,
+          )).at(-1);
+          assert.notNestedProperty(late, "providerThread.contextUsage.modelSelection");
           return;
         }
 

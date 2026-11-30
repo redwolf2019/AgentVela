@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { FetchHttpClient } from "effect/http";
@@ -23,7 +24,7 @@ it.effect("retains a manual refresh failure until a later download succeeds", ()
     yield* TestClock.adjust("61 seconds");
     network.mockImplementation(async () => new Response(JSON.stringify(document)));
     expect((yield* read(true)).stale).toBe(false);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(FetchHttpClient.layer)),
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer))),
 );
 
 const document = {
@@ -70,8 +71,7 @@ it.effect(
       expect((yield* reopened(false)).cache).toEqual(initial.cache);
     }).pipe(
       Effect.scoped,
-      Effect.provide(NodeServices.layer),
-      Effect.provide(FetchHttpClient.layer),
+      Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)),
     ),
 );
 
@@ -91,5 +91,5 @@ it.effect("returns unavailable without prices and rejects malformed or oversized
     );
     expect((yield* read(true)).cache).toBeNull();
     expect(yield* fs.exists(`${root}/prices.json`)).toBe(false);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(FetchHttpClient.layer)),
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer))),
 );

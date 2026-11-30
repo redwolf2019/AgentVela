@@ -1915,6 +1915,7 @@ interface ActiveAcpTurn {
       }
     | undefined;
   contextUsage: ThreadTokenUsageSnapshot | null;
+  receivedContextUsage: boolean;
   nativeMetadata: OrchestrationV2ProviderThreadNativeMetadata | null;
   readonly tools: Map<string, AcpToolCallState & { readonly backgroundCommandTaskId?: string }>;
   /** Confirmed T3 MCP tool outputs keyed by `${toolCallId}\0${tool}\0${inputHash}`. */
@@ -2838,6 +2839,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* resetPublishedCatalogKey;
         });
         const activeSelection = yield* Ref.make<ModelSelection | null>(null);
+        let contextUsageAssociationLost = false;
         const activeInteractionMode = yield* Ref.make<ProviderInteractionMode | null>(null);
         // Mode values configureSession left the agent in; a later difference is the agent's own change.
         const configuredModes = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
@@ -3347,6 +3349,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const usage = yield* withModelContextWindow(notification.sessionId, {
             ...previous,
             ...reportedUsage,
+            modelSelection: undefined,
+            updatedAt: undefined,
           });
           if (previous !== undefined && Equal.equals(previous, usage)) return;
           yield* Ref.update(contextUsageBySessionId, (current) =>
@@ -6986,11 +6990,23 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
+              const selection =
+                flavor.replyEndsWithUsageUpdate &&
+                !contextUsageAssociationLost &&
+                context?.nativeThreadId === notification.sessionId
+                  ? context.input.modelSelection
+                  : undefined;
+              const usage = {
+                ...stateEvent.usage,
+                ...(selection ? { modelSelection: selection } : {}),
+                updatedAt: DateTime.formatIso(yield* DateTime.now),
+              };
               yield* Ref.update(contextUsageBySessionId, (current) =>
-                new Map(current).set(notification.sessionId, stateEvent.usage),
+                new Map(current).set(notification.sessionId, usage),
               );
               if (context?.nativeThreadId === notification.sessionId) {
-                context.contextUsage = stateEvent.usage;
+                context.contextUsage = usage;
+                context.receivedContextUsage = true;
               }
             } else {
               const metadata = yield* Ref.modify(nativeMetadataBySessionId, (current) => {
@@ -9842,6 +9858,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           if (context.finalized) return;
           const settledStatus = context.interrupted ? "interrupted" : status;
           const threadDisposition = options?.threadDisposition ?? "reusable";
+          if (context.replyOpen || !context.receivedContextUsage)
+            contextUsageAssociationLost = true;
           context.finalizedStatus = settledStatus;
           context.finalized = true;
           const watchdog = context.inactivityWatchdog;
@@ -10902,6 +10920,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               reasoning: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
               closingAssistantSegments: [],
               contextUsage: rememberedContextUsage ?? turnInput.providerThread.contextUsage ?? null,
+              receivedContextUsage: false,
               nativeMetadata: initialNativeMetadata,
               tools: new Map(),
               claimedToolResults: new Map(),

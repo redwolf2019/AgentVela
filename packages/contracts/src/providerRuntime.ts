@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
 
 const TrimmedNonEmptyStringSchema = TrimmedNonEmptyString;
 
@@ -29,6 +30,8 @@ export function isToolLifecycleItemType(value: string): value is ToolLifecycleIt
 
 export const ThreadTokenUsageSnapshot = Schema.Struct({
   usedTokens: NonNegativeInt,
+  modelSelection: Schema.optional(ModelSelection),
+  updatedAt: Schema.optional(Schema.String),
   totalProcessedTokens: Schema.optional(NonNegativeInt),
   maxTokens: Schema.optional(PositiveInt),
   inputTokens: Schema.optional(NonNegativeInt),

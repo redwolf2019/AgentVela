@@ -13176,15 +13176,16 @@ describe("AcpAdapterV2", () => {
       yield* Deferred.succeed(promptGate, { stopReason: "end_turn" });
       while ((yield* Queue.take(events)).type !== "turn.terminal");
 
-      // Kimi Code 2.6.2 sends its usage_update just after answering session/prompt.
       yield* update({ sessionUpdate: "usage_update", used: 13101, size: 1048576 });
       let late: ProviderAdapter.ProviderAdapterV2Event;
       do late = yield* Queue.take(events);
       while (late.type !== "provider_thread.updated");
-      assert.deepInclude(late.providerThread.contextUsage, { usedTokens: 13101 });
-      // With no run left to receive it, only a session-scoped update reaches the projection.
+      assert.deepInclude(late.providerThread.contextUsage, {
+        usedTokens: 13101,
+        updatedAt: DateTime.formatIso(yield* DateTime.now),
+      });
+      assert.notProperty(late.providerThread.contextUsage, "modelSelection");
       assert.isTrue(late.sessionScoped);
-      // It is written straight to the projection, so it must not revive the settled turn.
       assert.equal(late.providerThread.status, "idle");
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );

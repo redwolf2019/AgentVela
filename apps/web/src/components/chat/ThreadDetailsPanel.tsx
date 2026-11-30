@@ -29,7 +29,7 @@ import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { ThreadDetailsSubscriptionUsage } from "./ThreadDetailsSubscriptionUsage";
-import { ThreadDetailsContext } from "./ThreadDetailsUsage";
+import { ThreadDetailsContextForSession } from "./ThreadDetailsUsage";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -330,7 +330,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               ) : null}
 
               {visible.context && props.contextWindow ? (
-                <ThreadDetailsContext usage={props.contextWindow} />
+                <ThreadDetailsContextForSession
+                  usage={props.contextWindow}
+                  threadRef={
+                    props.isServerThread
+                      ? { environmentId: props.environmentId, threadId: props.threadId }
+                      : null
+                  }
+                />
               ) : null}
 
               {visible.usage &&

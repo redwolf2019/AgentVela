@@ -14,6 +14,7 @@ import {
   isClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
 import * as DateTime from "effect/DateTime";
+import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 
 import { resolvePendingHandoff } from "../handoff.ts";
 import type { ThreadStructure, ThreadStructureTurnItem } from "./models.ts";
@@ -94,16 +95,20 @@ function compactionSnapshot(
   item: CompactionItem,
   maxTokens: number | null,
   updatedAt: string,
+  modelSelection: ModelSelection | null = null,
 ): ContextWindowSnapshot | null {
   const usedTokens = asFiniteNumber(item.afterTokenCount);
   if (usedTokens === null || usedTokens < 0) return null;
+  const windowLimit = maxTokens !== null && maxTokens > 0 ? maxTokens : null;
   const usedPercentage =
-    maxTokens !== null && maxTokens > 0 ? Math.min(100, (usedTokens / maxTokens) * 100) : null;
+    windowLimit !== null ? Math.min(100, (usedTokens / windowLimit) * 100) : null;
   return {
     usedTokens,
+    modelSelection,
     totalProcessedTokens: asFiniteNumber(item.beforeTokenCount),
-    maxTokens,
-    remainingTokens: maxTokens !== null ? Math.max(0, Math.round(maxTokens - usedTokens)) : null,
+    maxTokens: windowLimit,
+    remainingTokens:
+      windowLimit !== null ? Math.max(0, Math.round(windowLimit - usedTokens)) : null,
     usedPercentage,
     remainingPercentage: usedPercentage !== null ? Math.max(0, 100 - usedPercentage) : null,
     inputTokens: null,
@@ -139,6 +144,7 @@ export function deriveLatestContextWindowSnapshot(
   )?.item;
   const usageUpdatedAt =
     liveUsage?.updatedAt ??
+    providerThread?.contextUsage?.updatedAt ??
     (providerThread?.contextUsage != null ? DateTime.formatIso(providerThread.updatedAt) : null);
   if (latestCompletedCompaction !== undefined) {
     const compactedAt = DateTime.formatIso(
@@ -151,13 +157,15 @@ export function deriveLatestContextWindowSnapshot(
         latestCompletedCompaction,
         liveUsage?.maxTokens ?? asFiniteNumber(providerThread?.contextUsage?.maxTokens),
         compactedAt,
+        liveUsage?.modelSelection ?? providerThread?.contextUsage?.modelSelection ?? null,
       );
     }
   }
 
   if (liveUsage != null) {
     const usedTokens = Math.max(0, liveUsage.usedTokens);
-    const maxTokens = liveUsage.maxTokens ?? null;
+    const maxTokens =
+      liveUsage.maxTokens != null && liveUsage.maxTokens > 0 ? liveUsage.maxTokens : null;
     const usedPercentage =
       maxTokens !== null && maxTokens > 0 ? Math.min(100, (usedTokens / maxTokens) * 100) : null;
     const remainingTokens =
@@ -165,6 +173,7 @@ export function deriveLatestContextWindowSnapshot(
     const remainingPercentage = usedPercentage !== null ? Math.max(0, 100 - usedPercentage) : null;
     return {
       usedTokens,
+      modelSelection: liveUsage.modelSelection ?? null,
       totalProcessedTokens: null,
       maxTokens,
       remainingTokens,
@@ -200,6 +209,7 @@ export function deriveLatestContextWindowSnapshot(
       maxTokens !== null && maxTokens > 0 ? Math.min(100, (usedTokens / maxTokens) * 100) : null;
     return {
       usedTokens,
+      modelSelection: providerUsage.modelSelection ?? null,
       totalProcessedTokens: asFiniteNumber(providerUsage.totalProcessedTokens),
       maxTokens,
       remainingTokens: maxTokens === null ? null : Math.max(0, Math.round(maxTokens - usedTokens)),
@@ -219,7 +229,7 @@ export function deriveLatestContextWindowSnapshot(
       compactsAutomatically: providerUsage.compactsAutomatically ?? null,
       cost: providerUsage.cost ?? null,
       autoCompactThreshold: providerUsage.autoCompactThreshold ?? null,
-      updatedAt: DateTime.formatIso(providerUsageUpdatedAt),
+      updatedAt: providerUsage.updatedAt ?? DateTime.formatIso(providerUsageUpdatedAt),
     };
   }
   for (let index = entries.length - 1; index >= 0; index -= 1) {
@@ -236,6 +246,40 @@ export function deriveLatestContextWindowSnapshot(
   }
 
   return null;
+}
+
+export type ContextWindowDisplay =
+  | { readonly status: "ready"; readonly usage: ContextWindowSnapshot }
+  | { readonly status: "unavailable" | "updating"; readonly usage: null };
+
+export function deriveContextWindowDisplay(
+  projection: ThreadStructure | null,
+  selection: ModelSelection | undefined = projection?.thread.modelSelection,
+): ContextWindowDisplay {
+  const unavailable = { status: "unavailable", usage: null } as const;
+  const updating = { status: "updating", usage: null } as const;
+  if (projection === null || selection === undefined) return unavailable;
+  const providerThread = projection.providerThreads.find(
+    (thread) => thread.id === projection.thread.activeProviderThreadId,
+  );
+  if (providerThread === undefined) return unavailable;
+  if (providerThread.providerInstanceId !== selection.instanceId) return updating;
+  const entries = projection.visibleTurnItems;
+  const compaction = entries.findLast(
+    ({ item }) => item.type === "compaction" && !isRetiredProviderThreadItem(item, providerThread),
+  )?.item;
+  if (compaction?.status === "running" || compaction?.status === "pending") return updating;
+  const liveUsage = latestProviderTurnTokenUsage(
+    projection.providerTurns,
+    projection,
+    providerThread,
+  );
+  const usage = deriveLatestContextWindowSnapshot(entries, liveUsage, providerThread);
+  if (usage === null) return compaction?.status === "completed" ? updating : unavailable;
+  if (usage.modelSelection == null || !Number.isFinite(Date.parse(usage.updatedAt)))
+    return unavailable;
+  if (!draftModelPickMatchesThread(selection, usage.modelSelection)) return updating;
+  return { status: "ready", usage };
 }
 
 export function hasDismissedResumeCompaction(

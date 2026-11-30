@@ -327,7 +327,6 @@ export function claudeProviderTurnTokenUsage(
   autoCompactWindow = "",
   requestedAt?: DateTime.Utc,
 ) {
-  // After an advisor call, the response totals can count the same context twice.
   const sample = usage.iterations?.findLast((iteration) => iteration.type === "message") ?? usage;
   const inputTokens = claudeMessageInputTokens(sample);
   const outputTokens = optionalClaudeUsageTokenCount(sample.output_tokens) ?? 0;
@@ -339,7 +338,7 @@ export function claudeProviderTurnTokenUsage(
       ? undefined
       : DateTime.formatIso(DateTime.add(requestedAt, { milliseconds: promptCacheTtlMs }));
   return {
-    usedTokens: inputTokens + outputTokens,
+    usedTokens: inputTokens,
     maxTokens,
     inputTokens,
     cachedInputTokens,
@@ -7123,7 +7122,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               status: "running",
               startedAt: context.startedAt,
               completedAt: null,
-              tokenUsage,
+              tokenUsage: { ...tokenUsage, modelSelection: context.input.modelSelection },
               ...(context.executedModel === undefined ? {} : { model: context.executedModel }),
             },
           });

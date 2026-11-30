@@ -41,6 +41,41 @@ and permission claims match what the protocol can enforce.
 
 ## Honest capabilities and permissions
 
+### Session context reports
+
+The composer context indicator consumes existing session events. It must not read subscription
+credentials, query private endpoints, scrape account pages, or launch inference to refresh a count.
+Codex supplies its last context sample through `thread/tokenUsage/updated`; Claude supplies message
+usage through its SDK; ACP supplies `usage_update`. Cumulative billing totals do not measure the
+current window. Claude's percentage counts input, cache writes, and cache reads, excluding output;
+advisor responses use the last main-model iteration to avoid counting the same input twice.
+
+Reports carry the model selection, including window options, and their observation time. Thread
+metadata updates must preserve that time. The model recorded on a provider turn may instead identify
+the model that actually ran. The indicator accepts a report only for the active provider thread and
+a matching model selection. The existing composer comparison treats an omitted fast-mode setting
+as equivalent to an explicit off setting across web and mobile.
+
+ACP attaches a selection only for adapters that declare `usage_update` as the reply terminator,
+and takes that selection from the owning turn. If a turn settles without a closing report, later
+reports remain unassociated until the agent session restarts. Other ACP reports may arrive after
+the next model has been selected and remain unassociated. Nonstandard ACP extractors must not
+inherit the provenance of a preceding `usage_update`.
+
+New unassociated reports are hidden in the details panel as well. Legacy reports without an
+association remain unavailable in the composer; their existing details-panel display is retained.
+A newer completed compaction supersedes old reports; without a retained-token count, the display
+waits for the next report.
+
+These data paths do not grant permission to use subscription credentials in other ways. Keep
+authentication inside supported, unmodified official clients and follow the provider's current
+deployment and model restrictions. See the [Codex app-server documentation](https://learn.chatgpt.com/docs/app-server#auth-endpoints),
+[Claude authentication rules](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use),
+[Claude context fields](https://code.claude.com/docs/en/statusline#context-window-fields), and
+[Antigravity ACP documentation](https://antigravity.google/docs/ide/extensions/acp/).
+
+### Capability declarations
+
 - **Declare only what the provider actually supports.** Turn off fork, rollback, steering, or
   subagent capabilities the provider lacks so orchestration degrades cleanly (for example, portable
   context handoff for forks). A capability left enabled that fails at runtime is a bug.

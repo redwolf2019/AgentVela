@@ -11202,7 +11202,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ? [event.providerTurn.tokenUsage.usedTokens]
           : [],
       );
-      assert.deepEqual(reportedContext, [2]);
+      assert.deepEqual(reportedContext, [1]);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -11449,7 +11449,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ])
         yield* Queue.offer(harness.sdkMessages, frame);
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
-      assert.deepEqual(reportedContextTokens(harness.events), [545196, 545196]);
+      assert.deepEqual(reportedContextTokens(harness.events), [544753, 544753]);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -11512,7 +11512,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       for (const frame of frames) yield* Queue.offer(harness.sdkMessages, frame);
       const terminal = yield* Queue.take(harness.terminalReceipts);
       assert.equal(terminal.status, "completed");
-      assert.deepEqual(reportedContextTokens(harness.events), [38_123]);
+      assert.deepEqual(reportedContextTokens(harness.events), [37_939]);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -11593,8 +11593,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         [
           { usedTokens: 12_345, inputTokens: 12_345, outputTokens: 0, cachedInputTokens: 0 },
           { usedTokens: 12_500, inputTokens: 12_500, outputTokens: 0, cachedInputTokens: 0 },
-          { usedTokens: 12_580, inputTokens: 12_500, outputTokens: 80, cachedInputTokens: 0 },
-          { usedTokens: 12_640, inputTokens: 12_600, outputTokens: 40, cachedInputTokens: 0 },
+          { usedTokens: 12_500, inputTokens: 12_500, outputTokens: 80, cachedInputTokens: 0 },
+          { usedTokens: 12_600, inputTokens: 12_600, outputTokens: 40, cachedInputTokens: 0 },
         ],
       );
     }).pipe(
@@ -11826,7 +11826,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       for (const frame of frames) yield* Queue.offer(harness.sdkMessages, frame);
       const terminal = yield* Queue.take(harness.terminalReceipts);
       assert.equal(terminal.status, "completed");
-      assert.deepEqual(reportedContextTokens(harness.events), [1_211, 1_230, 1_075, 400]);
+      assert.deepEqual(reportedContextTokens(harness.events), [1_210, 1_210, 1_025, 400]);
       assert.deepEqual(
         harness.events.flatMap((event) =>
           event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
@@ -12034,7 +12034,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         for (const frame of frames) yield* Queue.offer(harness.sdkMessages, frame);
         const terminal = yield* Queue.take(harness.terminalReceipts);
         assert.equal(terminal.status, "completed");
-        assert.deepEqual(reportedContextTokens(harness.events), [1_075, 400, 460]);
+        assert.deepEqual(reportedContextTokens(harness.events), [1_000, 400, 450]);
         assert.deepEqual(
           harness.events.flatMap((event) =>
             event.type === "provider_turn.updated" && event.providerTurn.tokenUsage

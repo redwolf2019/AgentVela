@@ -455,6 +455,10 @@
       "types": "./src/state/contextWindow.ts",
       "default": "./src/state/contextWindow.ts"
     },
+    "./state/context-window-copy": {
+      "types": "./src/state/contextWindowCopy.ts",
+      "default": "./src/state/contextWindowCopy.ts"
+    },
     "./state/thread-subagents": {
       "types": "./src/state/threadSubagents.ts",
       "default": "./src/state/threadSubagents.ts"

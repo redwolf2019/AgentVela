@@ -12012,13 +12012,34 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             },
           },
         };
+        const tokens = {
+          totalTokens: 15,
+          inputTokens: 10,
+          cachedInputTokens: 0,
+          outputTokens: 5,
+          reasoningOutputTokens: 0,
+        };
+        const childUsage: CodexReplay.CodexAppServerReplayEntry = {
+          type: "emit_inbound",
+          frame: {
+            method: "thread/tokenUsage/updated",
+            params: {
+              threadId: RESUME_CHILD_THREAD,
+              turnId: RESUME_CHILD_TURN_2,
+              tokenUsage: { total: tokens, last: tokens, modelContextWindow: 200_000 },
+            },
+          },
+        };
         const harness = yield* makeCodexReplayHarness(
           {
             ...resumeSubagentTranscript,
             entries: resumeSubagentTranscript.entries.flatMap((entry) =>
               entry.type === "emit_inbound" && entry.label === "turn/completed/root"
                 ? [entry, initialSettings, notification]
-                : [entry],
+                : entry.type === "emit_inbound" &&
+                    entry.label === `turn/started/${RESUME_CHILD_TURN_2}`
+                  ? [entry, childUsage]
+                  : [entry],
             ),
           },
           (event) =>
@@ -12050,6 +12071,20 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           { id: "reasoningEffort", value: "low" },
           { id: "serviceTier", value: "ultrafast" },
         ]);
+        const contextReport = () =>
+          harness.events.findLast(
+            (event) =>
+              event.type === "provider_turn.updated" &&
+              event.providerTurn.nativeTurnRef?.nativeId === RESUME_CHILD_TURN_2 &&
+              event.providerTurn.tokenUsage !== undefined,
+          );
+        yield* harness.until(() => contextReport() !== undefined);
+        const report = contextReport();
+        assert.deepEqual(
+          report?.type === "provider_turn.updated" &&
+            report.providerTurn.tokenUsage?.modelSelection,
+          harness.subagentUpdates().at(-1)?.subagent.modelSelection,
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(

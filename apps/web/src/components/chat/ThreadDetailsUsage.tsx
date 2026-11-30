@@ -1,7 +1,12 @@
 import { useGT, useLocale, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import {
+  deriveContextWindowDisplay,
+  type ContextWindowSnapshot,
+} from "@t3tools/client-runtime/state/context-window";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useQuietThreadProjection } from "../../state/entities";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -10,8 +15,22 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
 type UsageTone = "error" | "warning" | null;
 
+export function ThreadDetailsContextForSession(props: {
+  readonly usage: ContextWindowSnapshot;
+  readonly threadRef: ScopedThreadRef | null;
+}) {
+  const thread = useQuietThreadProjection(props.threadRef);
+  const projection = thread?.projection;
+  const current = projection?.providerThreads.find(
+    (entry) => entry.id === projection.thread.activeProviderThreadId,
+  );
+  const observed = props.usage.modelSelection || current?.contextUsage?.updatedAt !== undefined;
+  const usage = observed ? deriveContextWindowDisplay(projection ?? null).usage : props.usage;
+  return usage ? <ThreadDetailsContext usage={usage} /> : null;
+}
+
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
