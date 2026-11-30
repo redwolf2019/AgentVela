@@ -42,6 +42,23 @@ const MAX_USAGE_OUTPUT_BYTES = 256 * 1024;
 const AUTH_PROMPT_PATTERN = /Authentication required|Please visit the URL to log in/i;
 const RATE_LIMIT_PATTERN = /\b429\b|RESOURCE_EXHAUSTED|rate[_ ]?limit/i;
 
+const AcpAuthStateFile = Schema.fromJsonString(
+  Schema.Struct({
+    methodId: Schema.optional(Schema.String),
+  }),
+);
+const decodeAcpAuthState = Schema.decodeUnknownOption(AcpAuthStateFile);
+
+interface AntigravityUsageQueryInput {
+  readonly settings: AntigravitySettings;
+  readonly auth: AntigravityAuthConfig;
+  readonly profileDirectory: string;
+  readonly runtimeTempDirectory: string;
+  readonly processEnvironment: NodeJS.ProcessEnv;
+  readonly userHome: string;
+  readonly installation: AntigravityInstallation.AntigravityInstallation["Service"];
+}
+
 class AntigravityUsageFsError extends Schema.TaggedError<AntigravityUsageFsError>()(
   "AntigravityUsageFsError",
   { cause: Schema.Defect() },
@@ -89,16 +106,22 @@ const hasPersonalAntigravityCredential = Effect.fn("antigravityUsage.hasPersonal
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const acpDir = path.join(profileDirectory, "antigravity-acp");
-    const [cliTokenExists, acpTokenExists] = yield* Effect.all(
+    const [cliTokenExists, acpTokenExists, acpAuthStateText] = yield* Effect.all(
       [
         fs
           .exists(path.join(acpDir, "antigravity-oauth-token"))
           .pipe(Effect.orElseSucceed(() => false)),
         fs.exists(path.join(acpDir, "acp_token.json")).pipe(Effect.orElseSucceed(() => false)),
+        fs
+          .readFileString(path.join(acpDir, "cache", "acp-auth-state.json"))
+          .pipe(Effect.orElseSucceed((): string | undefined => undefined)),
       ],
       { concurrency: "unbounded" },
     );
-    return cliTokenExists || acpTokenExists;
+    if (cliTokenExists || acpTokenExists) return true;
+    const authState =
+      acpAuthStateText === undefined ? Option.none() : decodeAcpAuthState(acpAuthStateText);
+    return Option.isSome(authState) && authState.value.methodId === "oauth-personal";
   },
 );
 
@@ -139,10 +162,31 @@ const collectStreamWatchingAuth = Effect.fn("antigravityUsage.collectStreamWatch
   },
 );
 
+const linkDirectoryScoped = Effect.fn("antigravityUsage.linkDirectoryScoped")(function* (
+  target: string,
+  linkPath: string,
+  linkType: "dir" | "junction",
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.makeDirectory(path.dirname(linkPath), { recursive: true, mode: 0o700 });
+  yield* Effect.tryPromise({
+    try: () => NodeFSP.symlink(target, linkPath, linkType),
+    catch: (cause) => new AntigravityUsageFsError({ cause }),
+  });
+  yield* Effect.addFinalizer(() =>
+    Effect.tryPromise({
+      try: () => NodeFSP.unlink(linkPath),
+      catch: (cause) => new AntigravityUsageFsError({ cause }),
+    }).pipe(Effect.ignore),
+  );
+});
+
 const buildIsolatedUsageHome = Effect.fn("antigravityUsage.buildIsolatedUsageHome")(
   function* (input: {
     readonly runtimeTempDirectory: string;
     readonly acpDirectory: string;
+    readonly userHome: string;
     readonly platform: NodeJS.Platform;
   }) {
     const fs = yield* FileSystem.FileSystem;
@@ -156,18 +200,23 @@ const buildIsolatedUsageHome = Effect.fn("antigravityUsage.buildIsolatedUsageHom
     const tempDir = path.join(tempHome, "tmp");
     yield* fs.makeDirectory(geminiDir, { recursive: true, mode: 0o700 });
     yield* fs.makeDirectory(tempDir, { recursive: true, mode: 0o700 });
-    const linkPath = path.join(geminiDir, "antigravity-cli");
     const linkType = input.platform === "win32" ? "junction" : "dir";
-    yield* Effect.tryPromise({
-      try: () => NodeFSP.symlink(input.acpDirectory, linkPath, linkType),
-      catch: (cause) => new AntigravityUsageFsError({ cause }),
-    });
-    yield* Effect.addFinalizer(() =>
-      Effect.tryPromise({
-        try: () => NodeFSP.unlink(linkPath),
-        catch: (cause) => new AntigravityUsageFsError({ cause }),
-      }).pipe(Effect.ignore),
+    yield* linkDirectoryScoped(
+      input.acpDirectory,
+      path.join(geminiDir, "antigravity-cli"),
+      linkType,
     );
+    if (input.platform === "darwin") {
+      const userKeychains = path.join(input.userHome, "Library", "Keychains");
+      if (yield* fs.exists(userKeychains).pipe(Effect.orElseSucceed(() => false))) {
+        // Security.framework resolves login.keychain-db under $HOME/Library/Keychains.
+        yield* linkDirectoryScoped(
+          userKeychains,
+          path.join(tempHome, "Library", "Keychains"),
+          "dir",
+        );
+      }
+    }
     return { tempHome, geminiDir, tempDir };
   },
 );
@@ -289,16 +338,9 @@ function interpretAntigravityOutcome(
   return parsed;
 }
 
-const runAntigravityUsageCli = Effect.fn("antigravityUsage.runCli")(function* (input: {
-  readonly settings: AntigravitySettings;
-  readonly auth: AntigravityAuthConfig;
-  readonly profileDirectory: string;
-  readonly runtimeTempDirectory: string;
-  readonly processEnvironment: NodeJS.ProcessEnv;
-  readonly userHome: string;
-  readonly installation: AntigravityInstallation.AntigravityInstallation["Service"];
-  readonly checkedAt: string;
-}) {
+const runAntigravityUsageCli = Effect.fn("antigravityUsage.runCli")(function* (
+  input: AntigravityUsageQueryInput & { readonly checkedAt: string },
+) {
   const platform = yield* HostProcess.Platform;
   const executable = yield* input.installation.acquire(
     input.settings.binaryPath,
@@ -320,6 +362,7 @@ const runAntigravityUsageCli = Effect.fn("antigravityUsage.runCli")(function* (i
   const isolated = yield* buildIsolatedUsageHome({
     runtimeTempDirectory: input.runtimeTempDirectory,
     acpDirectory: profile.acpDirectory,
+    userHome: input.userHome,
     platform,
   });
   const usageEnv = buildUsageEnv(baseEnv, isolated, platform);
@@ -346,15 +389,9 @@ const runAntigravityUsageCli = Effect.fn("antigravityUsage.runCli")(function* (i
  * `/usage` can never fall back to a model prompt or block on an interactive login prompt.
  */
 export const queryAntigravitySubscriptionUsage = Effect.fn("queryAntigravitySubscriptionUsage")(
-  function* (input: {
-    readonly settings: AntigravitySettings;
-    readonly auth: AntigravityAuthConfig;
-    readonly profileDirectory: string;
-    readonly runtimeTempDirectory: string;
-    readonly processEnvironment: NodeJS.ProcessEnv;
-    readonly userHome: string;
-    readonly installation: AntigravityInstallation.AntigravityInstallation["Service"];
-  }): Effect.fn.Return<
+  function* (
+    input: AntigravityUsageQueryInput,
+  ): Effect.fn.Return<
     ServerProviderSubscriptionUsage,
     never,
     ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path

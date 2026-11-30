@@ -22,6 +22,19 @@ import {
 const checkedAt = "2026-11-29T12:00:00.000Z";
 const decodeAntigravitySettings = Schema.decodeSync(AntigravitySettings);
 const preflightStderrLine = `${ANTIGRAVITY_AUTH_BROWSER_MARKER}"https://example.invalid/t3-antigravity-browser-preflight"\n`;
+const sampleUsageStdout = JSON.stringify({
+  command: {
+    name: "usage",
+    data: {
+      groups: [
+        {
+          displayName: "Gemini",
+          buckets: [{ id: "gemini_5h", window: "5h", remaining_fraction: 0.7 }],
+        },
+      ],
+    },
+  },
+});
 
 const fakeInstallation: AntigravityInstallation.AntigravityInstallation["Service"] = {
   managedDirectory: "",
@@ -72,6 +85,13 @@ function makeExitedHandle(input: {
   });
 }
 
+const personalAuth = {
+  authMethod: "oauth-personal",
+  apiKey: "",
+  gcpProject: "",
+  gcpLocation: "",
+} as const;
+
 function makeAntigravityUsageSpawner(
   onUsageCommand: (
     command: ChildProcess.StandardCommand,
@@ -89,6 +109,75 @@ function makeAntigravityUsageSpawner(
       return Effect.succeed(makeExitedHandle({ stderrText: preflightStderrLine }));
     }
     return onUsageCommand(command);
+  });
+}
+
+function runTestUsageQuery(input: {
+  readonly profileDirectory: string;
+  readonly installation: AntigravityInstallation.AntigravityInstallation["Service"];
+  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
+  readonly userHome?: string;
+  readonly auth?: Parameters<typeof queryAntigravitySubscriptionUsage>[0]["auth"];
+}) {
+  return Effect.gen(function* () {
+    const path = yield* Path.Path;
+    return yield* queryAntigravitySubscriptionUsage({
+      settings: decodeAntigravitySettings({ enabled: true }),
+      auth: input.auth ?? personalAuth,
+      profileDirectory: input.profileDirectory,
+      runtimeTempDirectory: path.join(input.profileDirectory, "tmp"),
+      processEnvironment: {},
+      userHome: input.userHome ?? (yield* HostProcess.HomeDirectory),
+      installation: input.installation,
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, input.spawner));
+  });
+}
+
+const personalAuthState = '{"methodId":"oauth-personal"}';
+
+function writeAcpProfileFile(profileDir: string, relativePath: string, content: string) {
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const filePath = path.join(profileDir, "antigravity-acp", ...relativePath.split("/"));
+    yield* fs.makeDirectory(path.dirname(filePath), { recursive: true });
+    yield* fs.writeFileString(filePath, content);
+    return filePath;
+  });
+}
+
+function runPlatformKeychainsProbe(input: {
+  readonly profileDirectory: string;
+  readonly userHome: string;
+  readonly platform: "darwin" | "linux";
+}) {
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    let capturedHome: string | undefined;
+    let linkedTarget: string | undefined;
+    let keychainsExists = false;
+    const spawner = makeAntigravityUsageSpawner((command) =>
+      Effect.gen(function* () {
+        const homeEnv = command.options.env?.HOME;
+        capturedHome = typeof homeEnv === "string" ? homeEnv : undefined;
+        if (capturedHome) {
+          const linkPath = path.join(capturedHome, "Library", "Keychains");
+          keychainsExists = yield* fs.exists(linkPath).pipe(Effect.orElseSucceed(() => false));
+          if (keychainsExists) {
+            linkedTarget = yield* fs.readLink(linkPath).pipe(Effect.orElseSucceed(() => undefined));
+          }
+        }
+        return makeExitedHandle({ stdoutText: sampleUsageStdout });
+      }),
+    );
+    const usage = yield* runTestUsageQuery({
+      profileDirectory: input.profileDirectory,
+      userHome: input.userHome,
+      installation: fakeInstallationWith("1.5.19"),
+      spawner,
+    }).pipe(Effect.provideService(HostProcess.Platform, input.platform));
+    return { usage, capturedHome, linkedTarget, keychainsExists };
   });
 }
 
@@ -185,10 +274,7 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const home = yield* HostProcess.HomeDirectory;
           const profileDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-usage-test-" });
-          const runtimeTempDir = path.join(profileDir, "tmp");
           let spawned = 0;
 
           const mockSpawner = ChildProcessSpawner.make(() => {
@@ -196,29 +282,32 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
             return Effect.die("agy should not spawn");
           });
 
-          const apiKeyUsage = yield* queryAntigravitySubscriptionUsage({
-            settings: decodeAntigravitySettings({ enabled: true }),
+          const apiKeyUsage = yield* runTestUsageQuery({
             auth: { authMethod: "gemini-api-key", apiKey: "fake", gcpProject: "", gcpLocation: "" },
             profileDirectory: profileDir,
-            runtimeTempDirectory: runtimeTempDir,
-            processEnvironment: {},
-            userHome: home,
             installation: fakeInstallation,
-          }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, mockSpawner));
+            spawner: mockSpawner,
+          });
 
           assert.strictEqual(apiKeyUsage.unavailable?.reason, "unsupported");
 
-          const noTokenUsage = yield* queryAntigravitySubscriptionUsage({
-            settings: decodeAntigravitySettings({ enabled: true }),
-            auth: { authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" },
+          const noTokenUsage = yield* runTestUsageQuery({
             profileDirectory: profileDir,
-            runtimeTempDirectory: runtimeTempDir,
-            processEnvironment: {},
-            userHome: home,
             installation: fakeInstallation,
-          }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, mockSpawner));
+            spawner: mockSpawner,
+          });
 
           assert.strictEqual(noTokenUsage.unavailable?.reason, "unauthenticated");
+
+          for (const content of ['{"methodId":"oauth-business"}', "{bad"]) {
+            yield* writeAcpProfileFile(profileDir, "cache/acp-auth-state.json", content);
+            const rejected = yield* runTestUsageQuery({
+              profileDirectory: profileDir,
+              installation: fakeInstallation,
+              spawner: mockSpawner,
+            });
+            assert.strictEqual(rejected.unavailable?.reason, "unauthenticated");
+          }
           assert.strictEqual(spawned, 0);
         }),
       ),
@@ -228,12 +317,8 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const home = yield* HostProcess.HomeDirectory;
         const profileDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-old-ver-" });
-        const runtimeTempDir = path.join(profileDir, "tmp");
-        yield* fs.makeDirectory(path.join(profileDir, "antigravity-acp"), { recursive: true });
-        yield* fs.writeFileString(path.join(profileDir, "antigravity-acp", "acp_token.json"), "{}");
+        yield* writeAcpProfileFile(profileDir, "acp_token.json", "{}");
 
         let usageSpawns = 0;
         const spawner = makeAntigravityUsageSpawner(() => {
@@ -241,15 +326,11 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
           return Effect.die("unexpected /usage spawn for old CLI");
         });
 
-        const usage = yield* queryAntigravitySubscriptionUsage({
-          settings: decodeAntigravitySettings({ enabled: true }),
-          auth: { authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" },
+        const usage = yield* runTestUsageQuery({
           profileDirectory: profileDir,
-          runtimeTempDirectory: runtimeTempDir,
-          processEnvironment: {},
-          userHome: home,
           installation: fakeInstallationWith("1.0.9"),
-        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+          spawner,
+        });
 
         assert.strictEqual(usage.unavailable?.reason, "unsupported");
         assert.strictEqual(usageSpawns, 0);
@@ -264,14 +345,14 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const home = yield* HostProcess.HomeDirectory;
           const platform = yield* HostProcess.Platform;
           const profileDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-usage-run-" });
-          const runtimeTempDir = path.join(profileDir, "tmp");
           const acpDir = path.join(profileDir, "antigravity-acp");
-          const tokenPath = path.join(acpDir, "acp_token.json");
-          yield* fs.makeDirectory(acpDir, { recursive: true });
-          yield* fs.writeFileString(tokenPath, '{"refresh_token":"ok"}');
+          const tokenPath = yield* writeAcpProfileFile(
+            profileDir,
+            "acp_token.json",
+            '{"refresh_token":"ok"}',
+          );
 
           let capturedHome: string | undefined;
           let capturedGeminiHome: string | undefined;
@@ -292,32 +373,16 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
                   .pipe(Effect.orDie);
               }
               return makeExitedHandle({
-                stdoutText: JSON.stringify({
-                  command: {
-                    name: "usage",
-                    data: {
-                      groups: [
-                        {
-                          displayName: "Gemini",
-                          buckets: [{ id: "gemini_5h", window: "5h", remaining_fraction: 0.7 }],
-                        },
-                      ],
-                    },
-                  },
-                }),
+                stdoutText: sampleUsageStdout,
               });
             }),
           );
 
-          const usage = yield* queryAntigravitySubscriptionUsage({
-            settings: decodeAntigravitySettings({ enabled: true }),
-            auth: { authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" },
+          const usage = yield* runTestUsageQuery({
             profileDirectory: profileDir,
-            runtimeTempDirectory: runtimeTempDir,
-            processEnvironment: {},
-            userHome: home,
             installation: fakeInstallationWith("1.5.7"),
-          }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+            spawner,
+          });
 
           assert.isUndefined(usage.unavailable);
           assert.strictEqual(usage.windows[0]?.usedPercent, 30);
@@ -335,13 +400,8 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const home = yield* HostProcess.HomeDirectory;
         const profileDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-auth-prompt-" });
-        const runtimeTempDir = path.join(profileDir, "tmp");
-        const acpDir = path.join(profileDir, "antigravity-acp");
-        yield* fs.makeDirectory(acpDir, { recursive: true });
-        yield* fs.writeFileString(path.join(acpDir, "acp_token.json"), "{}");
+        yield* writeAcpProfileFile(profileDir, "acp_token.json", "{}");
 
         const spawner = makeAntigravityUsageSpawner(() =>
           Effect.gen(function* () {
@@ -364,18 +424,77 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
           }),
         );
 
-        const usage = yield* queryAntigravitySubscriptionUsage({
-          settings: decodeAntigravitySettings({ enabled: true }),
-          auth: { authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" },
+        const usage = yield* runTestUsageQuery({
           profileDirectory: profileDir,
-          runtimeTempDirectory: runtimeTempDir,
-          processEnvironment: {},
-          userHome: home,
           installation: fakeInstallationWith("1.5.7"),
-        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+          spawner,
+        });
 
         assert.strictEqual(usage.unavailable?.reason, "unauthenticated");
       }),
     ),
+  );
+
+  it.effect("accepts keyring-backed oauth-personal profiles via cache/acp-auth-state.json", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const profileDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-keyring-state-" });
+        const fakeUserHome = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-user-home-" });
+        yield* writeAcpProfileFile(profileDir, "cache/acp-auth-state.json", personalAuthState);
+
+        const spawner = makeAntigravityUsageSpawner(() =>
+          Effect.succeed(makeExitedHandle({ stdoutText: sampleUsageStdout })),
+        );
+
+        const usage = yield* runTestUsageQuery({
+          profileDirectory: profileDir,
+          userHome: fakeUserHome,
+          installation: fakeInstallationWith("1.5.19"),
+          spawner,
+        });
+
+        assert.isUndefined(usage.unavailable);
+        assert.strictEqual(usage.windows[0]?.usedPercent, 30);
+      }),
+    ),
+  );
+
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "links user Library/Keychains on macOS without deleting its target and skips it on Linux",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const profileDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-keychain-prof-" });
+          const fakeUserHome = yield* fs.makeTempDirectoryScoped({
+            prefix: "t3-agy-keychain-home-",
+          });
+          const userKeychains = path.join(fakeUserHome, "Library", "Keychains");
+          const sentinelPath = path.join(userKeychains, "sentinel.txt");
+          yield* fs.makeDirectory(userKeychains, { recursive: true });
+          yield* fs.writeFileString(sentinelPath, "keep");
+          yield* writeAcpProfileFile(profileDir, "cache/acp-auth-state.json", personalAuthState);
+
+          const darwinRun = yield* runPlatformKeychainsProbe({
+            profileDirectory: profileDir,
+            userHome: fakeUserHome,
+            platform: "darwin",
+          });
+          assert.isUndefined(darwinRun.usage.unavailable);
+          assert.strictEqual(darwinRun.linkedTarget, userKeychains);
+          assert.strictEqual(yield* fs.exists(darwinRun.capturedHome!), false);
+          assert.strictEqual(yield* fs.readFileString(sentinelPath), "keep");
+
+          const linuxRun = yield* runPlatformKeychainsProbe({
+            profileDirectory: profileDir,
+            userHome: fakeUserHome,
+            platform: "linux",
+          });
+          assert.isUndefined(linuxRun.usage.unavailable);
+          assert.strictEqual(linuxRun.keychainsExists, false);
+        }),
+      ),
   );
 });
