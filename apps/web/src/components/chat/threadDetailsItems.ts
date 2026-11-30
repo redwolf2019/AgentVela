@@ -1,8 +1,9 @@
 import type { ClientSettings } from "@t3tools/contracts";
 import { msg } from "gt-react";
+import { isElectron } from "../../env";
 
 // Ids are stored in client settings, so never rename one.
-export const THREAD_DETAILS_ITEMS = [
+const ALL_THREAD_DETAILS_ITEMS = [
   { id: "environment", label: msg("Environment and worktree"), defaultVisible: true },
   { id: "openIn", label: msg("Open in editor"), defaultVisible: true },
   { id: "scripts", label: msg("Project scripts"), defaultVisible: true },
@@ -28,7 +29,12 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
   { id: "context", label: msg("Context window"), defaultVisible: false },
   { id: "usage", label: msg("Subscription usage"), defaultVisible: true },
+  { id: "hostResources", label: msg("Host resources"), defaultVisible: true },
 ] as const;
+
+export const THREAD_DETAILS_ITEMS = ALL_THREAD_DETAILS_ITEMS.filter(
+  (item) => isElectron || item.id !== "hostResources",
+);
 
 export type ThreadDetailsItemId = (typeof THREAD_DETAILS_ITEMS)[number]["id"];
 export type ThreadDetailsVisibility = Readonly<Record<ThreadDetailsItemId, boolean>>;
@@ -39,12 +45,15 @@ type ThreadDetailsItemSettings = Pick<ClientSettings, "threadDetailsItems">;
 export function resolveThreadDetailsVisibility(
   settings: ThreadDetailsItemSettings,
 ): ThreadDetailsVisibility {
-  return Object.fromEntries(
-    THREAD_DETAILS_ITEMS.map((item) => [
-      item.id,
-      settings.threadDetailsItems[item.id] ?? item.defaultVisible,
-    ]),
-  ) as Record<ThreadDetailsItemId, boolean>;
+  return {
+    hostResources: false,
+    ...Object.fromEntries(
+      THREAD_DETAILS_ITEMS.map((item) => [
+        item.id,
+        settings.threadDetailsItems[item.id] ?? item.defaultVisible,
+      ]),
+    ),
+  } as Record<ThreadDetailsItemId, boolean>;
 }
 
 /** Stores only choices that differ from the default, so a later default change reaches everyone else. */

@@ -11,6 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 
 import * as HostResources from "./HostResources.ts";
+import * as HostMetrics from "./HostMetrics.ts";
 
 // An 8-CPU host; every cpus() call advances each CPU by 100 ms at `host.busy` utilization.
 const host = vi.hoisted(() => ({ busy: 0, reads: 0 }));
@@ -53,9 +54,13 @@ const unlimitedCgroup = {
 // Each path serves its values in order and repeats the last one.
 const linuxHost = (files: Record<string, ReadonlyArray<string>>) => {
   const reads = new Map<string, number>();
-  return HostResources.layer.pipe(
+  return Layer.effect(HostResources.HostResources, HostResources.make()).pipe(
     Layer.provide(
       Layer.mergeAll(
+        Layer.succeed(HostMetrics.HostMetrics, {
+          read: Effect.die("Load balancing must not collect disks or network"),
+          forDirectory: (metrics) => Effect.succeed(metrics),
+        }),
         FileSystem.layerNoop({
           readFileString: (path) => {
             const values = files[path];
@@ -86,7 +91,7 @@ const linuxHost = (files: Record<string, ReadonlyArray<string>>) => {
 
 const read = Effect.gen(function* () {
   const host = yield* HostResources.HostResources;
-  const fiber = yield* Effect.forkChild(host.read);
+  const fiber = yield* Effect.forkChild(host.read());
   yield* TestClock.adjust("200 millis");
   return yield* Fiber.join(fiber);
 });

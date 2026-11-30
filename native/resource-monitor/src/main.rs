@@ -8,6 +8,8 @@ use sysinfo::{
     MINIMUM_CPU_UPDATE_INTERVAL, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind,
 };
 
+mod host_metrics;
+
 const PROTOCOL_VERSION: u32 = 3;
 const MIN_SAMPLE_INTERVAL_MS: u64 = 250;
 const MAX_SAMPLE_INTERVAL_MS: u64 = 60_000;
@@ -1089,6 +1091,9 @@ fn write_history(
 
 fn main() -> io::Result<()> {
     let mut writer = BufWriter::new(io::stdout().lock());
+    if std::env::args().nth(1).as_deref() == Some("--host-metrics") {
+        return host_metrics::write_snapshot(&mut writer);
+    }
     write_event(
         &mut writer,
         &HelloEvent {

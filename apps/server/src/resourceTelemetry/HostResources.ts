@@ -1,5 +1,5 @@
 import * as NodeOS from "node:os";
-import type { HostResourcesSnapshot } from "@t3tools/contracts";
+import type { HostResourcesInput, HostResourcesSnapshot } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
@@ -9,10 +9,15 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as HostMetrics from "./HostMetrics.ts";
 
 export class HostResources extends Context.Service<
   HostResources,
-  { readonly read: Effect.Effect<HostResourcesSnapshot> }
+  {
+    readonly read: (
+      metrics?: HostResourcesInput["metrics"],
+    ) => Effect.Effect<HostResourcesSnapshot>;
+  }
 >()("t3/resourceTelemetry/HostResources") {}
 
 // Linux CPU list syntax, as in Cpus_allowed_list: "0-3,8,10-11".
@@ -70,10 +75,11 @@ function cgroupNumber(text: string, pattern: RegExp): number | null {
   return value === undefined ? null : Number(value);
 }
 
-const make = Effect.fn("makeHostResources")(function* () {
+export const make = Effect.fn("makeHostResources")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const platform = yield* HostProcess.Platform;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const metrics = yield* HostMetrics.HostMetrics;
 
   const readFile = (path: string) => fs.readFileString(path).pipe(Effect.orElseSucceed(() => ""));
 
@@ -186,7 +192,27 @@ const make = Effect.fn("makeHostResources")(function* () {
     lookup: (_key: "host") => sample(),
     timeToLive: "5 seconds",
   });
-  return HostResources.of({ read: Cache.get(cache, "host") });
+  const live = yield* Cache.make({
+    capacity: 1,
+    timeToLive: "1 second",
+    lookup: (_key: "host") =>
+      Effect.all([sample(), metrics.read], { concurrency: "unbounded" }).pipe(
+        Effect.map(([resources, metrics]) => ({ ...resources, metrics })),
+      ),
+  });
+  return HostResources.of({
+    read: Effect.fn("HostResources.read")((input) =>
+      input === undefined
+        ? Cache.get(cache, "host")
+        : Cache.get(live, "host").pipe(
+            Effect.flatMap((snapshot) =>
+              metrics
+                .forDirectory(snapshot.metrics, input.cwd)
+                .pipe(Effect.map((metrics) => ({ ...snapshot, metrics }))),
+            ),
+          ),
+    ),
+  });
 });
 
-export const layer = Layer.effect(HostResources, make());
+export const layer = Layer.effect(HostResources, make()).pipe(Layer.provide(HostMetrics.layer));

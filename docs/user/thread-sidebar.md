@@ -77,6 +77,10 @@ The server automatically links open PRs matching an unsettled thread's branch. O
 - **Running dev servers** (web/desktop): The thread details card lists local servers started by the thread's terminals or Claude agent with their ports. Click one to open it in the browser panel, or **Stop** to end it (macOS/Linux only).
 - **Customize thread details**: Right-click the thread details card or open **Settings → Appearance → Thread details** to show/hide rows.
 
+On Desktop, **Host resources** appears below subscription usage, including for providers without usage limits. It follows the selected thread's environment and shows CPU, memory, project-disk capacity and activity, and upload/download speeds. The disk button opens the mounted-volume list. Hide the section through the same thread-details menu.
+
+Values refresh every two seconds while the panel is visible and Desktop is in the foreground. Containers and WSL show resources visible to their environment. Diagnostics access is required. Missing measurements show **N/A**: macOS does not supply the disk busy-time counter used here, network-volume capacity is not probed, and network speed needs identifiable interfaces without duplicate accounting. The panel does not retain history.
+
 ## Open a thread beside the one you are in
 
 On web and desktop, subagents, side chats, and [threads on linked machines](./remote-access.md#read-a-linked-machines-threads) open as a tab in the right panel by default so your main thread stays visible.

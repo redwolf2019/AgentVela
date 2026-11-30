@@ -44,6 +44,26 @@ Core wire invariants:
   rows, idle subagents, and older settled threads), and resumes send deltas rather than full
   snapshots.
 
+## Thread host resources
+
+The Desktop thread-details host panel opts into `server.getHostResources` with `metrics.cwd`.
+This requires diagnostics scope; the existing CPU/memory request keeps its orchestration-read
+scope and five-second cache for environment routing. Panel requests share a separate one-second
+cache and refresh every two seconds only while visible in the foreground.
+
+The native monitor's `--host-metrics` mode reads mounted volumes and network counters without
+scanning processes. Collection has a two-second timeout, a 256 KiB output limit and one active
+collector per server. Rates need two samples from the same boot within ten seconds; resets,
+interface changes and longer gaps restart the baseline. The panel retains no history.
+
+Linux uses block-device busy time; Windows uses volume idle time. macOS busy time is unavailable.
+Network volumes are listed without capacity probes to avoid blocking on an unreachable mount.
+Network totals select hardware interfaces, or a single identifiable namespace boundary on Linux.
+Unknown topology and failed reads remain unavailable. These are resources visible to the server's
+execution environment, including cgroup limits, rather than guaranteed physical-host measurements.
+Windows project paths containing links report an unknown project disk; identifying a volume must
+not follow a junction into a network share and trigger automatic authentication.
+
 ## Server process metrics
 
 `report:server` measures server CPU, wakeups, RSS, heap, and first-request latency against a fake

@@ -47,6 +47,8 @@ import {
   THREAD_DETAILS_PANEL_LABEL_CLASS,
 } from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
+import { isElectron } from "../../env";
+import { ThreadHostMetrics } from "./ThreadHostMetrics";
 
 interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
@@ -352,7 +354,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 />
               ) : null}
 
-              {/* Shown only when no section above has content, so an emptied card can be refilled. */}
+              {isElectron && visible.hostResources ? (
+                <ThreadHostMetrics
+                  key={`${props.environmentId}:${props.threadId}`}
+                  environmentId={props.environmentId}
+                  cwd={props.gitCwd}
+                />
+              ) : null}
+
               <div className="p-2 group-has-[>section>:last-child:not(:empty)]/details-items:hidden">
                 <ThreadDetailsControl
                   size="xs"
