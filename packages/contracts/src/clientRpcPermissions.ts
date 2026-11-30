@@ -1,3 +1,4 @@
+import { GIT_HISTORY_METHODS } from "./gitHistory.ts";
 import * as Schema from "effect/Schema";
 import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./git.ts";
 import {
@@ -21,6 +22,7 @@ import { LOCAL_USAGE_METHODS } from "./localUsageRpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  [GIT_HISTORY_METHODS.fetch]: AuthSourceControlWriteScope,
   [LOCAL_USAGE_METHODS.scan]: AuthFilesystemReadScope,
   [LOCAL_USAGE_METHODS.prices]: AuthFilesystemReadScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,

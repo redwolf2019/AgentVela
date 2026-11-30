@@ -75,3 +75,27 @@ that calls no hook. Lint misses some bailouts, notably `try` with `finally` and
 compiles every file and fails on any skip. Async handlers rarely need `try`: an
 atom command settles into a result, so cleanup can follow the `await`. `useStableCallback` still
 marks handlers that leave a large component, as described above.
+
+## Git history windows
+
+The Desktop history document is a same-origin, sandboxed window without a preload or Node access.
+Its React portal belongs to the main renderer, so it shares the existing environment connection
+and permission checks. Keep popup containers in the tool document; a portal defaulting to the main
+document puts menus in the wrong window. Closing the tool removes the portal and cancels its Fetch.
+
+```mermaid
+flowchart LR
+  Main[Main renderer] -->|React portal| Window[Git history window]
+  Main <-->|Scoped RPC| Server[Selected environment]
+  Server -->|Bounded Git commands| Repository[Repository]
+```
+
+The popup allowlist admits only the static history document on the app's origin. Its initial
+navigation must be allowed; subsequent navigation to another URL is blocked. Do not admit
+`about:blank`, which inherits the opener's Electron web preferences, or add history windows to the
+main window's IPC trust check.
+
+Moving Pierre's elements into another document drops their constructed core stylesheet. The
+history viewer restores the package's core CSS in the shadow root after rendering, keeping its
+original cascade layers. Its browser test checks computed layout and explicit light/dark themes. History reads disable Git's lazy fetching. Explicit Fetch uses a
+remote-tracking refspec so custom repository fetch mappings cannot move local branches.

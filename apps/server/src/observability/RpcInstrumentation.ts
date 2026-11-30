@@ -1,3 +1,4 @@
+import { GIT_HISTORY_METHODS } from "@t3tools/contracts";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   LOCAL_USAGE_METHODS,
@@ -17,6 +18,11 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
 // Trace queries and dashboards depend on these labels, including deviations from method prefixes.
 const RPC_AGGREGATES = {
+  [GIT_HISTORY_METHODS.repository]: "git",
+  [GIT_HISTORY_METHODS.log]: "git",
+  [GIT_HISTORY_METHODS.detail]: "git",
+  [GIT_HISTORY_METHODS.diff]: "git",
+  [GIT_HISTORY_METHODS.fetch]: "git",
   [LOCAL_USAGE_METHODS.scan]: "server",
   [LOCAL_USAGE_METHODS.prices]: "server",
   [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: "orchestrationV2",

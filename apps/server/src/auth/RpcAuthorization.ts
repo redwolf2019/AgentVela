@@ -1,5 +1,6 @@
 import {
   CLIENT_GUARDED_RPC_SCOPES,
+  GIT_HISTORY_METHODS,
   type DeviceListInput,
   clientRpcRequiredScopes,
   containsSecretReference,
@@ -43,6 +44,10 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
 export const RPC_REQUIRED_SCOPES = {
   ...CLIENT_GUARDED_RPC_SCOPES,
+  [GIT_HISTORY_METHODS.repository]: AuthFilesystemReadScope,
+  [GIT_HISTORY_METHODS.log]: AuthFilesystemReadScope,
+  [GIT_HISTORY_METHODS.detail]: AuthFilesystemReadScope,
+  [GIT_HISTORY_METHODS.diff]: AuthFilesystemReadScope,
   [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.getWorkflowScript]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.getNativeChildWork]: AuthOrchestrationReadScope,

@@ -1,3 +1,4 @@
+export { createGitHistoryAtoms } from "./gitHistory.ts";
 import {
   type EnvironmentId,
   type VcsListRefsInput,

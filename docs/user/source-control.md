@@ -29,6 +29,8 @@ Install Git and authenticate on the machine running your AgentVela server (for r
 
 ## Review turn changes
 
+On Desktop, use [Git history](./git-history.md) to browse branches, commits, and file diffs in a separate window.
+
 A turn's diff shows only that turn's own edits, commits, and conflict fixes—excluding unrelated files brought in by a pull, merge, or rebase. Use the branch comparison to view everything changed against your base branch.
 
 - **Commits view** (web/desktop): Switch the Diff pane source picker to **Commits** to inspect the latest 100 local commits one by one.

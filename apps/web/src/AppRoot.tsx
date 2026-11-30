@@ -1,3 +1,4 @@
+import { HistoryWindowsHost } from "./components/git-history/HistoryWindowsHost";
 import { RouterProvider } from "@tanstack/react-router";
 
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
@@ -14,6 +15,7 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
         <RouterProvider router={router} />
         <ElectronBrowserHost />
         <QuitHoldOverlay />
+        <HistoryWindowsHost />
       </AppAtomRegistryProvider>
     </I18nProvider>
   );
