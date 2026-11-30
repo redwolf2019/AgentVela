@@ -1,0 +1,266 @@
+import type {
+  LocalUsageModelRate as ModelRate,
+  LocalUsageTokenRates as TokenRates,
+  LocalUsageTokens as UsageTokenTotals,
+  LocalUsageRecord,
+} from "@t3tools/contracts";
+type SpeedRates = Omit<ModelRate, "contextTiers">;
+type ContextTier = ModelRate["contextTiers"][number];
+type UsageSpeed = LocalUsageRecord["speed"];
+export type RateTable = ReadonlyMap<string, ModelRate>;
+type LiteLlmEntry = Readonly<Record<string, unknown>>;
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+function readTokenRates(
+  entry: LiteLlmEntry,
+  suffix: string,
+  outputFallback?: number,
+): TokenRates | null {
+  const input = finiteNumber(entry[`input_cost_per_token${suffix}`]);
+  const output = finiteNumber(entry[`output_cost_per_token${suffix}`]) ?? outputFallback ?? null;
+  if (input === null || output === null) return null;
+  const cacheRate = (name: string) => finiteNumber(entry[`${name}${suffix}`]);
+  const cacheCreationCostPerToken = cacheRate("cache_creation_input_token_cost");
+  return {
+    inputCostPerToken: input,
+    outputCostPerToken: output,
+    cacheReadCostPerToken: cacheRate("cache_read_input_token_cost"),
+    cacheCreationCostPerToken,
+    cacheCreation1hCostPerToken: cacheRate("cache_creation_input_token_cost_above_1hr"),
+  };
+}
+
+function scaleTokenRates(rates: TokenRates, multiple: number): TokenRates {
+  return {
+    inputCostPerToken: rates.inputCostPerToken * multiple,
+    outputCostPerToken: rates.outputCostPerToken * multiple,
+    cacheReadCostPerToken:
+      rates.cacheReadCostPerToken === null ? null : rates.cacheReadCostPerToken * multiple,
+    cacheCreationCostPerToken:
+      rates.cacheCreationCostPerToken === null ? null : rates.cacheCreationCostPerToken * multiple,
+    cacheCreation1hCostPerToken:
+      rates.cacheCreation1hCostPerToken === null
+        ? null
+        : rates.cacheCreation1hCostPerToken * multiple,
+  };
+}
+
+function fastMultiplier(entry: LiteLlmEntry): number | null {
+  const specific = entry["provider_specific_entry"];
+  if (typeof specific !== "object" || specific === null) return null;
+  const fast = finiteNumber((specific as Record<string, unknown>)["fast"]);
+  return fast !== null && fast > 0 ? fast : null;
+}
+
+function readSpeedRates(entry: LiteLlmEntry, standard: TokenRates, suffix = ""): SpeedRates {
+  const multiple = fastMultiplier(entry);
+  return {
+    ...standard,
+    fast:
+      multiple === null
+        ? readTokenRates(entry, `${suffix}_priority`)
+        : scaleTokenRates(standard, multiple),
+    ultrafast: readTokenRates(entry, `${suffix}_ultrafast`),
+  };
+}
+
+const CONTEXT_TIER_INPUT_KEY =
+  /^input_cost_per_token_above_(\d{1,7})k_tokens(?:_priority|_ultrafast)?$/;
+function readContextTiers(entry: LiteLlmEntry, base: TokenRates): ContextTier[] {
+  const thresholds = new Set<string>();
+  for (const key of Object.keys(entry)) {
+    const match = CONTEXT_TIER_INPUT_KEY.exec(key);
+    if (match !== null) thresholds.add(match[1]!);
+  }
+  return [...thresholds]
+    .map((threshold) => {
+      const suffix = `_above_${threshold}k_tokens`;
+      const standard = readTokenRates(entry, suffix, base.outputCostPerToken) ?? base;
+      return {
+        thresholdTokens: Number(threshold) * 1_000,
+        rate: readSpeedRates(entry, standard, suffix),
+      };
+    })
+    .sort((a, b) => b.thresholdTokens - a.thresholdTokens);
+}
+const FIRST_PARTY_PROVIDERS = new Set([
+  "anthropic",
+  "deepseek",
+  "gemini",
+  "meta",
+  "mistral",
+  "openai",
+  "xai",
+]);
+
+export function parseRateTable(document: unknown): RateTable {
+  const table = new Map<string, ModelRate>();
+  if (typeof document !== "object" || document === null) return table;
+
+  for (const [name, raw] of Object.entries(document as Record<string, unknown>)) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const entry = raw as LiteLlmEntry;
+    const standard = readTokenRates(entry, "");
+    if (standard === null) continue;
+
+    const key = normalizeRateKey(name);
+    if (key.length === 0) continue;
+    table.set(key, {
+      ...readSpeedRates(entry, standard),
+      contextTiers: readContextTiers(entry, standard),
+    });
+  }
+
+  const aliasCandidates = new Map<string, { rate: ModelRate | null; firstParty: boolean }>();
+  for (const [key, rate] of table) {
+    const slash = key.indexOf("/");
+    const alias = slash === -1 ? bedrockBaseModelName(key) : bareModelName(key);
+    if (alias.length === 0 || alias === key || table.has(alias)) continue;
+    const firstParty = slash !== -1 && FIRST_PARTY_PROVIDERS.has(key.slice(0, slash));
+    const held = aliasCandidates.get(alias);
+    if (held === undefined || (firstParty && !held.firstParty)) {
+      aliasCandidates.set(alias, { rate, firstParty });
+    } else if (held.rate !== null && firstParty === held.firstParty) {
+      aliasCandidates.set(alias, { rate: mergeAliasRate(held.rate, rate), firstParty });
+    }
+  }
+  for (const [alias, { rate }] of aliasCandidates) {
+    if (rate !== null) table.set(alias, rate);
+  }
+
+  return table;
+}
+
+function sameTokenRates(a: TokenRates | null, b: TokenRates | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.inputCostPerToken === b.inputCostPerToken &&
+    a.outputCostPerToken === b.outputCostPerToken &&
+    a.cacheReadCostPerToken === b.cacheReadCostPerToken &&
+    a.cacheCreationCostPerToken === b.cacheCreationCostPerToken &&
+    a.cacheCreation1hCostPerToken === b.cacheCreation1hCostPerToken
+  );
+}
+function mergeSpeedRates(a: SpeedRates, b: SpeedRates): SpeedRates | null {
+  const fast = a.fast ?? b.fast;
+  const ultrafast = a.ultrafast ?? b.ultrafast;
+  if (
+    !sameTokenRates(a, b) ||
+    !sameTokenRates(fast, b.fast ?? fast) ||
+    !sameTokenRates(ultrafast, b.ultrafast ?? ultrafast)
+  ) {
+    return null;
+  }
+  return { ...a, fast, ultrafast };
+}
+
+function mergeContextTiers(
+  a: readonly ContextTier[],
+  b: readonly ContextTier[],
+): readonly ContextTier[] | null {
+  if (a.length === 0) return b;
+  if (b.length === 0) return a;
+  if (a.length !== b.length) return null;
+  const merged: ContextTier[] = [];
+  for (const [index, tier] of a.entries()) {
+    const other = b[index]!;
+    const rate = mergeSpeedRates(tier.rate, other.rate);
+    if (tier.thresholdTokens !== other.thresholdTokens || rate === null) return null;
+    merged.push({ thresholdTokens: tier.thresholdTokens, rate });
+  }
+  return merged;
+}
+
+function mergeAliasRate(a: ModelRate, b: ModelRate): ModelRate | null {
+  const speeds = mergeSpeedRates(a, b);
+  const contextTiers = mergeContextTiers(a.contextTiers, b.contextTiers);
+  return speeds === null || contextTiers === null ? null : { ...speeds, contextTiers };
+}
+
+function promptTokens(totals: UsageTokenTotals): number {
+  return totals.uncachedInputTokens + totals.cachedInputTokens + totals.cacheCreationTokens;
+}
+function ratesAt(
+  rate: ModelRate,
+  speed: UsageSpeed,
+  totals: UsageTokenTotals,
+  modelCalls?: number,
+): TokenRates | null {
+  const prompt = promptTokens(totals);
+  if ((modelCalls ?? 1) > 1 && rate.contextTiers.some((tier) => prompt > tier.thresholdTokens))
+    return null;
+  const tier = rate.contextTiers.find((tier) => prompt > tier.thresholdTokens)?.rate;
+  if (speed === "standard") return tier ?? rate;
+  return tier === undefined ? rate[speed] : tier[speed];
+}
+
+function normalizeRateKey(model: string): string {
+  return model.trim().toLowerCase();
+}
+
+function bareModelName(key: string): string {
+  const slash = key.lastIndexOf("/");
+  return slash === -1 ? key : key.slice(slash + 1);
+}
+function bedrockBaseModelName(key: string): string {
+  return key.startsWith("anthropic.") ? key.slice("anthropic.".length) : key;
+}
+function stripVariantSuffix(key: string): string {
+  const bracket = key.indexOf("[");
+  return bracket === -1 ? key : key.slice(0, bracket);
+}
+const UNPRICEABLE_MODELS = new Set([
+  "<synthetic>",
+  "synthetic",
+  "opus",
+  "sonnet",
+  "haiku",
+  "fable",
+]);
+const resolvedRates = new WeakMap<RateTable, Map<string, ModelRate | null>>();
+
+function lookupRate(table: RateTable, model: string): ModelRate | null {
+  let resolved = resolvedRates.get(table);
+  if (resolved === undefined) {
+    resolved = new Map();
+    resolvedRates.set(table, resolved);
+  }
+  let rate = resolved.get(model);
+  if (rate === undefined) {
+    rate = resolveRate(table, model);
+    resolved.set(model, rate);
+  }
+  return rate;
+}
+
+function resolveRate(table: RateTable, model: string): ModelRate | null {
+  const key = stripVariantSuffix(normalizeRateKey(model));
+  const bareName = bareModelName(key);
+  if (bareName.length === 0 || UNPRICEABLE_MODELS.has(bareName)) return null;
+  return table.get(key) ?? null;
+}
+
+export function estimateLocalUsage(table: RateTable, record: LocalUsageRecord): number | null {
+  const model =
+    (record.rateModel ? lookupRate(table, record.rateModel) : null) ??
+    lookupRate(table, record.model);
+  if (model === null) return null;
+  const rate = ratesAt(model, record.speed, record.totals, record.modelCalls);
+  if (rate === null) return null;
+  const oneHour = Math.min(record.cacheCreation1hTokens ?? 0, record.totals.cacheCreationTokens);
+  const channels = [
+    [record.totals.uncachedInputTokens, rate.inputCostPerToken],
+    [record.totals.outputTokens, rate.outputCostPerToken],
+    [record.totals.cachedInputTokens, rate.cacheReadCostPerToken],
+    [record.totals.cacheCreationTokens - oneHour, rate.cacheCreationCostPerToken],
+    [oneHour, rate.cacheCreation1hCostPerToken],
+  ] as const;
+  let cost = 0;
+  for (const [tokens, price] of channels) {
+    if (tokens > 0 && price === null) return null;
+    cost += tokens * (price ?? 0);
+  }
+  return Number.isFinite(cost) ? cost : null;
+}

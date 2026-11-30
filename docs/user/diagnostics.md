@@ -12,6 +12,10 @@ Configure under **Settings → Maintenance** (per environment):
 - **Provider update checks**: Enables checking for newer provider CLIs and updated model catalogs.
 - **Artifacts and logs / Delete now**: Manage disk cleanup ([Storage cleanup](./project-settings.md#storage-cleanup)) and database compaction ([Reclaim database space](./background-service.md#reclaim-database-space)).
 
+## Agent token usage
+
+Use [Local agent usage](./local-usage.md) for retained CLI history, cross-environment token totals and API equivalent cost estimates. It reads local records on demand and downloads only public model prices.
+
 ## Diagnostics view
 
 Open **Settings → Maintenance → Diagnostics** (select an environment) to inspect:

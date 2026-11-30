@@ -60,6 +60,7 @@ function createWorkspaceTabsModel(selectedTab?: WorkspaceTab) {
     threads: 0,
     pullRequests: 0,
     issues: 0,
+    usage: 0,
     workflows: 0,
     settings: 0,
   };

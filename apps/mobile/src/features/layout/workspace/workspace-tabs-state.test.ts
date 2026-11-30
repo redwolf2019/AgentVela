@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { act, createElement, createContext, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+vi.mock("../../usage/UsageScreen", () => ({ UsageScreen: () => null }));
+
 import { WorkspaceRootScreen } from "./WorkspaceRootScreen.android";
 import {
   initialWorkspaceTabsState,
@@ -55,15 +57,35 @@ describe("Duo list clearance", () => {
 });
 
 describe("workspace root navigation", () => {
+  it("remembers the tab or settings page to return to from Usage", () => {
+    const initial = initialWorkspaceTabsState("issues");
+    const usage = workspaceTabsReducer(initial, { type: "select", tab: "usage" });
+    expect(usage.previousTab).toBe("issues");
+    expect(
+      workspaceTabsReducer(usage, { type: "select", tab: "usage", previousTab: "usage" })
+        .previousTab,
+    ).toBe("issues");
+    expect(workspaceTabsReducer(usage, { type: "search" })).toBe(usage);
+    expect(
+      workspaceTabsReducer(usage, { type: "select", tab: "usage", previousTab: "settings" })
+        .previousTab,
+    ).toBe("settings");
+  });
   it("pairs Settings, chats and pull requests with a detail column, and keeps Workflows one page", () => {
     expect(workspaceUsesColumns("workflows")).toBe(false);
+    expect(workspaceUsesColumns("usage")).toBe(false);
     expect(workspaceUsesColumns("workflows", true)).toBe(true);
     expect(workspaceUsesColumns("threads")).toBe(true);
     expect(workspaceUsesColumns("pullRequests")).toBe(true);
   });
 
   it("keeps the registered defaults while customization is unavailable", () => {
-    expect(resolveWorkspaceTabOrder(undefined)).toEqual(["threads", "pullRequests", "issues"]);
+    expect(resolveWorkspaceTabOrder(undefined)).toEqual([
+      "threads",
+      "pullRequests",
+      "issues",
+      "usage",
+    ]);
     expect(resolveWorkspaceTabOrder(["home", "usage", "issues", "threads"])).toEqual(
       resolveWorkspaceTabOrder(undefined),
     );
@@ -299,4 +321,12 @@ it("Back from the Pulls tab returns to Threads instead of leaving the app", asyn
 
   expect(pressBack()).toBe(true);
   expect(opened).toEqual(["threads"]);
+});
+
+it("leaves Usage hardware Back to its own previous-page handler", async () => {
+  using _actEnvironment = setup(false, false, selected("usage"));
+  const root = createRoot(document.createElement("div"));
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+  await act(async () => root.render(createElement(WorkspaceRootScreen)));
+  expect(pressBack()).toBe(false);
 });

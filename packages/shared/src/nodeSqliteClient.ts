@@ -488,7 +488,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         });
         // A posted write runs to the end, as it did on the event loop; the caller and its lock
         // must not move on while the worker is still applying it. Reads stay cancellable.
-        return options.role === "writer" ? Effect.uninterruptible(reply) : reply;
+        return options.role === "writer" && !readOnly ? Effect.uninterruptible(reply) : reply;
       });
 
     const connection = identity<Connection>({
@@ -544,7 +544,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     Effect.promise(async () => {
       const open = current;
       if (open === undefined) return;
-      if (options.role === "writer") {
+      if (options.role === "writer" && !readOnly) {
         await new Promise<void>((resolve) => {
           open.worker.once("exit", () => resolve());
           open.worker.ref();

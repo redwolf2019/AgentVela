@@ -18,7 +18,7 @@ export type WorkspaceSearchMode = "resting" | "active" | "expanded";
 
 /** Settings, Chats, pull requests and issues pair a list with a detail column; workflows is one page. */
 export function workspaceUsesColumns(tab: WorkspaceTab, settingsOpen = false) {
-  return settingsOpen || tab !== "workflows";
+  return settingsOpen || (tab !== "workflows" && tab !== "usage");
 }
 
 export interface WorkspaceTabState {
@@ -30,6 +30,7 @@ export interface WorkspaceTabState {
 
 export interface WorkspaceTabsState {
   readonly selectedTab: WorkspaceTab;
+  readonly previousTab: WorkspaceTab | "settings";
   readonly selectionRevision: number;
   readonly tabs: Readonly<Record<WorkspaceSearchTab, WorkspaceTabState>>;
 }
@@ -49,11 +50,13 @@ export function initialWorkspaceTabsState(
 ): WorkspaceTabsState {
   return {
     selectedTab,
+    previousTab: "threads",
     selectionRevision: 0,
     tabs: {
       threads: emptyTab(),
       pullRequests: emptyTab(),
       issues: emptyTab(),
+      usage: emptyTab(),
       workflows: emptyTab(),
       settings: emptyTab(),
     },
@@ -61,7 +64,11 @@ export function initialWorkspaceTabsState(
 }
 
 export type WorkspaceTabsAction =
-  | { readonly type: "select"; readonly tab: WorkspaceTab }
+  | {
+      readonly type: "select";
+      readonly tab: WorkspaceTab;
+      readonly previousTab?: WorkspaceTab | "settings";
+    }
   | { readonly type: "search"; readonly tab?: WorkspaceSearchTab }
   | { readonly type: "query"; readonly query: string; readonly tab?: WorkspaceSearchTab }
   | { readonly type: "expand"; readonly tab?: WorkspaceSearchTab }
@@ -73,15 +80,19 @@ export function workspaceTabsReducer(
   action: WorkspaceTabsAction,
 ): WorkspaceTabsState {
   if (action.type === "select")
-    return action.tab === state.selectedTab
+    return action.tab === state.selectedTab &&
+      (action.previousTab === undefined ||
+        action.previousTab === state.previousTab ||
+        action.previousTab === state.selectedTab)
       ? state
       : {
           ...state,
           selectedTab: action.tab,
+          previousTab: action.previousTab ?? state.selectedTab,
           selectionRevision: state.selectionRevision + 1,
         };
   const tab = action.tab ?? state.selectedTab;
-  if (tab === "workflows") return state;
+  if (tab === "workflows" || tab === "usage") return state;
   const current = state.tabs[tab];
   let next: WorkspaceTabState;
   switch (action.type) {

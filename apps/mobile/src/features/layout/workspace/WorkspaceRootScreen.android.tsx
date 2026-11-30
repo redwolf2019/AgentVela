@@ -59,6 +59,7 @@ function WorkspaceRoot() {
   // An open search keeps Back for itself.
   useHardwareBack(
     tab !== "threads" &&
+      tab !== "usage" &&
       enabled.includes("threads") &&
       workspace.state.tabs[tab].searchMode === "resting",
     () => {
@@ -91,14 +92,14 @@ function WorkspaceRoot() {
               <WorkspaceNoTabs />
             )
           ) : (
-            <WorkspaceAppBarScope enabled={!layout.usesSplitView}>
+            <WorkspaceAppBarScope enabled={!layout.usesSplitView && tab !== "usage"}>
               <WorkspaceTabPanes
                 tabs={TABS}
                 selected={tab}
                 renderTab={(tab) =>
                   tab === "threads" ? (
                     <HomeRouteScreen />
-                  ) : tab === "workflows" ? (
+                  ) : tab === "workflows" || tab === "usage" ? (
                     <WorkspacePageFrame width={workspacePageWidth ?? null}>
                       <WorkspaceExtraTab tab={tab} />
                     </WorkspacePageFrame>

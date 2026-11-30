@@ -675,6 +675,14 @@
     "./assistantInsights": {
       "types": "./src/assistantInsights.ts",
       "import": "./src/assistantInsights.ts"
+    },
+    "./localUsagePricing": {
+      "types": "./src/localUsagePricing.ts",
+      "import": "./src/localUsagePricing.ts"
+    },
+    "./localUsageTime": {
+      "types": "./src/localUsageTime.ts",
+      "import": "./src/localUsageTime.ts"
     }
   },
   "scripts": {

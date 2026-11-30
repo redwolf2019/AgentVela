@@ -662,6 +662,22 @@
     "./state/subscription-usage": {
       "types": "./src/state/subscriptionUsage.ts",
       "default": "./src/state/subscriptionUsage.ts"
+    },
+    "./state/localUsage": {
+      "types": "./src/rpc/localUsage.ts",
+      "default": "./src/rpc/localUsage.ts"
+    },
+    "./state/localUsageData": {
+      "types": "./src/state/localUsageData.ts",
+      "default": "./src/state/localUsageData.ts"
+    },
+    "./state/localUsageSummary": {
+      "types": "./src/state/localUsageSummary.ts",
+      "default": "./src/state/localUsageSummary.ts"
+    },
+    "./state/localUsageView": {
+      "types": "./src/state/localUsageView.ts",
+      "default": "./src/state/localUsageView.ts"
     }
   },
   "scripts": {
