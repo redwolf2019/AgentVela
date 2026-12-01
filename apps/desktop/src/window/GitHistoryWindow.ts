@@ -1,30 +1,28 @@
 import type * as Electron from "electron";
 
-export function isGitHistoryWindow(url: string, ownerUrl: string, frameName: string): boolean {
-  try {
-    const target = new URL(url);
-    const owner = new URL(ownerUrl);
-    return (
-      frameName.startsWith("git-history-") &&
-      (owner.protocol === "http:" || owner.protocol === "https:") &&
-      target.origin === owner.origin &&
-      target.pathname === "/git-history.html" &&
-      target.search === "" &&
-      target.hash === "" &&
-      target.username === "" &&
-      target.password === ""
-    );
-  } catch {
-    return false;
-  }
+export function isGitHistoryWindow(
+  url: string,
+  ownerUrl: string,
+  frameName: string,
+  historyUrl: string,
+): boolean {
+  return (
+    url === historyUrl &&
+    frameName?.startsWith("git-history-") === true &&
+    URL.parse("/git-history.html", ownerUrl)?.href === historyUrl
+  );
 }
 
 export function installGitHistoryWindows(
   owner: Electron.BrowserWindow,
+  applicationUrl: string,
   openExternal: (url: string) => void,
 ) {
+  const historyUrl = new URL("/git-history.html", applicationUrl).href;
+  const isHistoryWindow = (url: string, frameName: string) =>
+    isGitHistoryWindow(url, owner.webContents.getURL(), frameName, historyUrl);
   owner.webContents.setWindowOpenHandler(({ url, frameName }) => {
-    if (!isGitHistoryWindow(url, owner.webContents.getURL(), frameName)) {
+    if (!isHistoryWindow(url, frameName)) {
       openExternal(url);
       return { action: "deny" };
     }
@@ -48,7 +46,7 @@ export function installGitHistoryWindows(
     };
   });
   owner.webContents.on("did-create-window", (child, details) => {
-    if (!isGitHistoryWindow(details.url, owner.webContents.getURL(), details.frameName)) return;
+    if (!isHistoryWindow(details.url, details.frameName)) return;
     child.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     child.webContents.on("will-navigate", (event, url) => {
       if (url !== details.url) event.preventDefault();

@@ -790,7 +790,7 @@ export const make = Effect.gen(function* () {
       void runPromise(previewManager.prepareWebview(contents));
     });
 
-    installGitHistoryWindows(window, (url) => {
+    installGitHistoryWindows(window, applicationUrl, (url) => {
       if (Option.isSome(ElectronShell.parseWebExternalUrl(url))) {
         void runPromise(electronShell.openExternal(url));
       }
