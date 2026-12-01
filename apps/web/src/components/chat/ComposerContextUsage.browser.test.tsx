@@ -28,6 +28,20 @@ function report(usedTokens: number, maxTokens: number | null = 100_000) {
   vi.mocked(deriveContextWindowDisplay).mockReturnValue({ status: "ready", usage });
 }
 
+function expectTrackToClearCorners(trigger: Element, card: Element) {
+  const track = trigger.lastElementChild!.getBoundingClientRect();
+  const bounds = card.getBoundingClientRect();
+  const style = getComputedStyle(card);
+  expect(track.left).toBeGreaterThanOrEqual(
+    bounds.left + Number.parseFloat(style.borderTopLeftRadius),
+  );
+  expect(track.right).toBeLessThanOrEqual(
+    bounds.right - Number.parseFloat(style.borderTopRightRadius),
+  );
+  expect(trigger.getBoundingClientRect().left).toBe(bounds.left);
+  expect(trigger.getBoundingClientRect().right).toBe(bounds.right);
+}
+
 it("keeps usage details keyboard-accessible as reports change", async () => {
   vi.mocked(deriveContextWindowDisplay).mockReset();
   report(42_000);
@@ -88,9 +102,9 @@ it("updates the bar without retaining stale fills or labeling missing data as ze
 
 it("joins attached banners to the input without covering their controls", async () => {
   vi.mocked(deriveContextWindowDisplay).mockReset();
-  report(42_000);
+  report(100_000);
   await using screen = await render(
-    <ComposerSurface.Shell>
+    <ComposerSurface.Shell className="max-w-sm">
       <ComposerSurface.Host>
         <ComposerBanner.Dock>
           <ComposerBanner.Column>
@@ -108,7 +122,7 @@ it("joins attached banners to the input without covering their controls", async 
       </ComposerSurface.Host>
     </ComposerSurface.Shell>,
   );
-  const trigger = screen.getByRole("button", { name: "Context 42%" }).element();
+  const trigger = screen.getByRole("button", { name: "Context 100%" }).element();
   const connector = trigger.querySelector<HTMLElement>("[aria-hidden]")!;
   const banner = screen.container.querySelector("[data-composer-banner-surface]")!;
   const card = screen.container.querySelector("[data-chat-composer-main-surface]")!;
@@ -117,8 +131,7 @@ it("joins attached banners to the input without covering their controls", async 
   expect(connector.getBoundingClientRect().top).toBeLessThan(banner.getBoundingClientRect().bottom);
   expect(connector.getBoundingClientRect().bottom).toBe(card.getBoundingClientRect().top);
   expect(track.bottom).toBe(card.getBoundingClientRect().top);
-  expect(track.left).toBe(card.getBoundingClientRect().left);
-  expect(track.right).toBe(card.getBoundingClientRect().right);
+  expectTrackToClearCorners(trigger, card);
   expect(trigger.getBoundingClientRect().top).toBeGreaterThanOrEqual(
     screen.getByRole("button", { name: "Banner action" }).element().getBoundingClientRect().bottom,
   );
@@ -146,5 +159,9 @@ it.each([false, true])(
     expect(getComputedStyle(host, "::before").display).toBe("none");
     expect(getComputedStyle(host, "::after").display).toBe("none");
     expect(getComputedStyle(card, "::after").display).toBe("block");
+    const trigger = screen.container.querySelector<HTMLElement>(
+      "[data-composer-context-usage] button",
+    )!;
+    expectTrackToClearCorners(trigger, card);
   },
 );

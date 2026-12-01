@@ -24,7 +24,7 @@ export function ComposerContextUsage(props: {
         <PopoverTrigger
           render={<button type="button" />}
           aria-label={copy.label}
-          className="group flex h-6 w-full cursor-pointer items-end outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11"
+          className="group flex h-6 w-full cursor-pointer items-end px-(--radius-2xl) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11"
         >
           <ContextUsageBar percentage={percentage} />
         </PopoverTrigger>
