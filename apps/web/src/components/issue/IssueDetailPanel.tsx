@@ -1013,6 +1013,7 @@ export function IssueDetailPanel({
         <IssueCommentComposer
           environmentId={environmentId}
           reference={reference}
+          issueUrl={detail.url}
           blocked={canComment ? null : (blocked ?? gt("You cannot comment here."))}
         />
       ) : null}
