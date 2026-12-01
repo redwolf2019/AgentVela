@@ -2,14 +2,15 @@ import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react
 import { View } from "react-native";
 
 // RN Modals move native window focus and close the keyboard. Keep composer menus in-window.
-type Entries = ReadonlyMap<number, ReactNode>;
+type Entry = { readonly content: ReactNode; readonly modal: boolean };
+type Entries = ReadonlyMap<number, Entry>;
 
 let nextKey = 0;
 
 function allocateKey() {
   return nextKey++;
 }
-const entries = new Map<number, ReactNode>();
+const entries = new Map<number, Entry>();
 const listeners = new Set<() => void>();
 let snapshot: Entries = new Map();
 
@@ -31,7 +32,7 @@ function getSnapshot() {
   return snapshot;
 }
 
-export function OverlayPortal(props: { readonly children: ReactNode }) {
+export function OverlayPortal(props: { readonly children: ReactNode; readonly modal?: boolean }) {
   const [key] = useState(allocateKey);
 
   // RN has no createPortal, so projecting into the out-of-tree host has to
@@ -40,7 +41,7 @@ export function OverlayPortal(props: { readonly children: ReactNode }) {
   // drill-in, theme).
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- projects children into the out-of-tree overlay host store after every commit
   useEffect(() => {
-    entries.set(key, props.children);
+    entries.set(key, { content: props.children, modal: props.modal ?? false });
     emit();
   });
 
@@ -58,19 +59,27 @@ export function OverlayPortal(props: { readonly children: ReactNode }) {
   return null;
 }
 
-export function OverlayPortalHost() {
+export function OverlayPortalHost(props: { readonly children?: ReactNode }) {
   const current = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-
-  if (current.size === 0) {
-    return null;
-  }
+  const modal = [...current.values()].some((entry) => entry.modal);
   return (
-    <View pointerEvents="box-none" className="absolute inset-0">
-      {[...current.entries()].map(([key, node]) => (
-        <View key={key} pointerEvents="box-none" className="absolute inset-0">
-          {node}
+    <>
+      <View
+        className="flex-1"
+        accessibilityElementsHidden={modal}
+        importantForAccessibility={modal ? "no-hide-descendants" : "auto"}
+      >
+        {props.children}
+      </View>
+      {current.size > 0 ? (
+        <View pointerEvents="box-none" className="absolute inset-0">
+          {[...current.entries()].map(([key, entry]) => (
+            <View key={key} pointerEvents="box-none" className="absolute inset-0">
+              {entry.content}
+            </View>
+          ))}
         </View>
-      ))}
-    </View>
+      ) : null}
+    </>
   );
 }

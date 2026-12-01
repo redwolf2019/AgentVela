@@ -7,6 +7,7 @@ export function deriveMenuHorizontalPlacement(input: {
   readonly overlayWidth: number;
   readonly desiredWidth: number;
   readonly margin: number;
+  readonly centered?: boolean;
   /** In the overlay's coordinates. */
   readonly hinge: VerticalHinge | null;
 }) {
@@ -18,8 +19,11 @@ export function deriveMenuHorizontalPlacement(input: {
     else start = input.hinge.x + input.hinge.width;
   }
   const width = Math.min(input.desiredWidth, Math.max(0, end - start - 2 * input.margin));
-  const preferredLeft =
-    center <= (start + end) / 2 ? input.anchorX : input.anchorX + input.anchorWidth - width;
+  const preferredLeft = input.centered
+    ? center - width / 2
+    : center <= (start + end) / 2
+      ? input.anchorX
+      : input.anchorX + input.anchorWidth - width;
   const left = Math.min(Math.max(preferredLeft, start + input.margin), end - width - input.margin);
   return { left, width };
 }
@@ -33,11 +37,14 @@ export function deriveMenuVerticalPlacement(input: {
   readonly gap: number;
   readonly margin: number;
   readonly minHeight: number;
+  readonly preferAbove?: boolean;
 }) {
   const usableBottom = input.overlayHeight - input.keyboardInset;
   const spaceBelow = usableBottom - (input.anchorY + input.anchorHeight) - input.gap - input.margin;
   const spaceAbove = input.anchorY - input.gap - input.margin;
-  const opensDown = spaceBelow >= 280 || spaceBelow >= spaceAbove;
+  const opensDown =
+    !(input.preferAbove && spaceAbove >= input.minHeight) &&
+    (spaceBelow >= 280 || spaceBelow >= spaceAbove);
   const maxHeight = Math.min(opensDown ? spaceBelow : spaceAbove, 480);
   if (maxHeight < input.minHeight) {
     // Neither side fits (e.g. a code block taller than the screen): overlap the anchor instead.

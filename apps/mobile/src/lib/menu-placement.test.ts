@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveMenuVerticalPlacement } from "./menu-placement";
+import { deriveMenuHorizontalPlacement, deriveMenuVerticalPlacement } from "./menu-placement";
 
 const base = { gap: 6, margin: 12, minHeight: 110 };
 
 describe("deriveMenuVerticalPlacement", () => {
   it.each([
+    {
+      name: "context details prefer the available space above even when there is more below",
+      input: {
+        anchorY: 400,
+        anchorHeight: 44,
+        overlayHeight: 1000,
+        keyboardInset: 0,
+        preferAbove: true,
+      },
+      expected: { maxHeight: 382, bottom: 606 },
+    },
     {
       name: "anchor taller than the keyboard-free area stays on screen",
       input: { anchorY: -100, anchorHeight: 1000, overlayHeight: 800, keyboardInset: 300 },
@@ -24,4 +35,33 @@ describe("deriveMenuVerticalPlacement", () => {
   ])("$name", ({ input, expected }) => {
     expect(deriveMenuVerticalPlacement({ ...base, ...input })).toEqual(expected);
   });
+});
+
+it.each([
+  {
+    anchorX: 280,
+    anchorWidth: 200,
+    overlayWidth: 800,
+    desiredWidth: 320,
+    hinge: null,
+    expected: { left: 220, width: 320 },
+  },
+  {
+    anchorX: 50,
+    anchorWidth: 100,
+    overlayWidth: 200,
+    desiredWidth: 320,
+    hinge: null,
+    expected: { left: 12, width: 176 },
+  },
+  {
+    anchorX: 600,
+    anchorWidth: 200,
+    overlayWidth: 1000,
+    desiredWidth: 320,
+    hinge: { x: 480, width: 40 },
+    expected: { left: 540, width: 320 },
+  },
+])("centers details within the available window and hinge bounds", ({ expected, ...input }) => {
+  expect(deriveMenuHorizontalPlacement({ ...input, margin: 12, centered: true })).toEqual(expected);
 });
