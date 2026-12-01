@@ -87,6 +87,16 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 Quoted text and comments count toward the message length limit and are preserved across copy/paste and [stashed prompts](#prompt-stash).
 
+## Quick replies
+
+Open **Quick replies** above the composer in a conversation and select a saved reply to send it. The reply stays in the list. You can leave an unfinished draft and its attachments in the composer while you send it. During a turn, the conversation's follow-up setting controls delivery.
+
+Choose **Add reply** to enter text, or **Save as quick reply** beside an earlier user message. Line breaks are preserved. Newly added replies appear first. Open **Reply options** to edit or delete one.
+
+Your list works across projects on the same server. To share it with another device, open **Quick replies → Linked devices** on both. Choose **Invite a device** on the first and **Join existing list** on the second. Enter the invitation code, then enter the confirmation code on the first device under **Confirm a device**. Each code expires after five minutes. Confirmation merges the two lists and keeps one copy of each identical reply.
+
+A list holds up to 64 replies of 4,096 characters each and supports 16 devices. Under **Linked devices**, you can remove another device by its displayed ID. Keep at least one linked device available to approve a replacement. Losing every linked device means starting a new list.
+
 ## Recall a sent prompt
 
 Press `ArrowUp` in an empty composer to cycle backward through earlier prompts in the thread, and `ArrowDown` to move forward. Only prompt text is restored (not attachments or context chips). Editing a recalled prompt turns it into a normal draft.

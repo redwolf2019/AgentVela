@@ -18,6 +18,8 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
 // Trace queries and dashboards depend on these labels, including deviations from method prefixes.
 const RPC_AGGREGATES = {
+  "quickReplies.list": "server",
+  "quickReplies.change": "server",
   [GIT_HISTORY_METHODS.repository]: "git",
   [GIT_HISTORY_METHODS.log]: "git",
   [GIT_HISTORY_METHODS.detail]: "git",

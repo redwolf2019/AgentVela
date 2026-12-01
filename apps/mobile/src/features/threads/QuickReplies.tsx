@@ -1,0 +1,235 @@
+import { useStableCallback } from "../../lib/useStableCallback";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type QuickReplyPanel,
+  openQuickReplyPanel,
+  quickReplyFailure,
+} from "@t3tools/client-runtime/state/quick-replies";
+import { QUICK_REPLY_LENGTH, type EnvironmentId } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
+import { useState, useSyncExternalStore } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { Sheet } from "../../components/ui/Sheet";
+import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
+import { quickReplies } from "../../state/quickReplies";
+
+import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
+
+interface Props {
+  environmentId: EnvironmentId;
+  disabledReason: string | null;
+  send(text: string): Promise<boolean>;
+}
+export function SaveQuickReply({
+  environmentId,
+  text,
+}: {
+  environmentId: EnvironmentId;
+  text: string;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const canWrite = useAtomValue(quickReplies.permissionAtom(environmentId));
+  const [saved, setSaved] = useState(false);
+  if (!canWrite || !text.trim()) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt("Save as quick reply")}
+      hitSlop={6}
+      className="size-8 items-center justify-center"
+      onPress={async () => {
+        if (text.length > QUICK_REPLY_LENGTH) {
+          Dialog.alert(
+            gt("Quick replies"),
+            gt("This message is too long to save as a quick reply."),
+          );
+          return;
+        }
+        try {
+          await quickReplies.change(environmentId, { _tag: "add", text });
+          setSaved(true);
+        } catch (error) {
+          Dialog.alert(gt("Quick replies"), quickReplyFailure(error, m));
+        }
+      }}
+    >
+      <SymbolView
+        name={saved ? "star.fill" : "star"}
+        size={16}
+        tintColorClassName="accent-foreground-muted"
+      />
+    </Pressable>
+  );
+}
+export function QuickRepliesButton({
+  screen,
+  inFlow,
+  hidden,
+}: {
+  screen: ThreadDetailScreenProps;
+  hidden: boolean;
+  inFlow: boolean;
+}) {
+  const gt = useGT();
+  if (screen.draftMode || hidden) return null;
+  const disabledReason = !screen.canOperateThread
+    ? gt("This connection cannot change threads.")
+    : screen.connectionStateLabel !== "connected"
+      ? gt("Not connected")
+      : screen.queuedRunEdit || screen.activePendingApproval || screen.activePendingUserInput
+        ? gt("Sending is unavailable right now.")
+        : null;
+  const send = async (text: string) =>
+    (await screen.onSendMessage(undefined, undefined, undefined, text)) !== null;
+  return (
+    <QuickReplyLauncher
+      inFlow={inFlow}
+      environmentId={screen.environmentId}
+      disabledReason={disabledReason}
+      send={send}
+    />
+  );
+}
+function QuickReplyLauncher(props: Props & { inFlow: boolean }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt("Quick replies")}
+        onPress={() => setOpen(true)}
+        style={props.inFlow ? undefined : { position: "absolute", top: 0, right: 8, zIndex: 21 }}
+        className="self-end size-11 items-center justify-center rounded-full border border-border bg-sheet"
+      >
+        <SymbolView name="text.bubble" size={18} tintColorClassName="accent-foreground" />
+      </Pressable>
+      {open && <ReplySheet {...props} close={() => setOpen(false)} />}
+    </>
+  );
+}
+function ReplySheet(props: Props & { close(): void }) {
+  const gt = useGT(),
+    m = useMessages();
+  const canWrite = useAtomValue(quickReplies.permissionAtom(props.environmentId));
+  const [panel] = useState(() => openQuickReplyPanel(quickReplies, props.environmentId, m));
+  const view = useSyncExternalStore(panel.subscribe, panel.snapshot);
+
+  return (
+    <Sheet title={gt("Quick replies")} onClose={props.close}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-3 p-4 pb-10"
+      >
+        {view.description(m) ? <Text>{view.description(m)}</Text> : null}
+        {view.code ? (
+          <Text selectable className="font-mono text-lg">
+            {view.code}
+          </Text>
+        ) : null}
+        <ReplyRows {...props} panel={panel} view={view} canWrite={canWrite} />
+        <ReplyForm panel={panel} view={view} />
+        {view.notice || view.busy ? (
+          <Text accessibilityLiveRegion="polite">{view.busy ? gt("Loading…") : view.notice}</Text>
+        ) : null}
+        <View className="flex-row flex-wrap gap-2">
+          {view.controls(m, canWrite).map((c) => (
+            <Button
+              key={c.label}
+              label={c.label}
+              size="compact"
+              disabled={view.busy || c.disabled === true}
+              onPress={c.activate}
+            />
+          ))}
+        </View>
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+type PanelProps = { panel: QuickReplyPanel; view: ReturnType<QuickReplyPanel["snapshot"]> };
+function ReplyRows(props: Props & PanelProps & { close(): void; canWrite: boolean }) {
+  const { panel, view, canWrite } = props;
+  const m = useMessages();
+  const gt = useGT();
+  const deliver = useStableCallback(
+    async (text: string) => !props.disabledReason && props.send(text),
+  );
+  return (
+    <>
+      {view.page === "list" && (
+        <>
+          {props.disabledReason && <Text>{props.disabledReason}</Text>}
+          {view.list?.replies.map((r) => (
+            <View key={r.id} className="flex-row items-center gap-2">
+              <Pressable
+                accessibilityRole="button"
+                disabled={view.busy || !!props.disabledReason}
+                accessibilityState={{ disabled: view.busy || !!props.disabledReason }}
+                className="min-h-11 flex-1 justify-center"
+                onPress={() => void panel.send(r, deliver, props.close, m)}
+              >
+                <Text numberOfLines={2}>{r.text}</Text>
+              </Pressable>
+              {canWrite && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={gt("Reply options")}
+                  className="size-11 items-center justify-center"
+                  disabled={view.busy}
+                  onPress={() => panel.options(r)}
+                >
+                  <SymbolView name="ellipsis" size={18} tintColorClassName="accent-foreground" />
+                </Pressable>
+              )}
+            </View>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+function ReplyForm({ panel, view }: PanelProps) {
+  const gt = useGT();
+  const field = view.page === "edit" ? gt("Reply text") : gt("Pairing code");
+  return (
+    <>
+      {view.page === "devices" &&
+        view.list?.devices.map((d) => (
+          <View key={d.id} className="flex-row items-center justify-between">
+            <Text>
+              {d.id.slice(0, 8)} {d.current && gt("This device")}
+            </Text>
+            {!d.current && (
+              <Button
+                label={gt("Remove device")}
+                size="compact"
+                disabled={view.busy}
+                onPress={() => panel.unlink(d.id)}
+              />
+            )}
+          </View>
+        ))}
+      {["edit", "request", "confirm"].includes(view.page) && (
+        <View className="gap-1">
+          <Text>{field}</Text>
+          <AppTextInput
+            accessibilityLabel={field}
+            multiline={view.page === "edit"}
+            editable={!view.busy}
+            maxLength={view.page === "edit" ? QUICK_REPLY_LENGTH : 32}
+            value={view.text}
+            onChangeText={(v) => panel.input(v)}
+            className="min-h-12 rounded-lg border border-border p-2"
+          />
+        </View>
+      )}
+    </>
+  );
+}

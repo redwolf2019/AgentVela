@@ -1,3 +1,4 @@
+import { quickReplyComposerCases } from "./quickReplyComposer.testkit";
 import {
   AuthOrchestrationOperateScope,
   DEFAULT_SERVER_SETTINGS,
@@ -290,6 +291,7 @@ beforeEach(() => {
 });
 
 describe("mobile task permissions", () => {
+  quickReplyComposerCases(state, () => useThreadComposerState(NO_SIDE_CHATS));
   it("consumes an approval reply without queueing a parent message", async () => {
     state.grantedEnvironments.add("secondary");
     const composer = useThreadComposerState(NO_SIDE_CHATS);
@@ -325,15 +327,6 @@ describe("mobile task permissions", () => {
     expect(state.enqueue).not.toHaveBeenCalled();
     expect(state.clearDraft).not.toHaveBeenCalled();
     expect(state.draft.text).toBe("New feedback");
-  });
-
-  it("keeps a connected read-only task's draft instead of queueing it with another environment's grant", async () => {
-    const composer = useThreadComposerState(NO_SIDE_CHATS);
-    expect(await composer.onSendMessage()).toBeNull();
-    expect(state.enqueue).not.toHaveBeenCalled();
-    expect(state.clearDraft).not.toHaveBeenCalled();
-    composer.onChangeDraftMessage("Edited locally");
-    expect(state.draft.text).toBe("Edited locally");
   });
 
   it("keeps an armed fresh session for the message after an approval redirect", async () => {

@@ -120,3 +120,22 @@ export function approvalRedirectNotice(
   }
   return null;
 }
+
+export function quickReplySendContext(
+  context: ReturnType<import("./ChatComposer").ChatComposerHandle["getSendContext"]>,
+  prompt: string,
+): typeof context {
+  return {
+    ...context,
+    prompt,
+    images: [],
+    files: [],
+    terminalContexts: [],
+    previewAnnotations: [],
+    reviewComments: [],
+    threadContexts: [],
+    environmentContexts: [],
+    shownPendingApprovalIds: [],
+    multipleModelSelections: null,
+  };
+}

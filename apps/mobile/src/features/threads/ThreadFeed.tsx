@@ -62,6 +62,9 @@ import {
   IDLE_COMPACTING_LABELS,
   resolveUserMessageFileCards,
   resolveUserMessagePresentation,
+  canSaveUserReply,
+  userMessagePlainText,
+  userMessageSummary,
 } from "@t3tools/client-runtime/user-message";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -82,6 +85,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { SaveQuickReply } from "./QuickReplies";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   formatThreadLink,
@@ -425,10 +429,6 @@ export interface ThreadFeedProps {
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
 }
 
-const USER_MESSAGE_COPY_MENU_ACTIONS = [
-  { id: "copy-prompt-link", title: msg("Copy prompt link"), image: "link" },
-];
-
 function UserMessageCopyButton(props: {
   readonly text: string;
   readonly onCopy: (() => Promise<void>) | undefined;
@@ -446,14 +446,11 @@ function UserMessageCopyButton(props: {
       iconSize={13}
     />
   );
-  const linkText = replaceComposerContextReferences(props.text, (reference) => reference.label);
+  const linkText = userMessagePlainText(props.text);
   if (linkText.length > PROMPT_LINK_MAX_PROMPT_LENGTH) return button;
   return (
     <Menu
-      actions={USER_MESSAGE_COPY_MENU_ACTIONS.map((action) => ({
-        ...action,
-        title: m(action.title),
-      }))}
+      actions={[{ id: "copy-prompt-link", title: m(msg("Copy prompt link")), image: "link" }]}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "copy-prompt-link") void copyPromptLink(linkText);
       }}
@@ -2370,6 +2367,7 @@ function renderFeedEntry(
     }
     if (isUser) {
       const enterAnimated = isFreshTimestamp(message.createdAt);
+      const visibleText = userMessagePlainText(presentation.text);
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
       // A linked environment's agent sent it from a thread there.
       const senderRef =
@@ -2503,12 +2501,7 @@ function renderFeedEntry(
                   environmentId={senderRef?.environmentId ?? props.environmentId}
                   senderThreadId={senderRef?.threadId}
                   {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
-                  summary={
-                    replaceComposerContextReferences(presentation.text, (ref) => ref.label)
-                      .split(/\r?\n/)
-                      .find((line) => line.trim().length > 0)
-                      ?.trim() ?? ""
-                  }
+                  summary={userMessageSummary(visibleText)}
                   expanded={foldExpanded}
                   onToggle={() => props.onToggleWorkRow(foldRowId, entry.id)}
                   iconSubtleColor={iconSubtleColor}
@@ -2673,6 +2666,9 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
+              {canSaveUserReply(presentation) && (
+                <SaveQuickReply environmentId={props.environmentId} text={visibleText} />
+              )}
               {presentation.text.trim().length > 0 ? (
                 <UserMessageCopyButton
                   text={presentation.text}

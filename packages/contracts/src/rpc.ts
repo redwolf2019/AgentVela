@@ -34,16 +34,10 @@ import {
   PeerLinkThreadItemInput,
   PeerLinkThreadReadError,
 } from "./peerLink.ts";
-import {
-  ChatGptReconnectProfileInput,
-  ChatGptReconnectProfile,
-  ChatGptImportProfileInput,
-  ChatGptHandoffInput,
-  ChatGptHandoffState,
-} from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
+import { QuickRepliesRpcGroup } from "./quickReplies.ts";
 import { LocalUsageRpcGroup } from "./localUsageRpc.ts";
 import { GitHistoryRpcGroup } from "./gitHistory.ts";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
@@ -51,6 +45,11 @@ import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchema
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
+  ChatGptReconnectProfileInput,
+  ChatGptReconnectProfile,
+  ChatGptImportProfileInput,
+  ChatGptHandoffInput,
+  ChatGptHandoffState,
   ProviderAuthCancelInput,
   ProviderAuthCompleteInput,
   ProviderAuthState,
@@ -2718,5 +2717,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 )
-  .merge(LocalUsageRpcGroup, GitHistoryRpcGroup)
+  .merge(LocalUsageRpcGroup, GitHistoryRpcGroup, QuickRepliesRpcGroup)
   .middleware(RpcScopeAuthorization);

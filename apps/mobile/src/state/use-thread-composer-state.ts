@@ -112,13 +112,13 @@ import {
   resolveComposerDispatchMode,
   type ActiveTurnComposerAction,
 } from "@t3tools/client-runtime/state/composer-dispatch";
-import { Atom } from "effect/reactivity";
-import { AsyncResult } from "effect/reactivity";
+import { Atom, AsyncResult } from "effect/reactivity";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { prepareTurnAttachments } from "../lib/attachmentUpload";
 import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../lib/followUpBehavior";
 import { mobilePreferencesAtom } from "./preferences";
-import { environmentThreadDetails } from "./threads";
+import { makeQuickReplyRequestGuard } from "@t3tools/client-runtime/state/quick-replies";
+import { environmentThreadDetails, threadEnvironment } from "./threads";
 import {
   endQueuedRunEdit,
   getQueuedRunEdit,
@@ -139,7 +139,6 @@ import {
 import { useThreadSelection } from "./use-thread-selection";
 import { enqueueThreadOutboxMessage } from "./thread-outbox";
 import { dispatchingQueuedMessageIdsAtom, useThreadOutboxMessages } from "./use-thread-outbox";
-import { threadEnvironment } from "./threads";
 import { useAtomCommand } from "./use-atom-command";
 
 const EMPTY_QUEUE_WORKFLOW_ATOM = Atom.make<null>(null).pipe(
@@ -221,6 +220,11 @@ export function useThreadDraftForThread(input: {
     draftAttachments: draft.attachments,
   };
 }
+
+const hasPendingReplyRequest = makeQuickReplyRequestGuard(
+  appAtomRegistry,
+  environmentThreadDetails,
+);
 
 export function useThreadComposerState(input: {
   /** Forks the thread into a side chat that gets `message`; resolves false when it did not start. */
@@ -619,6 +623,14 @@ export function useThreadComposerState(input: {
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
 
+  const connected = selectedEnvironmentRuntime?.connectionState === "connected";
+  const sendTarget = () => {
+    const thread = selectedThreadShell;
+    if (!thread || selectedThreadCreation !== null) return null;
+    return !connected || readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)
+      ? thread
+      : null;
+  };
   const onSendMessage = async (
     followUpOverride?: ActiveTurnComposerAction,
     beforeDispatch?: (
@@ -626,40 +638,34 @@ export function useThreadComposerState(input: {
       hasAttachmentsOrContext: boolean,
     ) => Promise<boolean | "responded">,
     onWillEnqueue?: () => void,
+    quickText?: string,
   ) => {
+    const thread = sendTarget();
+    if (!thread || startingSideChatRef.current) return null;
+    const threadKey = scopedThreadKey(thread.environmentId, thread.id);
+    if (getQueuedRunEdit(threadKey) !== null) {
+      if (quickText === undefined) await saveQueuedRunEdit();
+      return null;
+    }
     if (
-      selectedThreadShell &&
-      selectedEnvironmentRuntime?.connectionState === "connected" &&
-      !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope)
+      quickText !== undefined &&
+      (!connected || hasPendingReplyRequest(thread.environmentId, thread.id))
     )
       return null;
-    if (!selectedThreadShell) {
+    const composer = getComposerDraftSnapshot(threadKey);
+    const draft =
+      quickText === undefined
+        ? composer
+        : { ...composer, text: quickText, context: undefined, attachments: [] };
+    if (quickText === undefined && appAtomRegistry.get(composerContextImportsAtom)[threadKey])
       return null;
-    }
-    // Before thread creation succeeds, follow-ups could become orphaned and be dropped by the drain.
-    if (selectedThreadCreation !== null) {
-      return null;
-    }
-
-    const editKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
-    if (getQueuedRunEdit(editKey) !== null) {
-      await saveQueuedRunEdit();
-      return null;
-    }
-
-    // Until a side chat start settles, its draft may be only partly back in the composer.
-    if (startingSideChatRef.current) return null;
-    const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
-    const draft = getComposerDraftSnapshot(threadKey);
-    if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
-    const thread = selectedThreadShell;
-    const text = draft.text.trim();
+    const text = quickText ?? draft.text.trim();
     const attachments = draft.attachments;
     if (
       composerAttachmentUploadBlockReason({
-        environmentId: selectedThreadShell.environmentId,
+        environmentId: thread.environmentId,
         attachments,
-        connected: selectedEnvironmentRuntime?.connectionState === "connected",
+        connected,
         serverConfig: selectedEnvironmentRuntime?.serverConfig ?? null,
         states: appAtomRegistry.get(composerAttachmentUploadsAtom),
       }) !== null
@@ -671,8 +677,7 @@ export function useThreadComposerState(input: {
     const modelSelection = draft.modelSelection ?? thread.modelSelection;
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
     const modelUnavailable =
-      selectedEnvironmentRuntime?.connectionState === "connected" &&
-      isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId);
+      connected && isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId);
     const alertModelUnavailable = () => {
       const { title, detail } = describeUnavailableModelSelection(
         serverConfig,
@@ -701,7 +706,8 @@ export function useThreadComposerState(input: {
     }
 
     // A redirect's text answers its approval, so `/side` there is that text, not the command.
-    const sideChatCommand = beforeDispatch === undefined ? parseSideChatCommand(text) : null;
+    const sideChatCommand =
+      quickText === undefined && beforeDispatch === undefined ? parseSideChatCommand(text) : null;
     if (sideChatCommand) {
       if (sideChatUnavailableReason !== null) {
         Dialog.alert(m(msg("Side chat not started")), sideChatUnavailableReason);
@@ -780,6 +786,7 @@ export function useThreadComposerState(input: {
     }
     // A redirect's text answers its approval, so /clear there is that text, not the command.
     if (
+      quickText === undefined &&
       beforeDispatch === undefined &&
       selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.freshContext === true &&
       thread.latestRun != null &&
@@ -800,12 +807,11 @@ export function useThreadComposerState(input: {
       (entry) => entry.instanceId === modelSelection.instanceId,
     );
     const feedbackCommand =
-      attachments.length === 0 && provider?.driver === "codex"
+      quickText === undefined && attachments.length === 0 && provider?.driver === "codex"
         ? parseCodexFeedbackCommand(text)
         : null;
     if (feedbackCommand) {
-      if (!readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope))
-        return null;
+      if (!readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) return null;
       if (thread.activeProviderThreadId === null) {
         Dialog.alert(
           m(msg("Start a {provider} thread first", { provider: "Codex" })),
@@ -903,8 +909,8 @@ export function useThreadComposerState(input: {
     onWillEnqueue?.();
     clearThreadComposerError(threadKey);
     const enqueuePromise = enqueueThreadOutboxMessage({
-      environmentId: selectedThreadShell.environmentId,
-      threadId: selectedThreadShell.id,
+      environmentId: thread.environmentId,
+      threadId: thread.id,
       messageId,
       commandId: CommandId.make(metadata.commandId),
       text,
@@ -913,6 +919,7 @@ export function useThreadComposerState(input: {
       modelSelection,
       runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      ...(quickText === undefined ? {} : { restoreToDraft: false }),
       ...(compactBeforeSend
         ? { compactBeforeSend, dispatchMode: "queue" as const }
         : followUpDispatchMode === null
@@ -921,7 +928,8 @@ export function useThreadComposerState(input: {
       ...(freshContext ? { freshContext: true } : {}),
       createdAt: metadata.createdAt,
     });
-    clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
+    if (quickText === undefined)
+      clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
     if (freshContext) setFreshSessionPending(threadKey, false);
     enqueuePromise.then(
       () => {
@@ -930,11 +938,12 @@ export function useThreadComposerState(input: {
       },
       (error: unknown) => {
         // Restore with uncapped append; capped merge could drop attachments added during the failed write.
-        void mergeComposerDraftContent(threadKey, {
-          text,
-          context: draft.context,
-          attachments: [],
-        });
+        if (quickText === undefined)
+          void mergeComposerDraftContent(threadKey, {
+            text,
+            context: draft.context,
+            attachments: [],
+          });
         appendComposerDraftAttachments(threadKey, attachments, { restore: true });
         if (freshContext) setFreshSessionPending(threadKey, true);
         setThreadComposerError(
@@ -943,6 +952,7 @@ export function useThreadComposerState(input: {
         );
       },
     );
+    if (quickText !== undefined) await enqueuePromise;
     return messageId;
   };
 
@@ -980,22 +990,11 @@ export function useThreadComposerState(input: {
 
   /** Queues a standalone text command such as `/goal clear` and leaves the composer draft alone. */
   const onSendCommand = async (text: string) => {
-    if (
-      !selectedThreadShell ||
-      selectedThreadCreation !== null ||
-      (selectedEnvironmentRuntime?.connectionState === "connected" &&
-        !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope))
-    ) {
-      return null;
-    }
-    const thread = selectedThreadShell;
-    // Goal commands belong to the thread itself, not the model or modes picked in the draft.
+    const thread = sendTarget();
+    if (!thread) return null;
     const modelSelection = thread.modelSelection;
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    if (
-      selectedEnvironmentRuntime?.connectionState === "connected" &&
-      isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)
-    ) {
+    if (connected && isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)) {
       const { title, detail } = describeUnavailableModelSelection(
         serverConfig,
         modelSelection,

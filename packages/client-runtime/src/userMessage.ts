@@ -138,3 +138,20 @@ export function resolveUserMessageGrouping(
     continuesSteer: groupedWithPrevious && isSteer(message) && isSteer(previous),
   };
 }
+
+export function userMessagePlainText(text: string) {
+  return replaceComposerContextReferences(text, (reference) => reference.label);
+}
+
+export function userMessageSummary(plainText: string) {
+  return (
+    plainText
+      .split(/\r?\n/)
+      .find((line) => line.trim().length > 0)
+      ?.trim() ?? ""
+  );
+}
+
+export function canSaveUserReply(message: ReturnType<typeof resolveUserMessagePresentation>) {
+  return message.attribution === null || message.attribution === "guest";
+}

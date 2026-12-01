@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
+import { QuickRepliesButton } from "./QuickReplies";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -303,15 +304,9 @@ export interface ThreadDetailScreenProps {
   /** Present while the thread's queue is held. */
   readonly onResumeQueue: (() => Promise<void>) | null;
   readonly offersSideChat: boolean;
-  readonly onSendMessage: (
-    followUp?: ActiveTurnComposerAction,
-    beforeDispatch?: (
-      text: string,
-      hasAttachmentsOrContext: boolean,
-    ) => Promise<boolean | "responded">,
-    onWillEnqueue?: () => void,
-  ) => Promise<MessageId | null>;
-  /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
+  readonly onSendMessage: ReturnType<
+    typeof import("../../state/use-thread-composer-state").useThreadComposerState
+  >["onSendMessage"];
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
@@ -1585,6 +1580,11 @@ function ThreadDetailBody(
                       ]
               }
             >
+              <QuickRepliesButton
+                screen={props}
+                inFlow={questionInFlow}
+                hidden={isProviderSubagent || composerSlotHidden}
+              />
               {/* Android clips accessibility bounds to the parent, so the floating control's
                 space stays inside this host, or TalkBack cannot reach the pill. */}
               {questionInFlow ? (

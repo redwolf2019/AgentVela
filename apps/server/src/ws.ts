@@ -247,7 +247,6 @@ import * as DefectReporter from "./observability/DefectReporter.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { requiredScopeForDeviceList, rpcAuthorizationError } from "./auth/RpcAuthorization.ts";
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
 import { RpcInstrumentation, rpcInstrumentationLayer } from "./observability/RpcInstrumentation.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
@@ -263,6 +262,7 @@ import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
 import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
+import { quickReplyHandlers } from "./persistence/QuickReplies.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
@@ -1544,7 +1544,7 @@ export const layerWsRpc = (
       ): Effect.Effect<A, E | EnvironmentAuthorizationError, R> =>
         currentSession.scopes.includes(requiredScope)
           ? effect
-          : Effect.fail(rpcAuthorizationError(requiredScope));
+          : Effect.fail(RpcAuthorization.rpcAuthorizationError(requiredScope));
 
       const listAcpRegistrySessions = Effect.fn("ws.acpRegistry.listSessions")(function* (
         input: AcpRegistryListSessionsInput,
@@ -1918,6 +1918,7 @@ export const layerWsRpc = (
       });
 
       const handlers = ServerWsRpcGroup.of({
+        ...quickReplyHandlers(sql, currentSessionId, random),
         "server.scanLocalUsage": (input) => localUsage.scan(input),
         "server.localUsagePrices": (input) => localUsage.prices(input),
         [WS_METHODS.issuesList]: (input) => issues.list(input),
@@ -3299,7 +3300,7 @@ export const layerWsRpc = (
           input.inspectOnly && !input.updateTool
             ? deviceService.inspect
             : authorizeEffect(
-                requiredScopeForDeviceList(input),
+                RpcAuthorization.requiredScopeForDeviceList(input),
                 input.updateTool
                   ? deviceService.updateTool(input.updateTool)
                   : input.retryHostId
@@ -3566,11 +3567,10 @@ export const layerWsRpc = (
             ),
           ),
       });
-      const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
       const otherHandlers: Pick<typeof handlers, Exclude<ServerWsRpc, SplitWsRpc>["_tag"]> =
         handlers;
       return Context.merge(
-        yield* SplitWsRpcGroup.toHandlers(splitHandlers),
+        yield* SplitWsRpcGroup.toHandlers(handlers),
         yield* OtherWsRpcGroup.toHandlers(otherHandlers),
       );
     }),

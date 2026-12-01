@@ -41,6 +41,12 @@ model.
   Stored grants are never expanded when scopes split. Auth responses preserve legacy `scopes`
   alongside exact `permissions` so older clients and servers stay compatible.
 
+## Personal quick replies
+
+Quick replies belong to a device library within one environment. A client needs an authenticated environment session and a random library credential stored for that environment in IndexedDB on web and desktop or in the platform secure store on mobile. Read access requires `orchestration:read`. Changes, invitations and membership confirmation require `orchestration:operate`. The server stores a digest of the credential and resolves membership on each request.
+
+A joining device redeems the existing device's invitation and returns a second code to that device for confirmation. Both codes are single-use and expire after five minutes. Confirmation, deduplication and membership updates share a SQLite transaction. Removing a device invalidates pending requests addressed to it. Guest links have no access to these RPCs.
+
 ## Non-standard principals
 
 - **Guest links are not sessions.** [GuestShareService](../../apps/server/src/guest/GuestShareService.ts)
