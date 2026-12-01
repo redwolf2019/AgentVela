@@ -5089,6 +5089,8 @@
   "3e1a5abfc061f263": "Votre modification non enregistrée a été abandonnée.",
   "d5f608f198954f38": "Votre modification non enregistrée dans « {title} » a été conservée dans la zone de saisie.",
   "c6a1c68ddde07556": "Votre modification non enregistrée dans « {title} » a été abandonnée.",
+  "e3588d60727537d6": "Impossible de déplacer le message en file d’attente vers le stash",
+  "4cc9772e657ae667": "Le message est toujours en file d’attente.",
   "f2f589819f1d5aaf": "Un message peut contenir au plus {max} pièces jointes.",
   "83611d16e98f2bbb": "La modification précédente a été enregistrée. Relisez vos changements plus récents et enregistrez à nouveau.",
   "e7c78c337f470f5a": "Impossible d’ouvrir le navigateur",

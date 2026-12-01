@@ -5090,6 +5090,8 @@
   "3e1a5abfc061f263": "Your unsaved edit was discarded.",
   "d5f608f198954f38": "Your unsaved edit in “{title}” was kept in the composer.",
   "c6a1c68ddde07556": "Your unsaved edit in “{title}” was discarded.",
+  "e3588d60727537d6": "Could not move the queued message to the stash",
+  "4cc9772e657ae667": "The message is still queued.",
   "f2f589819f1d5aaf": "A message can have at most {max} attachments.",
   "83611d16e98f2bbb": "The earlier edit was saved. Review your newer changes and save again.",
   "e7c78c337f470f5a": "Unable to open browser",

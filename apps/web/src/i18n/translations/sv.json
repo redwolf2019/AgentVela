@@ -5089,6 +5089,8 @@
   "3e1a5abfc061f263": "Din osparade ändring kastades.",
   "d5f608f198954f38": "Din osparade ändring i ”{title}” behölls i inmatningsfältet.",
   "c6a1c68ddde07556": "Din osparade ändring i ”{title}” kastades.",
+  "e3588d60727537d6": "Det gick inte att flytta det köade meddelandet till stashen",
+  "4cc9772e657ae667": "Meddelandet ligger fortfarande i kön.",
   "f2f589819f1d5aaf": "Ett meddelande kan ha högst {max} bilagor.",
   "83611d16e98f2bbb": "Den tidigare ändringen sparades. Granska dina nyare ändringar och spara igen.",
   "e7c78c337f470f5a": "Det gick inte att öppna webbläsaren",

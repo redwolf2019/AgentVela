@@ -5091,6 +5091,8 @@
   "3e1a5abfc061f263": "Deine nicht gespeicherte Änderung wurde verworfen.",
   "d5f608f198954f38": "Deine nicht gespeicherte Änderung in „{title}“ wurde im Eingabefeld behalten.",
   "c6a1c68ddde07556": "Deine nicht gespeicherte Änderung in „{title}“ wurde verworfen.",
+  "e3588d60727537d6": "Die Nachricht in der Warteschlange konnte nicht in den Stash verschoben werden",
+  "4cc9772e657ae667": "Die Nachricht ist weiterhin in der Warteschlange.",
   "f2f589819f1d5aaf": "Eine Nachricht kann höchstens {max} Anhänge haben.",
   "83611d16e98f2bbb": "Die frühere Änderung wurde gespeichert. Prüfe deine neueren Änderungen und speichere erneut.",
   "e7c78c337f470f5a": "Browser kann nicht geöffnet werden",
