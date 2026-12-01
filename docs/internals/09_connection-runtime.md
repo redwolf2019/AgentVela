@@ -58,5 +58,6 @@ active connections stay manageable without extending the credential's lifetime.
 - Commit cached state and replay cursor together only after an update completes. Cancellation must
   not advance the cursor past applied data, and an old scope must not overwrite a newer scope's
   cache.
-- Durable subscriptions follow replacement sessions automatically. Reconnection never auto-replays
-  mutations—retry and idempotency belong to each operation.
+- Durable subscriptions follow replacement sessions automatically. Catalog changes that keep the
+  same supervisor do not restart a durable stream. Reconnection never auto-replays mutations—retry
+  and idempotency belong to each operation.

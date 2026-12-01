@@ -106,6 +106,32 @@ const withState = <A, E>(
   return test(state).pipe(Effect.provide(layerFor(state, policy)), Effect.scoped);
 };
 
+const holdConcurrentWorktreeCheckout = Effect.fn("TaskFolders.test.holdConcurrentWorktreeCheckout")(
+  function* (
+    repositoryPath: string,
+    worktreePath: string,
+    listed: Deferred.Deferred<void>,
+    ready: Deferred.Deferred<void>,
+    release: Deferred.Deferred<void>,
+  ) {
+    const git = yield* GitVcsDriver.GitVcsDriver;
+    const fileSystem = yield* FileSystem.FileSystem;
+    yield* Deferred.await(listed);
+    yield* git.createWorktree({
+      cwd: repositoryPath,
+      refName: "main",
+      newRefName: "feature",
+      path: worktreePath,
+    });
+    const pending = `${worktreePath}-pending`;
+    yield* fileSystem.rename(worktreePath, pending);
+    yield* Deferred.succeed(ready, undefined);
+    yield* Deferred.await(release).pipe(
+      Effect.ensuring(fileSystem.rename(pending, worktreePath).pipe(Effect.orDie)),
+    );
+  },
+);
+
 it.live("lays a plain wrapper out as links around its repositories' worktrees", () =>
   withState((state) =>
     Effect.gen(function* () {
@@ -297,6 +323,40 @@ it.live.each([{ projectIsRepository: false }, { projectIsRepository: true }])(
         for (const taskFolder of created) {
           assert.isTrue(yield* fileSystem.exists(path.join(taskFolder.root, "api", "README.md")));
         }
+      }),
+    ),
+);
+
+it.live(
+  "leaves a concurrent winner registered when task folder creation loses the branch race",
+  () =>
+    withState((state) =>
+      Effect.gen(function* () {
+        const { path, tmp, run, repository } = yield* fixture;
+        const api = yield* repository("shop/api");
+        const winnerPath = path.join(tmp, "winner");
+        state.workspaceRoot = path.join(tmp, "shop");
+        const listed = yield* Deferred.make<void>();
+        const ready = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        state.onBranchListing = Deferred.succeed(listed, undefined).pipe(
+          Effect.andThen(Deferred.await(ready)),
+          Effect.asVoid,
+        );
+        const winner = yield* holdConcurrentWorktreeCheckout(
+          api,
+          winnerPath,
+          listed,
+          ready,
+          release,
+        ).pipe(Effect.forkChild);
+        const loser = yield* create("feature", [{ path: api }]).pipe(
+          Effect.exit,
+          Effect.ensuring(Deferred.succeed(release, undefined)),
+        );
+        yield* Fiber.join(winner);
+        assert.isTrue(Exit.isFailure(loser));
+        assert.equal(yield* run(winnerPath, "symbolic-ref", "--short", "HEAD"), "feature");
       }),
     ),
 );
@@ -1147,6 +1207,25 @@ it.live("takes back a checkout whose hook failed and restores the repository's l
       assert.equal(yield* fileSystem.readLink(path.join(root, "tools", "web")), web);
       assert.equal(yield* worktreeCount(web), 1);
       assert.notInclude(yield* run(web, "branch", "--list", "feature"), "feature");
+    }),
+  ),
+);
+
+it.live("takes back a checkout whose hook failed when creating a task folder", () =>
+  withState((state) =>
+    Effect.gen(function* () {
+      const { fileSystem, path, tmp, run, repository, worktreeCount } = yield* fixture;
+      const shop = path.join(tmp, "shop");
+      const api = yield* repository("shop/api");
+      state.workspaceRoot = shop;
+      // Git keeps a worktree whose post-checkout hook failed.
+      const hook = path.join(api, ".git", "hooks", "post-checkout");
+      yield* fileSystem.writeFileString(hook, "#!/bin/sh\nexit 1\n");
+      yield* fileSystem.chmod(hook, 0o755);
+
+      yield* create("feature", [{ path: api }]).pipe(Effect.flip);
+      assert.equal(yield* worktreeCount(api), 1);
+      assert.notInclude(yield* run(api, "branch", "--list", "feature"), "feature");
     }),
   ),
 );

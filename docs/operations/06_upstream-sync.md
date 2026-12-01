@@ -23,6 +23,16 @@ git log --oneline HEAD..upstream/main
 git merge --no-commit --no-ff <audited-sha>
 ```
 
+For a batch limited to an explicit list of fixes, keep the current tree when starting the merge:
+
+```sh
+git merge --no-commit --no-ff -s ours <audited-sha>
+```
+
+Then port only the reviewed fixes and their regression tests. Before committing, record the starting
+upstream SHA, the selected commits, and the deferred range. Both merge strategies record every
+ancestor of the audited SHA; deferred changes will no longer appear in `HEAD..upstream/main`.
+
 ## Always-exclude checklist
 
 Several excluded upstream changes may auto-merge without Git conflict markers. Audit `git diff --name-status HEAD` and `git log --oneline <merge-base>..<audited-sha>` explicitly before committing:
@@ -39,7 +49,26 @@ Several excluded upstream changes may auto-merge without Git conflict markers. A
 - **Simlock device pool enhancements**: Exclude `SimlockDeviceHost` updates, device toolkit/panel Simlock pool changes, and `docs/user/devices.md` Simlock additions.
 - **Self-hosted network defaults**: Preserve fail-closed privacy and mirror controls documented in [07_self-hosted-network-hardening.md](07_self-hosted-network-hardening.md) (no `app.t3.codes` fallbacks, no Google Favicon proxy, `enableProviderUpdateChecks: false` default, Expo OTA disabled by default, `ManagedPolicy` telemetry/SSH enforcement, custom vendor endpoint guards, and MCP connector disclosures).
 
-## Deferred features through `defcc4d77a`
+## Selective fixes through `fb8bd606a0`
+
+The range `defcc4d77a..fb8bd606a0` contains 361 commits. This batch ports only these nine:
+
+- `eeb12a1bf4`, `28b572c589`, `d9515395e2`, `fb8bd606a0`: durable subscriptions, late route
+  responses, offline snooze replay, and project settings scoped by environment and project ID.
+- `d8f480add0`, `bf0a0cebda`, `399e8087a0`: private Codex model caches, task-folder rollback,
+  and disabled auto-settle defaults when settings cannot be decoded.
+- `a39f9b57cb`, `acd9812dca`: terminal startup retention, metadata removals, and bounded
+  subscription delivery with snapshot recovery.
+
+The other 352 commits in that range remain unported. Inspect the original range when selecting
+later fixes; ancestry alone does not show whether a change is implemented. This includes the
+performance fixes `589c443725`, `369c0a6e74`, `f891a3cb8c`, and `aaad3eb474`, which remain deferred.
+
+This batch keeps existing module boundaries under an approved exception for necessary growth in
+oversized implementation and test files. The exception applies only to these fixes; new files and
+functions retain the normal size limits.
+
+## Earlier deferred features
 
 The merge history includes these upstream commits, but their features remain excluded:
 

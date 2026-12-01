@@ -5,6 +5,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   type ExecutionEnvironmentDescriptor,
   type ServerConfig,
+  type ServerConfigStreamEvent,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -21,6 +22,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Tracer from "effect/Tracer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as TokenStore from "../authorization/tokenStore.ts";
@@ -168,6 +170,7 @@ const makeHarness = Effect.fn("TestEnvironmentRegistry.makeHarness")(function* (
     ) => Effect.Effect<ConnectionBlockedError | undefined>;
     readonly initialDisabled?: ReadonlyArray<EnvironmentId>;
     readonly directEndpoints?: ServerConfig["directEndpoints"];
+    readonly configEvents?: Stream.Stream<ServerConfigStreamEvent>;
   },
 ) {
   const storedTargets = yield* Ref.make<ReadonlyArray<ConnectionTarget>>(initialTargets);
@@ -419,13 +422,14 @@ const makeHarness = Effect.fn("TestEnvironmentRegistry.makeHarness")(function* (
               ? Effect.die(new Error("Config is not used by registry tests."))
               : Effect.succeed({ directEndpoints: options.directEndpoints } as ServerConfig),
           subscribeServerConfig: () =>
-            options?.directEndpoints === undefined
+            options?.configEvents ??
+            (options?.directEndpoints === undefined
               ? Stream.never
               : Stream.make({
                   version: 1 as const,
                   type: "snapshot" as const,
                   config: { directEndpoints: options.directEndpoints } as ServerConfig,
-                }),
+                })),
           ready: Effect.void,
           probe: Effect.void,
           inboundFrames: Effect.succeed(0),
@@ -545,6 +549,48 @@ function awaitConnectionState(
       .pipe(Stream.filter(predicate), Stream.runHead, Effect.map(Option.getOrThrow));
   });
 }
+
+const LAN_ROUTE_CONFIG_EVENT = {
+  version: 1,
+  type: "snapshot",
+  config: {
+    directEndpoints: [{ kind: "lan", httpBaseUrl: "http://192.168.1.10:3773/" }],
+  } as unknown as ServerConfig,
+} satisfies ServerConfigStreamEvent;
+
+const afterClockTick = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(Effect.andThen(Effect.sleep("1 second"), effect));
+    yield* TestClock.adjust("1 second");
+    return yield* Fiber.join(fiber);
+  });
+
+const observeDurableSupervisors = Effect.fn("TestEnvironmentRegistry.observeDurableSupervisors")(
+  function* (
+    registry: EnvironmentRegistry.EnvironmentRegistry["Service"],
+    environmentId: EnvironmentId,
+  ) {
+    const firstStarted = yield* Deferred.make<void>();
+    const replaced = yield* Deferred.make<void>();
+    const started = yield* Ref.make<
+      ReadonlyArray<EnvironmentSupervisor.EnvironmentSupervisor["Service"]>
+    >([]);
+    const observe = EnvironmentSupervisor.EnvironmentSupervisor.pipe(
+      Effect.tap((supervisor) =>
+        Ref.updateAndGet(started, (current) => [...current, supervisor]).pipe(
+          Effect.flatMap((current) =>
+            Deferred.succeed(current[0] === supervisor ? firstStarted : replaced, undefined),
+          ),
+        ),
+      ),
+      Effect.as(Stream.never),
+    );
+    yield* registry
+      .followStream(environmentId, Stream.unwrap(observe))
+      .pipe(Stream.runDrain, Effect.forkScoped);
+    return { firstStarted, replaced, started };
+  },
+);
 
 describe("EnvironmentRegistry", () => {
   it.effect("replays connected state when arming a desktop commit observer", () =>
@@ -1271,6 +1317,55 @@ describe("EnvironmentRegistry", () => {
         yield* Fiber.interrupt(subscription);
 
         expect(yield* Ref.get(labels)).toEqual([RELAY_TARGET.label, replacement.label]);
+      }).pipe(Effect.provide(harness.layer), Effect.scoped);
+    }),
+  );
+
+  it.effect("keeps durable streams on the same supervisor across in-place catalog updates", () =>
+    Effect.gen(function* () {
+      const environmentId = RELAY_TARGET.environmentId;
+      const harness = yield* makeHarness([RELAY_TARGET], [], [], {
+        configEvents: Stream.fromEffect(
+          Effect.sleep("1 second").pipe(Effect.as(LAN_ROUTE_CONFIG_EVENT)),
+        ),
+      });
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        yield* registry.start;
+        yield* awaitConnectionState(
+          registry,
+          environmentId,
+          (state) => state.phase === "connected",
+        );
+
+        const { firstStarted, replaced, started } = yield* observeDurableSupervisors(
+          registry,
+          environmentId,
+        );
+        yield* Deferred.await(firstStarted);
+
+        yield* TestClock.adjust("1 second");
+        expect(
+          (yield* SubscriptionRef.get(registry.entries)).get(environmentId)?.alternateRoutes,
+        ).toHaveLength(1);
+        yield* afterClockTick(registry.setEnabled(environmentId, false));
+        yield* afterClockTick(
+          registry.setCompatibility(
+            environmentId,
+            new ConnectionBlockedError({ reason: "unsupported", detail: "Server is too new." }),
+          ),
+        );
+        expect(yield* Ref.get(started)).toHaveLength(1);
+
+        yield* registry.register(
+          new RelayConnectionRegistration({
+            target: new RelayConnectionTarget({ ...RELAY_TARGET, label: "Replacement" }),
+          }),
+        );
+        yield* Deferred.await(replaced);
+        const supervisors = yield* Ref.get(started);
+        expect(supervisors).toHaveLength(2);
+        expect(supervisors[1]).not.toBe(supervisors[0]);
       }).pipe(Effect.provide(harness.layer), Effect.scoped);
     }),
   );
