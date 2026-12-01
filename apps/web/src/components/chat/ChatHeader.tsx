@@ -1,4 +1,5 @@
 import { isElectron } from "~/env";
+import { ToolboxButton } from "../developer-tools/ToolboxButton";
 import { GitHistoryButton } from "../git-history/GitHistoryButton";
 import {
   AuthOrchestrationOperateScope,
@@ -411,6 +412,7 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {isElectron && <ToolboxButton />}
       {isElectron && activeProject && !activeProject.isScratch ? (
         <GitHistoryButton
           threadRef={activeThreadRef}

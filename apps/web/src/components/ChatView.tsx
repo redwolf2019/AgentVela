@@ -402,6 +402,7 @@ import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
+import { ToolboxPanel } from "./developer-tools/ToolboxPanel";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
@@ -4133,7 +4134,6 @@ export default function ChatView(props: ChatViewProps) {
           />
         )}
       </div>
-
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
           ref={rightPanelTabsRef}
@@ -4203,7 +4203,7 @@ export default function ChatView(props: ChatViewProps) {
           {rightPanelContent}
         </ChatRightPanel>
       ) : null}
-
+      {isElectron && !embedded && <ToolboxPanel overlay={rightPanelOpen} />}
       <RevertConfirmHost
         threadKey={routeThreadKey}
         environmentId={environmentId}
