@@ -8,7 +8,7 @@ Codex and Claude Code history is discovered even when no corresponding provider 
 
 ## Read the totals
 
-The default range is seven days. Choose 24 hours, 30 days, 90 days, or all retained records. The chart groups the last 24 hours by hour and other ranges by day, using the viewing device's displayed time zone. Changing devices can move records between dates.
+The default range is seven days. Choose 24 hours, 30 days, 90 days, or all retained records. The chart groups the last 24 hours by hour and other ranges by day, using the viewing device's displayed time zone. In the token view, each bar shows the total across agents for that period. Scroll the chart horizontally to see all its bars on a narrow screen. Changing devices can move records between dates.
 
 Expand an agent to see input, output, cache reads and writes, models, and environments. Reasoning tokens already included in output are not counted twice. Environment details describe each environment's records; a record copied between environments can appear in both details but counts once in the combined total when it has a reliable native identifier.
 

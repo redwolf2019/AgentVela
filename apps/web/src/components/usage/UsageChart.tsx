@@ -32,7 +32,7 @@ function UsageBars({ periods, metric }: Omit<ChartProps, "timeZone">) {
   };
   return (
     <div
-      className="flex h-48 items-end gap-1 border-b border-border"
+      className="flex h-48 min-w-0 items-end gap-1 overflow-x-auto border-b border-border"
       role="group"
       aria-label={gt("Usage by agent")}
     >
@@ -66,13 +66,14 @@ function PeriodBar({
         render={<div />}
         role="img"
         tabIndex={0}
-        className="flex h-full min-w-1 flex-1 flex-col-reverse rounded-t-sm focus-visible:outline-2 focus-visible:outline-ring"
+        className={`flex h-full flex-1 flex-col-reverse rounded-t-sm focus-visible:outline-2 focus-visible:outline-ring ${metric === "tokens" ? "min-w-11 pt-5" : "min-w-1"}`}
         aria-label={`${period.key}: ${label}`}
       >
         {[...period.providers].map(([provider, totals]) => (
           <span
             key={provider}
             style={{
+              flexShrink: metric === "tokens" ? 0 : 1,
               height: `${((metric === "tokens" ? totals.totalTokens : totals.costUsd) / peak) * 100}%`,
               backgroundColor: PROVIDER_COLORS[provider] ?? "var(--muted-foreground)",
             }}
@@ -80,6 +81,14 @@ function PeriodBar({
         ))}
         {period.missing || (metric === "cost" && period.totals.unpricedRecords > 0) ? (
           <span className="h-1 border-t border-dashed border-muted-foreground" />
+        ) : null}
+        {metric === "tokens" && !period.missing ? (
+          <span
+            aria-hidden="true"
+            className="shrink-0 pb-0.5 text-center text-xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums"
+          >
+            {label}
+          </span>
         ) : null}
       </TooltipTrigger>
       <TooltipPopup>

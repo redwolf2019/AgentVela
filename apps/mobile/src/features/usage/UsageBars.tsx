@@ -1,7 +1,8 @@
 import { formatUsageCost } from "@t3tools/client-runtime/state/localUsageSummary";
 import { useGT, useLocale } from "gt-react-native";
 import { formatTokens } from "@t3tools/shared/tokenFormat";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/ui/AppText";
 import type { UsageMetric, UsagePeriod } from "@t3tools/client-runtime/state/localUsageSummary";
 
 export interface UsageBarsProps {
@@ -10,10 +11,10 @@ export interface UsageBarsProps {
   readonly colors: Readonly<Record<string, string>>;
 }
 
-export function UsageBars({ periods, metric, colors }: UsageBarsProps) {
+function usePeriodLabel(metric: UsageMetric) {
   const gt = useGT();
   const locale = useLocale();
-  const label = (period: UsagePeriod) => {
+  return (period: UsagePeriod) => {
     if (period.missing) return `${period.key}: ${gt("Data unavailable")}`;
     if (metric === "tokens") return `${period.key}: ${formatTokens(period.totals.totalTokens)}`;
     if (period.totals.unpricedRecords && !period.totals.costUsd)
@@ -21,6 +22,10 @@ export function UsageBars({ periods, metric, colors }: UsageBarsProps) {
     const amount = formatUsageCost(period.totals.costUsd, locale);
     return `${period.key}: ${amount}${period.totals.unpricedRecords ? ` · ${gt("Partial estimate")}` : ""}`;
   };
+}
+
+export function UsageBars({ periods, metric, colors }: UsageBarsProps) {
+  const label = usePeriodLabel(metric);
   const peak =
     Math.max(
       0,
@@ -29,20 +34,22 @@ export function UsageBars({ periods, metric, colors }: UsageBarsProps) {
       ),
     ) || 1;
   return (
-    <View className="h-[180px] flex-row items-end gap-px">
+    <ScrollView horizontal contentContainerStyle={{ flexGrow: 1, minHeight: 180, gap: 1 }}>
       {periods.map((period) => (
         <View
           key={period.key}
           accessible
           accessibilityRole="image"
           accessibilityLabel={label(period)}
-          className="h-full flex-1 flex-col-reverse overflow-hidden rounded-t-sm"
+          className={`flex-1 flex-col-reverse rounded-t-sm ${metric === "tokens" ? "min-w-11" : ""}`}
         >
           {[...period.providers].map(([provider, totals]) => (
             <View
               key={provider}
               style={{
-                height: ((metric === "tokens" ? totals.totalTokens : totals.costUsd) / peak) * 180,
+                height:
+                  ((metric === "tokens" ? totals.totalTokens : totals.costUsd) / peak) *
+                  (metric === "tokens" ? 160 : 180),
                 backgroundColor: colors[provider] ?? colors.codex,
               }}
             />
@@ -50,8 +57,17 @@ export function UsageBars({ periods, metric, colors }: UsageBarsProps) {
           {period.missing || (metric === "cost" && period.totals.unpricedRecords > 0) ? (
             <View className="h-1 border-t border-dashed border-foreground-muted" />
           ) : null}
+          {metric === "tokens" && !period.missing ? (
+            <Text
+              textRole="caption"
+              numberOfLines={1}
+              className="pb-0.5 text-center text-foreground-muted tabular-nums"
+            >
+              {formatTokens(period.totals.totalTokens)}
+            </Text>
+          ) : null}
         </View>
       ))}
-    </View>
+    </ScrollView>
   );
 }

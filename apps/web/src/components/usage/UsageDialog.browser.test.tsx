@@ -140,6 +140,9 @@ it("deduplicates copies, exposes unavailable agents, filters environments and ch
     { router: false },
   );
   await expect.element(page.getByText("2 duplicate records excluded.")).toBeVisible();
+  await expect
+    .element(page.getByRole("img", { name: /22K/ }).getByText("22K", { exact: true }))
+    .toBeVisible();
   expect(state.registry.get(state.view.summary).totals.totalTokens).toBe(22_000);
   await page.getByText("Cursor", { exact: true }).click();
   await expect
@@ -170,5 +173,10 @@ it("renders a narrow layout without horizontal overflow", async () => {
     { router: false },
   );
   await expect.element(page.getByText("已处理 Token")).toBeVisible();
+  const bar = page.getByRole("img", { name: /22K/ });
+  const total = bar.getByText("22K", { exact: true }).element().getBoundingClientRect();
+  const column = bar.element().getBoundingClientRect();
+  expect(total.top).toBeGreaterThanOrEqual(column.top - 1);
+  expect(total.bottom).toBeLessThan(column.bottom);
   expect(document.body.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 });
