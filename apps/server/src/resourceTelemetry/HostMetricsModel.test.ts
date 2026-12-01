@@ -4,7 +4,7 @@ import { NativeHostMetrics, diskForPath, hostMetrics } from "./HostMetricsModel.
 
 const host = { hostname: "host", platform: "linux" };
 const sample = (sampledAt: number): NativeHostMetrics => ({
-  version: 1,
+  version: 2,
   sampledAt,
   bootTime: 10,
   disks: [
@@ -13,7 +13,8 @@ const sample = (sampledAt: number): NativeHostMetrics => ({
       mountPoints: ["/"],
       totalBytes: 1000,
       availableBytes: 400,
-      busyMillis: sampledAt / 2,
+      device: "",
+      canAggregate: true,
     },
   ],
   network: [{ id: "eth0", receivedBytes: sampledAt * 3, transmittedBytes: sampledAt }],
@@ -22,10 +23,8 @@ const sample = (sampledAt: number): NativeHostMetrics => ({
 it("uses counter deltas and does not pretend the first sample is idle", () => {
   const first = hostMetrics(sample(1000), null, host);
   expect(first.network).toBeNull();
-  expect(first.disks?.[0]?.busyStatus).toBe("sampling");
   const next = hostMetrics(sample(3000), sample(1000), host);
   expect(next.network).toEqual({ receivedBytesPerSecond: 3000, transmittedBytesPerSecond: 1000 });
-  expect(next.disks?.[0]?.busyRatio).toBe(0.5);
 });
 
 it("restarts baselines on reset, reboot, long pauses and interface changes", () => {
@@ -38,28 +37,30 @@ it("restarts baselines on reset, reboot, long pauses and interface changes", () 
     { ...sample(3000), network: [{ id: "eth0", receivedBytes: 0, transmittedBytes: 0 }] },
   ])
     expect(hostMetrics(current, sample(1000), host).network).toBeNull();
-  expect(hostMetrics(sample(500), sample(1000), host).disks?.[0]?.busyRatio).toBeNull();
 });
 
-it("distinguishes missing collectors and unavailable disk counters from zero", () => {
+it("distinguishes missing collectors and unavailable disk capacity from zero", () => {
   expect(hostMetrics(null, sample(1000), host).collectorStatus).toBe("unavailable");
   const current = sample(3000);
-  const snapshot = hostMetrics(
-    {
-      ...current,
-      network: null,
-      disks: [{ ...current.disks![0]!, totalBytes: 0, availableBytes: 0, busyMillis: null }],
-    },
-    sample(1000),
-    host,
-  );
-  expect(snapshot.networkStatus).toBe("unavailable");
-  expect(snapshot.disks?.[0]).toMatchObject({
-    totalBytes: null,
-    availableBytes: null,
-    busyRatio: null,
-    busyStatus: "unavailable",
-  });
+  for (const capacity of [
+    { totalBytes: 0, availableBytes: 0 },
+    { totalBytes: 100, availableBytes: 101 },
+  ]) {
+    const snapshot = hostMetrics(
+      {
+        ...current,
+        network: null,
+        disks: [{ ...current.disks![0]!, ...capacity }],
+      },
+      sample(1000),
+      host,
+    );
+    expect(snapshot.networkStatus).toBe("unavailable");
+    expect(snapshot.disks?.[0]).toMatchObject({
+      totalBytes: null,
+      availableBytes: null,
+    });
+  }
   expect(hostMetrics(sample(3000), sample(3000 - 200), host).networkStatus).toBe("ready");
 });
 

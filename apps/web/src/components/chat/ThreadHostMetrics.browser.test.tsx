@@ -46,26 +46,23 @@ function snapshot(hostname: string): HostResourcesSnapshot {
     metrics: {
       hostname,
       platform: "linux",
-      projectDiskId: "root",
+      projectDiskId: "data",
       networkStatus: "ready",
       collectorStatus: "ready",
       network: { receivedBytesPerSecond: 2048, transmittedBytesPerSecond: 1024 },
+      diskTotal: { totalBytes: 3000, availableBytes: 1400 },
       disks: [
         {
           id: "root",
           mountPoints: ["/"],
           totalBytes: 1000,
           availableBytes: 400,
-          busyRatio: 0.1,
-          busyStatus: "ready",
         },
         {
           id: "data",
           mountPoints: ["/mnt/data"],
           totalBytes: 2000,
           availableBytes: 1000,
-          busyRatio: null,
-          busyStatus: "unavailable",
         },
       ],
     },
@@ -103,8 +100,19 @@ it("opens the disk list, switches hosts and releases sampling while hidden", asy
   );
   await using screen = await render(view("local"));
   await expect.element(screen.getByText("local · local-host")).toBeVisible();
+  await expect.element(screen.getByText("1.56 KB / 2.93 KB used", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Busy", { exact: true })).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "View all disks" }).click();
   await expect.element(page.getByText("/mnt/data", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("600 B / 1000 B used", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Busy", { exact: true })).not.toBeInTheDocument();
+  expect(
+    page
+      .getByText("/mnt/data", { exact: true })
+      .element()
+      .compareDocumentPosition(page.getByText("/", { exact: true }).element()) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).not.toBe(0);
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByText("Mounted volumes", { exact: true })).not.toBeInTheDocument();
   await screen.rerender(view("remote"));

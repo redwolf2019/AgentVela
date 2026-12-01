@@ -42,7 +42,7 @@ int t3_host_network(void *context, void (*visit)(void *, const char *, uint64_t,
     return 0;
 }
 
-int t3_host_disks(void *context, void (*visit)(void *, const char *, uint64_t, uint64_t, uint64_t)) {
+int t3_host_disks(void *context, void (*visit)(void *, const char *, const char *, uint64_t, uint64_t, uint64_t)) {
     int count = getfsstat(NULL, 0, MNT_NOWAIT);
     if (count <= 0 || count > 4096) return -1;
     struct statfs *rows = calloc((size_t)count, sizeof(*rows));
@@ -51,21 +51,21 @@ int t3_host_disks(void *context, void (*visit)(void *, const char *, uint64_t, u
     if (actual < 0 || actual > count) { free(rows); return -1; }
     for (int i = 0; i < actual; i++) {
         struct statfs *row = &rows[i];
-        if (strcmp(row->f_fstypename, "devfs") == 0 || strcmp(row->f_fstypename, "autofs") == 0) continue;
-        if ((row->f_flags & MNT_LOCAL) == 0) {
-            visit(context, row->f_mntonname, (uint32_t)row->f_fsid.val[0], 0, 0);
-            continue;
-        }
+        if ((row->f_flags & MNT_LOCAL) == 0 || !strncmp(row->f_fstypename, "devfs", 6)) continue;
+        int primary = !strcmp(row->f_mntonname, "/") || !strcmp(row->f_mntonname, "/System/Volumes/Data");
+        if (!primary && ((row->f_flags & MNT_DONTBROWSE) || !strncmp(row->f_mntonname, "/System/Volumes/", 16))) continue;
         struct statfs current;
         if (statfs(row->f_mntonname, &current) != 0) {
-            visit(context, row->f_mntonname, (uint32_t)row->f_fsid.val[0], 0, 0);
+            visit(context, row->f_mntonname, row->f_mntfromname, (uint32_t)row->f_fsid.val[0], 0, 0);
             continue;
         }
         row = &current;
-        if (row->f_blocks == 0 || row->f_bsize == 0) continue;
-        if (row->f_blocks > UINT64_MAX / row->f_bsize) continue;
+        if (row->f_blocks == 0 || row->f_bsize == 0 || row->f_blocks > UINT64_MAX / row->f_bsize || row->f_bavail > UINT64_MAX / row->f_bsize) {
+            visit(context, row->f_mntonname, row->f_mntfromname, (uint32_t)row->f_fsid.val[0], 0, 0);
+            continue;
+        }
         uint64_t id = (uint32_t)row->f_fsid.val[0];
-        visit(context, row->f_mntonname, id, row->f_blocks * row->f_bsize, row->f_bavail * row->f_bsize);
+        visit(context, row->f_mntonname, row->f_mntfromname, id, row->f_blocks * row->f_bsize, row->f_bavail * row->f_bsize);
     }
     free(rows);
     return 0;

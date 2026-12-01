@@ -7,7 +7,7 @@ const Counter = Schema.Int.check(
 );
 const Identifier = Schema.String.check(Schema.isMaxLength(4096));
 export const NativeHostMetrics = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literal(2),
   sampledAt: Counter,
   bootTime: Counter,
   disks: Schema.NullOr(
@@ -17,7 +17,8 @@ export const NativeHostMetrics = Schema.Struct({
         mountPoints: Schema.Array(Identifier).check(Schema.isMaxLength(256)),
         totalBytes: Counter,
         availableBytes: Counter,
-        busyMillis: Schema.NullOr(Counter),
+        device: Identifier,
+        canAggregate: Schema.Boolean,
       }),
     ).check(Schema.isMaxLength(256)),
   ),
@@ -64,36 +65,26 @@ export function hostMetrics(
   current: NativeHostMetrics | null,
   previous: NativeHostMetrics | null,
   host: Pick<HostMetricsSnapshot, "hostname" | "platform">,
+  diskTotal: HostMetricsSnapshot["diskTotal"] = null,
 ): HostMetricsSnapshot {
   const gap = current && previous ? current.sampledAt - previous.sampledAt : 0;
   const elapsed = current?.bootTime === previous?.bootTime && gap >= 200 && gap <= 10_000 ? gap : 0;
   const network = current ? networkRate(current, previous, elapsed) : null;
-  const before = new Map(previous?.disks?.map((disk) => [disk.id, disk]) ?? []);
   const disks =
     current?.disks?.map((disk) => {
-      const old = before.get(disk.id)?.busyMillis;
-      const busyRatio =
-        elapsed > 0 && old != null && disk.busyMillis !== null && disk.busyMillis >= old
-          ? Math.min(1, (disk.busyMillis - old) / elapsed)
-          : null;
+      const capacityKnown = disk.totalBytes > 0 && disk.availableBytes <= disk.totalBytes;
       return {
         id: disk.id,
         mountPoints: disk.mountPoints,
-        totalBytes: disk.totalBytes > 0 ? disk.totalBytes : null,
-        availableBytes: disk.totalBytes > 0 ? Math.min(disk.totalBytes, disk.availableBytes) : null,
-        busyRatio,
-        busyStatus:
-          busyRatio !== null
-            ? ("ready" as const)
-            : disk.busyMillis === null
-              ? ("unavailable" as const)
-              : ("sampling" as const),
+        totalBytes: capacityKnown ? disk.totalBytes : null,
+        availableBytes: capacityKnown ? disk.availableBytes : null,
       };
     }) ?? null;
   return {
     ...host,
     projectDiskId: null,
     disks,
+    diskTotal,
     network,
     networkStatus: network ? "ready" : current?.network?.length ? "sampling" : "unavailable",
     collectorStatus: current ? "ready" : "unavailable",

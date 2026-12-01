@@ -8,7 +8,7 @@ unsafe extern "C" {
     ) -> i32;
     fn t3_host_disks(
         context: *mut c_void,
-        visit: extern "C" fn(*mut c_void, *const c_char, u64, u64, u64),
+        visit: extern "C" fn(*mut c_void, *const c_char, *const c_char, u64, u64, u64),
     ) -> i32;
 }
 
@@ -33,6 +33,7 @@ extern "C" fn visit_network(
 extern "C" fn visit_disk(
     context: *mut c_void,
     mount: *const c_char,
+    device: *const c_char,
     id: u64,
     total: u64,
     available: u64,
@@ -53,7 +54,10 @@ extern "C" fn visit_disk(
             mount_points: vec![mount],
             total_bytes: total,
             available_bytes: available,
-            busy_millis: None,
+            device: unsafe { CStr::from_ptr(device) }
+                .to_string_lossy()
+                .into_owned(),
+            can_aggregate: false,
         });
     }
 }
@@ -83,11 +87,33 @@ mod tests {
         let mut disks = Vec::<Disk>::new();
         let mount = CString::new("/Volumes/data").unwrap();
         let alias = CString::new("/work").unwrap();
-        visit_disk((&raw mut disks).cast(), mount.as_ptr(), 42, 100, 30);
-        visit_disk((&raw mut disks).cast(), mount.as_ptr(), 42, 100, 30);
-        visit_disk((&raw mut disks).cast(), alias.as_ptr(), 42, 100, 30);
+        let device = CString::new("/dev/disk3s5").unwrap();
+        visit_disk(
+            (&raw mut disks).cast(),
+            mount.as_ptr(),
+            device.as_ptr(),
+            42,
+            100,
+            30,
+        );
+        visit_disk(
+            (&raw mut disks).cast(),
+            mount.as_ptr(),
+            device.as_ptr(),
+            42,
+            100,
+            30,
+        );
+        visit_disk(
+            (&raw mut disks).cast(),
+            alias.as_ptr(),
+            device.as_ptr(),
+            42,
+            100,
+            30,
+        );
         assert_eq!(disks.len(), 1);
         assert_eq!(disks[0].mount_points, ["/Volumes/data", "/work"]);
-        assert_eq!(disks[0].busy_millis, None);
+        assert_eq!(disks[0].device, "/dev/disk3s5");
     }
 }

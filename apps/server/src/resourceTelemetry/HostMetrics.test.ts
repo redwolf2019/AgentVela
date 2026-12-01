@@ -57,12 +57,19 @@ function directoryInfo(
 const metrics = (platform: string, mount: string) =>
   hostMetrics(
     {
-      version: 1,
+      version: 2,
       sampledAt: 1000,
       bootTime: 1,
       network: null,
       disks: [
-        { id: "42", mountPoints: [mount], totalBytes: 100, availableBytes: 40, busyMillis: null },
+        {
+          id: "42",
+          mountPoints: [mount],
+          totalBytes: 100,
+          availableBytes: 40,
+          device: "",
+          canAggregate: true,
+        },
       ],
     },
     null,
@@ -117,7 +124,7 @@ it.effect(
 
 const nativeOutput = {
   stdout: JSON.stringify({
-    version: 1,
+    version: 2,
     sampledAt: 1000,
     bootTime: 10,
     disks: [],

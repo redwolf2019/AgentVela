@@ -23,7 +23,6 @@ fn local_filesystem(kind: &str) -> bool {
             | "zfs"
             | "jfs"
             | "reiserfs"
-            | "overlay"
     )
 }
 
@@ -39,67 +38,29 @@ fn volume_id(device: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn disk_busy(disk: &sysinfo::Disk) -> Option<u64> {
-    if !Path::new(disk.name()).starts_with("/dev") {
-        return None;
-    }
-    let device = fs::canonicalize(disk.name()).ok()?;
-    let name = device.file_name()?.to_str()?;
-    busy_millis(&fs::read_to_string(format!("/sys/class/block/{name}/stat")).ok()?)
-}
-
-#[cfg(target_os = "linux")]
 pub(super) fn disks() -> Option<Vec<Disk>> {
     let mounts = fs::read_to_string("/proc/self/mountinfo").ok()?;
     let mut discovered =
         sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing());
     let mut volumes = mounted_volumes(&mounts);
     for disk in discovered.list_mut() {
-        let kind = disk.file_system().to_string_lossy();
-        if !local_filesystem(&kind) {
-            continue;
-        }
         let mount = disk.mount_point().to_string_lossy().into_owned();
+        let Some(volume) = volumes
+            .iter_mut()
+            .find(|volume| volume.mount_points.contains(&mount))
+        else {
+            continue;
+        };
         if !disk.refresh_specifics(sysinfo::DiskRefreshKind::nothing().with_storage()) {
             continue;
         }
-        if let Some(volume) = volumes
-            .iter_mut()
-            .find(|volume| volume.mount_points.contains(&mount))
-        {
-            volume.total_bytes = disk.total_space();
-            volume.available_bytes = disk.available_space();
-            volume.busy_millis = disk_busy(disk);
-        }
+        volume.total_bytes = disk.total_space();
+        volume.available_bytes = disk.available_space();
+        let block = std::path::PathBuf::from(format!("/sys/dev/block/{}", volume.device));
+        volume.can_aggregate &= block.try_exists().ok() == Some(true)
+            && block.join("dm").try_exists().ok() == Some(false);
     }
     Some(volumes)
-}
-
-fn pseudo_filesystem(kind: &str) -> bool {
-    matches!(
-        kind,
-        "proc"
-            | "sysfs"
-            | "devtmpfs"
-            | "tmpfs"
-            | "devpts"
-            | "cgroup"
-            | "cgroup2"
-            | "securityfs"
-            | "debugfs"
-            | "tracefs"
-            | "mqueue"
-            | "hugetlbfs"
-            | "pstore"
-            | "configfs"
-            | "bpf"
-            | "nsfs"
-            | "binfmt_misc"
-            | "fusectl"
-            | "rpc_pipefs"
-            | "autofs"
-            | "rootfs"
-    )
 }
 
 fn mounted_volumes(mounts: &str) -> Vec<Disk> {
@@ -114,10 +75,15 @@ fn mounted_volumes(mounts: &str) -> Vec<Disk> {
         else {
             continue;
         };
-        let Some(kind) = filesystem.split_whitespace().next() else {
+        let mut filesystem = filesystem.split_whitespace();
+        let (Some(kind), Some(source)) = (filesystem.next(), filesystem.next()) else {
             continue;
         };
-        if pseudo_filesystem(kind) {
+        if kind == "overlay"
+            || device.starts_with("7:")
+            || source.starts_with("/dev/zram")
+            || (!local_filesystem(kind) && !source.starts_with("/dev/"))
+        {
             continue;
         }
         let Some(id) = volume_id(device) else {
@@ -133,17 +99,16 @@ fn mounted_volumes(mounts: &str) -> Vec<Disk> {
             mount_points: Vec::new(),
             total_bytes: 0,
             available_bytes: 0,
-            busy_millis: None,
+            device: device.into(),
+            can_aggregate: local_filesystem(kind)
+                && !matches!(kind, "btrfs" | "zfs")
+                && !device.starts_with("0:"),
         });
         if !disk.mount_points.contains(&mount) {
             disk.mount_points.push(mount);
         }
     }
     result.into_values().collect()
-}
-
-fn busy_millis(stats: &str) -> Option<u64> {
-    stats.split_whitespace().nth(9)?.parse().ok()
 }
 
 #[cfg(target_os = "linux")]
@@ -218,25 +183,13 @@ mod tests {
     }
 
     #[test]
-    fn reads_busy_time_instead_of_weighted_io_time() {
-        assert_eq!(busy_millis("1 2 3 4 5 6 7 8 0 120 900"), Some(120));
-        assert_eq!(busy_millis("1 2"), None);
-        assert_eq!(busy_millis("1 2 3 4 5 6 7 8 9 -1"), None);
-    }
-
-    #[test]
-    fn lists_remote_mounts_without_exposing_credentials_or_probing_them() {
+    fn excludes_remote_and_virtual_mounts_and_marks_shared_storage() {
         let disks = mounted_volumes(
             "20 1 0:42 / /mnt/my\\040disk rw - cifs //user:secret@host/share rw\n21 1 0:42 / /work rw - cifs //user:secret@host/share rw\n22 1 8:1 / / rw - ext4 /dev/sda rw",
         );
-        assert_eq!(disks.len(), 2);
-        let remote = disks
-            .iter()
-            .find(|disk| disk.mount_points.contains(&"/work".into()))
-            .unwrap();
-        assert_eq!(remote.mount_points, ["/mnt/my disk", "/work"]);
-        assert!(!remote.id.contains("secret"));
-        assert_eq!(remote.total_bytes, 0);
+        assert_eq!(disks.len(), 1);
+        assert_eq!(disks[0].mount_points, ["/"]);
+        assert!(disks[0].can_aggregate);
         assert!(!local_filesystem("fuse.sshfs"));
         assert!(!local_filesystem("smb3"));
         assert!(local_filesystem("ext4"));
@@ -245,6 +198,17 @@ mod tests {
         let overlays = mounted_volumes(
             "1 0 0:10 / /a rw - overlay overlay rw\n2 0 0:11 / /b rw - overlay overlay rw",
         );
-        assert_eq!(overlays.len(), 2);
+        assert!(overlays.is_empty());
+        assert!(mounted_volumes("1 0 7:0 / /image rw - ext4 /dev/loop0 rw").is_empty());
+        let shared = mounted_volumes("1 0 0:10 / /data rw - btrfs /dev/sda rw");
+        assert!(!shared[0].can_aggregate);
+        let unknown = mounted_volumes("1 0 0:10 / /ntfs rw - fuseblk /dev/sda1 rw");
+        assert_eq!(unknown[0].mount_points, ["/ntfs"]);
+        assert!(!unknown[0].can_aggregate);
+        let aliases = mounted_volumes(
+            "1 0 8:1 / / rw - ext4 /dev/sda rw\n2 0 8:1 / /alias rw - ext4 /dev/sda rw",
+        );
+        assert_eq!(aliases.len(), 1);
+        assert_eq!(aliases[0].mount_points, ["/", "/alias"]);
     }
 }

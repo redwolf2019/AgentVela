@@ -14,8 +14,6 @@ export const HostDiskMetrics = Schema.Struct({
   mountPoints: Schema.Array(BoundedPath).check(Schema.isMaxLength(256)),
   totalBytes: Schema.NullOr(NonNegativeInt),
   availableBytes: Schema.NullOr(NonNegativeInt),
-  busyRatio: Schema.NullOr(Utilization),
-  busyStatus: Schema.Literals(["ready", "sampling", "unavailable"]),
 });
 export type HostDiskMetrics = typeof HostDiskMetrics.Type;
 
@@ -24,6 +22,14 @@ export const HostMetricsSnapshot = Schema.Struct({
   platform: Schema.String.check(Schema.isMaxLength(32)),
   projectDiskId: Schema.NullOr(BoundedPath),
   disks: Schema.NullOr(Schema.Array(HostDiskMetrics).check(Schema.isMaxLength(256))),
+  diskTotal: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        totalBytes: NonNegativeInt,
+        availableBytes: NonNegativeInt,
+      }),
+    ),
+  ),
   network: Schema.NullOr(
     Schema.Struct({
       receivedBytesPerSecond: NonNegativeInt,

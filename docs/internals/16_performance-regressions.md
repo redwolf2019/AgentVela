@@ -56,8 +56,21 @@ scanning processes. Collection has a two-second timeout, a 256 KiB output limit 
 collector per server. Rates need two samples from the same boot within ten seconds; resets,
 interface changes and longer gaps restart the baseline. The panel retains no history.
 
-Linux uses block-device busy time; Windows uses volume idle time. macOS busy time is unavailable.
-Network volumes are listed without capacity probes to avoid blocking on an unreachable mount.
+Disk space is shown as used/total for the whole environment and its main local mounted volumes.
+Mount aliases are merged, and the project volume appears first. Network mounts and identified virtual
+disks are excluded. macOS also hides system auxiliary mounts. No directories are scanned, and disk
+busy time is not collected.
+Independent volumes are summed once. On macOS, `diskutil info -plist` and `plutil` identify APFS
+containers and read their total/free capacity, so shared space is counted once, including system
+snapshots. This metadata step has its own two-second timeout, at most two concurrent volume queries,
+one-second subprocess timeouts and 256 KiB output limits. Completed filtering is retained if the batch
+times out; unfinished queries are cancelled.
+
+Unknown shared layouts (including Btrfs, ZFS, Linux device-mapper and Windows Storage Spaces), failed
+local reads and unsafe sums make the whole-environment disk total unavailable. Successful per-volume
+capacities remain visible. Native host-metrics output is version 2; rebuild the monitor with the
+server. The disk busy fields have been removed from the RPC response, so older Desktop clients need
+to be updated with the server; newer clients can still show individual volumes from older servers.
 Network totals select hardware interfaces, or a single identifiable namespace boundary on Linux.
 Unknown topology and failed reads remain unavailable. These are resources visible to the server's
 execution environment, including cgroup limits, rather than guaranteed physical-host measurements.
