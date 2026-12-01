@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as ProcessRunner from "../processRunner.ts";
 import type { NativeHostMetrics } from "./HostMetricsModel.ts";
+import { readBtrfsMounts } from "./LinuxBtrfsStorage.ts";
 
 type Disk = NonNullable<NativeHostMetrics["disks"]>[number];
 const Bytes = Schema.Int.check(
@@ -107,6 +108,21 @@ export const readDiskStorage = Effect.fn("HostDiskStorage.read")(function* (
   platform: string,
 ) {
   if (!disks) return { disks: null, diskTotal: null };
+  if (platform !== "darwin") {
+    const mounts =
+      platform === "linux" && disks.some((disk) => !disk.canAggregate && disk.totalBytes > 0)
+        ? yield* readBtrfsMounts().pipe(Effect.orElseSucceed(() => undefined))
+        : undefined;
+    const items = disks.map((disk) => {
+      if (disk.canAggregate || !mounts) return { disk, storage: disk.canAggregate ? disk : null };
+      const ids = new Set(disk.mountPoints.map((mount) => mounts.get(mount)));
+      ids.delete(undefined);
+      const [uuid] = ids;
+      const storage = ids.size === 1 && uuid ? { ...disk, id: `btrfs:${uuid}` } : null;
+      return { disk, storage };
+    });
+    return { disks, diskTotal: totalStorage(items) };
+  }
   const items: { disk: Disk | null; storage: Storage | null }[] = disks.map((disk) => ({
     disk,
     storage: null,
@@ -115,10 +131,7 @@ export const readDiskStorage = Effect.fn("HostDiskStorage.read")(function* (
     disks,
     (disk, index) =>
       Effect.gen(function* () {
-        items[index] =
-          platform === "darwin"
-            ? yield* macStorage(disk)
-            : { disk, storage: disk.canAggregate ? disk : null };
+        items[index] = yield* macStorage(disk);
       }),
     { concurrency: 2 },
   ).pipe(

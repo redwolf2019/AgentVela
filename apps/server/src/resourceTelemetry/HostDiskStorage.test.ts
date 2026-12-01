@@ -48,7 +48,6 @@ it.effect("sums independent storage once and refuses incomplete or unsafe totals
     for (const disks of [
       null,
       [],
-      [disk, { ...data, canAggregate: false }],
       [disk, { ...data, totalBytes: 0 }],
       [disk, { ...data, availableBytes: 3000 }],
       [disk, { ...disk, totalBytes: 2000 }],
@@ -57,9 +56,92 @@ it.effect("sums independent storage once and refuses incomplete or unsafe totals
       expect((yield* readDiskStorage(disks, "linux")).diskTotal).toBeNull();
   }).pipe(
     Effect.provideService(ProcessRunner.ProcessRunner, {
-      run: () => Effect.die("Independent storage must not run macOS tools"),
+      run: () => Effect.die("Independent storage must not need a metadata probe"),
     }),
   ),
+);
+
+const root = { ...disk, id: "42", device: "0:42", canAggregate: false };
+const log = { ...root, id: "43", device: "0:43", mountPoints: ["/var/log"] };
+const boot = { ...disk, id: "2049", device: "8:1", mountPoints: ["/boot"], totalBytes: 500 };
+const drive = {
+  kname: "nvme0n1",
+  pkname: null,
+  type: "disk",
+  fstype: null,
+  uuid: null,
+  mountpoints: [null],
+};
+const partition = {
+  ...drive,
+  kname: "nvme0n1p2",
+  pkname: drive.kname,
+  type: "part",
+  fstype: "crypto_LUKS",
+};
+const crypt = {
+  kname: "dm-0",
+  pkname: partition.kname,
+  type: "crypt",
+  fstype: "btrfs",
+  uuid: "root-fs",
+  mountpoints: ["/var/log", "/"],
+};
+
+const linuxStorage = (blockdevices: readonly unknown[], disks = [root, log, boot]) =>
+  readDiskStorage(disks, "linux").pipe(
+    Effect.provideService(ProcessRunner.ProcessRunner, {
+      run: (input) => {
+        expect(input.command).toBe("lsblk");
+        return Effect.succeed(output(JSON.stringify({ blockdevices })));
+      },
+    }),
+  );
+
+it.effect("counts a LUKS-backed Btrfs filesystem once alongside the boot partition", () =>
+  Effect.gen(function* () {
+    const result = yield* linuxStorage([drive, partition, crypt]);
+    expect(result.diskTotal).toEqual({ totalBytes: 1500, availableBytes: 800 });
+    expect(result.disks).toEqual([root, log, boot]);
+    const aliases = [{ ...root, mountPoints: ["/", "/var/log"] }, boot];
+    expect((yield* linuxStorage([drive, partition, crypt], aliases)).diskTotal).toEqual(
+      result.diskTotal,
+    );
+  }),
+);
+
+it.effect("keeps capacities per mount when Btrfs ownership is ambiguous", () =>
+  Effect.gen(function* () {
+    for (const devices of [
+      [partition, crypt],
+      [drive, { ...partition, type: "lvm" }, crypt],
+      [drive, partition, crypt, { ...crypt, kname: "dm-1" }],
+      [drive, partition, crypt, { ...drive, kname: "sdb", fstype: "ext4", mountpoints: ["/"] }],
+      [drive, partition, { ...crypt, mountpoints: ["/"] }],
+      [drive, partition, { ...crypt, uuid: null }],
+    ]) {
+      const result = yield* linuxStorage(devices);
+      expect(result.diskTotal).toBeNull();
+      expect(result.disks).toEqual([root, log, boot]);
+    }
+  }),
+);
+
+it.effect("keeps the mount list when lsblk times out or returns invalid metadata", () =>
+  Effect.gen(function* () {
+    const timeout = new ProcessRunner.ProcessTimeoutError({
+      command: "lsblk",
+      argumentCount: 4,
+      timeoutMs: 1000,
+    });
+    for (const outputOrError of [Effect.fail(timeout), Effect.succeed(output("{}"))]) {
+      const result = yield* readDiskStorage([root, boot], "linux").pipe(
+        Effect.provideService(ProcessRunner.ProcessRunner, { run: () => outputOrError }),
+      );
+      expect(result.diskTotal).toBeNull();
+      expect(result.disks).toEqual([root, boot]);
+    }
+  }),
 );
 
 it.effect(

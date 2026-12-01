@@ -66,9 +66,12 @@ snapshots. This metadata step has its own two-second timeout, at most two concur
 one-second subprocess timeouts and 256 KiB output limits. Completed filtering is retained if the batch
 times out; unfinished queries are cancelled.
 
-Unknown shared layouts (including Btrfs, ZFS, Linux device-mapper and Windows Storage Spaces), failed
-local reads and unsafe sums make the whole-environment disk total unavailable. Successful per-volume
-capacities remain visible. Native host-metrics output is version 2; rebuild the monitor with the
+On Linux, when a volume has capacity readings but its backing storage is unknown, the server
+queries `lsblk` once per sample with a one-second timeout. It counts Btrfs subvolumes with a
+common filesystem UUID once if the filesystem occupies one disk or partition, including one
+unlocked through LUKS. Other device-mapper layouts, multi-device Btrfs, ZFS and Windows Storage
+Spaces can still leave the total unavailable, as can missing metadata, failed reads or unsafe sums.
+Successful per-volume capacities remain visible. Native host-metrics output is version 2; rebuild the monitor with the
 server. The disk busy fields have been removed from the RPC response, so older Desktop clients need
 to be updated with the server; newer clients can still show individual volumes from older servers.
 Network totals select hardware interfaces, or a single identifiable namespace boundary on Linux.
