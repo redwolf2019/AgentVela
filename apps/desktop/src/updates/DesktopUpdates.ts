@@ -69,7 +69,7 @@ import {
 const MIRROR_CHANGE_RETRY_DELAY = Duration.seconds(1);
 const MIRROR_CHANGE_RETRIES = 30;
 const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
-const AUTO_UPDATE_POLL_INTERVAL = "4 hours";
+const AUTO_UPDATE_POLL_INTERVAL = "6 hours";
 const UPDATE_CHECK_WAIT = Duration.seconds(90);
 
 type UpdateAction = "check" | "download" | "install" | "install-recovery" | "mirror";

@@ -12872,5 +12872,9 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
+  "d831ce734e25390c": "Actualización del servidor disponible",
+  "b7227d65cab2a0f9": "Hay actualizaciones para {count} servidores.",
+  "7e0109082514e973": "Contacta con un administrador para actualizar los servidores que no puedes gestionar.",
+  "597959140a70af67": "Ver actualizaciones"
 }

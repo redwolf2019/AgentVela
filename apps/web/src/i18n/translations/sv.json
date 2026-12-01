@@ -12884,5 +12884,9 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "d831ce734e25390c": "Serveruppdatering tillgänglig",
+  "b7227d65cab2a0f9": "Uppdateringar är tillgängliga för {count} servrar.",
+  "7e0109082514e973": "Kontakta en administratör för att uppdatera servrar som du inte kan hantera.",
+  "597959140a70af67": "Visa uppdateringar"
 }

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -38,7 +39,7 @@ export function SettingsAboutRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <AppSettingsSection />
-        {Platform.OS === "android" ? <AndroidUpdatesSection /> : null}
+        <AndroidUpdatesSection />
       </ScrollView>
     </SettingsScreen>
   );
@@ -46,7 +47,7 @@ export function SettingsAboutRouteScreen() {
 
 function AppSettingsSection() {
   const gt = useGT();
-  const version = Constants.expoConfig?.version ?? "0.0.0";
+  const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? "0.0.0";
   const variant = (Constants.expoConfig?.extra?.appVariant as string | undefined) ?? "production";
   const variantLabel = variant === "production" ? "" : capitalize(variant);
   const build = Application.nativeBuildVersion;
@@ -133,6 +134,10 @@ function AndroidUpdatesSection() {
 
   async function handleAction() {
     if (busy) return;
+    if (Platform.OS === "ios" && updateState.availableVersion) {
+      await tryOpenExternalUrl(`${CLI_RELEASES_PAGE_URL}/tag/v${updateState.availableVersion}`);
+      return;
+    }
     if (updateState.status === "downloaded") {
       const result = await defaultAndroidReleaseUpdater.installDownloadedUpdate();
       if (result.outcome === "permission-required") {
@@ -190,13 +195,24 @@ function AndroidUpdatesSection() {
   }
 
   const actionLabel =
-    updateState.status === "downloaded"
-      ? gt("Install update")
-      : updateState.status === "available"
-        ? gt("Download APK")
-        : gt("Check for updates");
+    Platform.OS === "ios" && updateState.availableVersion
+      ? gt("View release notes")
+      : updateState.status === "downloaded"
+        ? gt("Install update")
+        : updateState.status === "available"
+          ? gt("Download APK")
+          : gt("Check for updates");
 
-  const statusText = formatAndroidStatusText(updateState, gt);
+  const statusText =
+    Platform.OS === "ios"
+      ? updateState.availableVersion
+        ? gt("Project version {version} is available. Rebuild the iOS app to update.", {
+            version: updateState.availableVersion,
+          })
+        : updateState.status === "idle"
+          ? gt("Check for project releases.")
+          : formatAndroidStatusText(updateState, gt)
+      : formatAndroidStatusText(updateState, gt);
 
   return (
     <SettingsSection title={gt("Updates")}>

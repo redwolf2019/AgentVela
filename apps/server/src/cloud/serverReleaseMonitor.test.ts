@@ -3,6 +3,7 @@ import { assert, expect, it } from "@effect/vitest";
 import { ServerCheckForUpdateError, type ManagedPolicyDocument } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
+import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -45,7 +46,7 @@ const makeHarness = Effect.fn("test.make_server_release_monitor_harness")(functi
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly userMirrorUrl?: string | null;
   readonly monitorOptions?: ServerReleaseMonitor.ServerReleaseMonitorOptions;
-  readonly handler: (requestUrl: string) => Response;
+  readonly handler: (requestUrl: string) => Response | Effect.Effect<Response>;
 }) {
   const baseConfig = yield* ServerConfig.ServerConfig.pipe(
     Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-release-monitor-test-" })),
@@ -57,9 +58,19 @@ const makeHarness = Effect.fn("test.make_server_release_monitor_harness")(functi
   const requests: string[] = [];
   const httpClient = HttpClient.make((request) => {
     requests.push(request.url);
-    return Effect.succeed(HttpClientResponse.fromWeb(request, options.handler(request.url)));
+    const response = options.handler(request.url);
+    return (Effect.isEffect(response) ? response : Effect.succeed(response)).pipe(
+      Effect.map((value) => HttpClientResponse.fromWeb(request, value)),
+    );
   });
 
+  const settings = yield* ServerSettings.ServerSettingsService.pipe(
+    Effect.provide(
+      ServerSettings.layerTest(
+        options.userMirrorUrl === undefined ? {} : { updateMirrorUrl: options.userMirrorUrl },
+      ),
+    ),
+  );
   const monitor = yield* ServerReleaseMonitor.make({
     currentVersion: "1.0.0",
     isDevBuild: false,
@@ -75,16 +86,14 @@ const makeHarness = Effect.fn("test.make_server_release_monitor_harness")(functi
           requestUpdate: () => Effect.succeed("id"),
           prepareTrial: () => Effect.undefined,
         }),
-        ServerSettings.layerTest(
-          options.userMirrorUrl === undefined ? {} : { updateMirrorUrl: options.userMirrorUrl },
-        ),
+        Layer.succeed(ServerSettings.ServerSettingsService, settings),
         Layer.succeed(HttpClient.HttpClient, httpClient),
         Layer.succeed(HostProcess.Environment, options.env ?? {}),
       ),
     ),
   );
 
-  return { monitor, requests };
+  return { monitor, requests, settings };
 });
 
 it.layer(NodeServices.layer)("ServerReleaseMonitor", (it) => {
@@ -253,7 +262,7 @@ it.layer(NodeServices.layer)("ServerReleaseMonitor", (it) => {
       }),
   );
 
-  it.effect("runs startup check after 15 seconds and polls again every 4 hours when enabled", () =>
+  it.effect("runs startup check after 15 seconds and polls again every 6 hours when enabled", () =>
     Effect.gen(function* () {
       const { monitor, requests } = yield* makeHarness({
         handler: () => Response.json(makeManifest("1.5.0")),
@@ -266,7 +275,52 @@ it.layer(NodeServices.layer)("ServerReleaseMonitor", (it) => {
       assert.equal((yield* monitor.getState).latestVersion, "1.5.0");
 
       yield* TestClock.adjust("4 hours");
+      assert.equal(requests.length, 1);
+      yield* TestClock.adjust("2 hours");
       assert.equal(requests.length, 2);
+    }),
+  );
+
+  it.effect("reuses recent automatic checks and clears offers when the mirror changes", () =>
+    Effect.gen(function* () {
+      const { monitor, requests, settings } = yield* makeHarness({
+        handler: (url) =>
+          url.startsWith("https://b.example")
+            ? new Response(null, { status: 503 })
+            : Response.json(makeManifest("1.5.0")),
+      });
+      yield* monitor.checkNow({ force: false });
+      yield* monitor.checkNow({ force: false });
+      assert.equal(requests.length, 1);
+      yield* monitor.checkNow({ force: true });
+      assert.equal(requests.length, 2);
+      yield* settings.updateSettings({ updateMirrorUrl: "https://b.example/releases" });
+      yield* Effect.flip(monitor.checkNow({ force: false }));
+      assert.equal((yield* monitor.getState).latestVersion, null);
+    }),
+  );
+
+  it.effect("does not cache an interrupted check under a different mirror", () =>
+    Effect.gen(function* () {
+      const entered = yield* Deferred.make<void>();
+      let calls = 0;
+      const { monitor, settings } = yield* makeHarness({
+        handler: (url) => {
+          if (!url.startsWith("https://b.example")) return Response.json(makeManifest("1.5.0"));
+          calls++;
+          return calls === 1
+            ? Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never))
+            : Response.json(makeManifest("1.3.0"));
+        },
+      });
+      yield* monitor.checkNow({ force: false });
+      yield* settings.updateSettings({ updateMirrorUrl: "https://b.example/releases" });
+      const pending = yield* monitor.checkNow({ force: false }).pipe(Effect.forkChild);
+      yield* Deferred.await(entered);
+      yield* Fiber.interrupt(pending);
+      const state = yield* monitor.checkNow({ force: false });
+      assert.equal(calls, 2);
+      assert.equal(state.latestVersion, "1.3.0");
     }),
   );
 });

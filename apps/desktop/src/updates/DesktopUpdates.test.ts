@@ -61,7 +61,7 @@ describe("DesktopUpdates", () => {
     }),
   );
 
-  it.effect("checks after startup delay and then every four hours", () => {
+  it.effect("checks after startup delay and then every six hours", () => {
     const harness = makeHarness({ env: { APPIMAGE: "/opt/AgentVela.AppImage" } });
     return Effect.scoped(
       Effect.gen(function* () {
@@ -77,6 +77,9 @@ describe("DesktopUpdates", () => {
         assert.equal((yield* updates.getState).availableVersion, "1.2.4");
 
         yield* TestClock.adjust(Duration.hours(4));
+        yield* flushCallbacks;
+        assert.equal(harness.checkCount(), 1);
+        yield* TestClock.adjust(Duration.hours(2));
         yield* flushCallbacks;
         assert.equal(harness.checkCount(), 2);
       }),

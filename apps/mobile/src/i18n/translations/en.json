@@ -5614,5 +5614,12 @@
   "ad208e3e32c85029": "Hide all",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "4e9ac4b50120c476": "View release notes",
+  "6f07893bacf43af2": "Project version {version} is available. Rebuild the iOS app to update.",
+  "cebd54a3aeee9c81": "Check for project releases.",
+  "597959140a70af67": "View updates",
+  "d831ce734e25390c": "Server update available",
+  "b7227d65cab2a0f9": "Updates are available for {count} servers.",
+  "7e0109082514e973": "Contact an administrator to update servers you cannot manage."
 }

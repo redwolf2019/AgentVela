@@ -5612,5 +5612,12 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "4e9ac4b50120c476": "Versionshinweise anzeigen",
+  "6f07893bacf43af2": "Projektversion {version} ist verfügbar. Die iOS-App muss zum Aktualisieren neu erstellt werden.",
+  "cebd54a3aeee9c81": "Nach Projektversionen suchen.",
+  "597959140a70af67": "Updates ansehen",
+  "d831ce734e25390c": "Serverupdate verfügbar",
+  "b7227d65cab2a0f9": "Für {count} Server sind Updates verfügbar.",
+  "7e0109082514e973": "Wende dich an einen Administrator, um Server zu aktualisieren, die du nicht verwalten kannst."
 }

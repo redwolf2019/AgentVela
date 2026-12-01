@@ -34,7 +34,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 
 const STARTUP_CHECK_DELAY = Duration.seconds(15);
-const POLL_CHECK_INTERVAL = Duration.hours(4);
+const POLL_CHECK_INTERVAL = Duration.hours(6);
 const MANIFEST_REQUEST_TIMEOUT = Duration.seconds(15);
 const AUTO_UPDATE_DISABLE_ENV = "T3CODE_DISABLE_AUTO_UPDATE";
 
@@ -241,6 +241,8 @@ export const make = Effect.fn("ServerReleaseMonitor.make")(function* (
   });
   const changesPubSub = yield* PubSub.unbounded<ServerUpdateState>();
   const checkSemaphore = yield* Semaphore.make(1);
+  let checkedBaseUrl: string | null = null;
+  let nextAutomaticCheckAt = 0;
 
   const publishState = Effect.fn("ServerReleaseMonitor.publishState")(function* (
     next: ServerUpdateState,
@@ -276,7 +278,18 @@ export const make = Effect.fn("ServerReleaseMonitor.make")(function* (
       });
     }
 
-    const previous = yield* Ref.get(stateRef);
+    const cached = yield* Ref.get(stateRef);
+    const previous =
+      checkedBaseUrl === resolvedBase.url
+        ? cached
+        : {
+            ...cached,
+            latestVersion: null,
+            releaseNotes: undefined,
+            releaseUrl: undefined,
+          };
+    if (checkedBaseUrl !== resolvedBase.url) nextAutomaticCheckAt = 0;
+    checkedBaseUrl = resolvedBase.url;
     yield* publishState({
       enabled,
       status: "checking",
@@ -292,7 +305,10 @@ export const make = Effect.fn("ServerReleaseMonitor.make")(function* (
     const result = yield* fetchManifestFromCandidateUrls(httpClient, manifestUrls).pipe(
       Effect.result,
     );
-    const checkedAt = DateTime.formatIso(yield* DateTime.now);
+    const checkedTime = yield* DateTime.now;
+    const checkedAt = DateTime.formatIso(checkedTime);
+    nextAutomaticCheckAt =
+      DateTime.toEpochMillis(checkedTime) + Duration.toMillis(POLL_CHECK_INTERVAL);
     if (result._tag === "Failure") {
       const reason = result.failure.reason.trim().slice(0, 500) || "Release update check failed.";
       yield* publishState({
@@ -328,8 +344,22 @@ export const make = Effect.fn("ServerReleaseMonitor.make")(function* (
 
   const checkNow: ServerReleaseMonitor["Service"]["checkNow"] = Effect.fn(
     "ServerReleaseMonitor.checkNow",
-  )(function* (_input) {
-    return yield* checkSemaphore.withPermits(1)(runCheck());
+  )(function* (input) {
+    return yield* checkSemaphore.withPermits(1)(
+      Effect.gen(function* () {
+        const base = yield* resolveReleaseBase;
+        const now = DateTime.toEpochMillis(yield* DateTime.now);
+        if (
+          input?.force === false &&
+          base.ok &&
+          base.url === checkedBaseUrl &&
+          now < nextAutomaticCheckAt &&
+          now >= nextAutomaticCheckAt - Duration.toMillis(POLL_CHECK_INTERVAL)
+        )
+          return yield* Ref.get(stateRef);
+        return yield* runCheck();
+      }),
+    );
   });
 
   if (initialEnabled) {

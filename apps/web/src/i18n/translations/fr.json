@@ -12877,5 +12877,9 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "d831ce734e25390c": "Mise à jour du serveur disponible",
+  "b7227d65cab2a0f9": "Des mises à jour sont disponibles pour {count} serveurs.",
+  "7e0109082514e973": "Contactez un administrateur pour mettre à jour les serveurs que vous ne pouvez pas gérer.",
+  "597959140a70af67": "Voir les mises à jour"
 }

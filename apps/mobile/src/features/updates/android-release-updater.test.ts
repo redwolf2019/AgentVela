@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { computeAndroidVersionCode, type ReleaseManifest } from "@t3tools/shared/releaseManifest";
 
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
-vi.mock("expo-application", () => ({ nativeBuildVersion: "100" }));
+vi.mock("expo-application", () => ({
+  nativeBuildVersion: "100",
+  nativeApplicationVersion: "0.1.11",
+}));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "0.1.11" } } }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 
@@ -48,8 +51,8 @@ afterEach(() => {
 });
 
 describe("android-release-updater", () => {
-  it("stays inert on iOS", async () => {
-    const fetchImpl = vi.fn<typeof fetch>();
+  it("checks project releases on iOS without offering an APK or installer", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(makeManifest())));
     const updater = createAndroidReleaseUpdater({
       platform: "ios",
       currentVersion: "0.1.11",
@@ -57,9 +60,13 @@ describe("android-release-updater", () => {
       nativeModule: null,
     });
     const next = await updater.checkForUpdate();
-    expect(next.supported).toBe(false);
-    expect(next.status).toBe("idle");
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(next.supported).toBe(true);
+    expect(next.status).toBe("available");
+    expect(next.availableVersion).toBe("0.2.0");
+    expect(next.asset).toBeNull();
+    expect(next.downloadUrl).toBeNull();
+    expect(await updater.downloadUpdate()).toEqual(next);
+    expect((await updater.installDownloadedUpdate()).outcome).toBe("failed");
   });
 
   it("checks release-manifest.json, downloads verified APK, and handles install permission", async () => {
@@ -134,4 +141,35 @@ describe("android-release-updater", () => {
     expect(checked.status).toBe("error");
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+
+  it.each(["mirror", "cancel"] as const)(
+    "does not reuse a stale check after %s changes",
+    async (change) => {
+      const pending = Promise.withResolvers<Response>();
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockImplementationOnce(() => pending.promise)
+        .mockImplementation(async () => new Response(JSON.stringify(makeManifest("0.3.0"))));
+      const updater = createAndroidReleaseUpdater({
+        platform: "android",
+        currentVersion: "0.1.11",
+        fetchImpl,
+        nativeModule: null,
+      });
+      const controller = new AbortController();
+      const old = updater.checkForUpdate({
+        userMirrorUrl: "https://a.example/releases",
+        signal: controller.signal,
+      });
+      if (change === "cancel") controller.abort();
+      const url = change === "mirror" ? "https://b.example/releases" : "https://a.example/releases";
+      const next = await updater.checkForUpdate({ userMirrorUrl: url });
+      pending.resolve(new Response(JSON.stringify(makeManifest("0.2.0"))));
+      await old;
+      expect(next.availableVersion).toBe("0.3.0");
+      expect(updater.getState().availableVersion).toBe("0.3.0");
+      expect(updater.getReleaseSource()).toBe(url);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    },
+  );
 });

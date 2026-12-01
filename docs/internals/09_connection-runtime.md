@@ -4,6 +4,14 @@ Web, desktop, and mobile share one connection owner per environment in `packages
 Platform code supplies storage, credentials, network signals, and lifecycle events; React views
 consume the runtime. Keeping retry and session ownership here prevents competing reconnect loops.
 
+Client release checks start after 15 seconds and repeat every six hours. Platform adapters own
+the polling loop's lifetime and active state, honor its cancellation signal, and bound requests.
+Reminder times are device-local and recorded only after a notification is presented; closing a
+notification does not disable the next six-hour reminder. Storage failures retain the current
+process's reminder times and are logged. Server offers must come from the current feed's completed
+RPC check; native client update events can refresh an offer without resetting its check deadline.
+Revalidate the target after asynchronous storage reads, before presenting or recording a reminder.
+
 ## One transport retry owner
 
 - The [supervisor](../../packages/client-runtime/src/connection/supervisor.ts) is the sole owner of

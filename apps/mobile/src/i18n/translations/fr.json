@@ -5606,5 +5606,12 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "4e9ac4b50120c476": "Voir les notes de version",
+  "6f07893bacf43af2": "La version {version} du projet est disponible. Recompilez l’app iOS pour la mettre à jour.",
+  "cebd54a3aeee9c81": "Rechercher les versions du projet.",
+  "597959140a70af67": "Voir les mises à jour",
+  "d831ce734e25390c": "Mise à jour du serveur disponible",
+  "b7227d65cab2a0f9": "Des mises à jour sont disponibles pour {count} serveurs.",
+  "7e0109082514e973": "Contactez un administrateur pour mettre à jour les serveurs que vous ne pouvez pas gérer."
 }

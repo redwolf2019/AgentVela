@@ -3,6 +3,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./release-notifications": {
+      "types": "./src/releaseNotifications.ts",
+      "default": "./src/releaseNotifications.ts"
+    },
+    "./update-checks": {
+      "types": "./src/updateChecks.ts",
+      "default": "./src/updateChecks.ts"
+    },
     "./pull-request-diff-fold": {
       "types": "./src/pullRequestDiffFold.ts",
       "default": "./src/pullRequestDiffFold.ts"

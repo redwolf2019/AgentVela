@@ -5605,5 +5605,12 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "4e9ac4b50120c476": "Ver notas de la versión",
+  "6f07893bacf43af2": "La versión {version} del proyecto está disponible. Vuelve a compilar la app de iOS para actualizarla.",
+  "cebd54a3aeee9c81": "Buscar versiones del proyecto.",
+  "597959140a70af67": "Ver actualizaciones",
+  "d831ce734e25390c": "Actualización del servidor disponible",
+  "b7227d65cab2a0f9": "Hay actualizaciones para {count} servidores.",
+  "7e0109082514e973": "Contacta con un administrador para actualizar los servidores que no puedes gestionar."
 }

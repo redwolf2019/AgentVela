@@ -4,16 +4,20 @@ AgentVela checks and installs updates directly from [`redwolf2019/AgentVela`](ht
 
 ## Automatic checks & mirror priority
 
-In packaged/release builds, Desktop, Server, and Android check `release-manifest.json` automatically 15 seconds after startup and every 4 hours afterward (disabled in source/dev runs, under `T3CODE_DISABLE_AUTO_UPDATE=1`, or when `ManagedPolicy` disables updates).
+Desktop and mobile release builds start checking 15 seconds after startup, then check every 6 hours. Newly connected, enabled servers are checked too; disconnected servers are not woken or reconnected. Mobile checks pause in the background and catch up once overdue on return. Desktop checks continue while its process runs, with overdue checks caught up on focus. Server processes also check every 6 hours independently.
 
-All surfaces pick the release feed base URL in strict fail-closed precedence:
+Available versions produce dismissible tips: one for the client and one combining servers. Tips open the existing client update page or environment list; iOS opens the release notes. As long as an update remains available, the same object can remind you again after 6 hours. Reminder times survive client restarts. Closing a tip does not disable later reminders. Read-only users can see server update information, while installing still requires maintenance permission.
+
+Automatic checks never download, install, or restart anything. Failures stay quiet and retry next cycle, preserving versions already confirmed from the same feed. Manual checks show errors. Checks remain disabled in source/dev builds and honor existing opt-out and managed-policy settings. Relay updates are outside this mechanism.
+
+Desktop and Server pick the release feed base URL in strict fail-closed precedence:
 
 1. Enterprise `ManagedPolicy` (`limits.updates.feedUrl`)
 2. `T3CODE_RELEASE_BASE_URL` environment variable
-3. Custom **Update mirror** configured in Desktop Settings, Server Settings, or Mobile Settings → About
+3. Custom **Update mirror** configured in Desktop Settings or Server Settings
 4. Default: `https://github.com/redwolf2019/AgentVela/releases`
 
-If an override is invalid, update checks stop cleanly with an error rather than falling back to the default origin.
+Mobile uses the update mirror configured in Settings → About, or the default GitHub Releases feed. If an override is invalid, checks stop rather than falling back to a different origin.
 
 ## Before you update
 
@@ -51,4 +55,4 @@ For a server you started by hand, stop it and start it again afterwards with you
 ## Mobile updates
 
 - **Android (`arm64-v8a` APK):** Open **Settings → About → Updates** to check `release-manifest.json`, download and SHA-256-verify the signed APK, and launch Android's package installer (you will be guided to grant **Install unknown apps** once if needed). You can also configure a custom **Update mirror** there. Android background checks never download APKs automatically.
-- **iOS:** Automated GitHub Release updates and Expo OTA are disabled on iOS; update iOS builds from your local Xcode build environment. From **Settings → Environments**, both Android and iOS can check and trigger remote server and provider updates on connected hosts.
+- **iOS:** Checks compare the installed app version with the project’s stable release. A newer version prompts you to rebuild the iOS app and opens the release notes; it does not offer an iOS download or enable Expo OTA. Update from your local Xcode build environment. From **Settings → Environments**, both Android and iOS can check and trigger remote server and provider updates on connected hosts.

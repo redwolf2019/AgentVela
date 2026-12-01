@@ -5612,5 +5612,12 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "4e9ac4b50120c476": "Visa versionsinformation",
+  "6f07893bacf43af2": "Projektversion {version} är tillgänglig. Bygg om iOS-appen för att uppdatera.",
+  "cebd54a3aeee9c81": "Sök efter nya projektversioner.",
+  "597959140a70af67": "Visa uppdateringar",
+  "d831ce734e25390c": "Serveruppdatering tillgänglig",
+  "b7227d65cab2a0f9": "Uppdateringar är tillgängliga för {count} servrar.",
+  "7e0109082514e973": "Kontakta en administratör för att uppdatera servrar som du inte kan hantera."
 }

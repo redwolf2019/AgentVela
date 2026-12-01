@@ -1,79 +1,67 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { AppState } from "react-native";
-
-vi.mock("../../persistence/imperative", () => ({
-  loadPreferences: vi.fn(async () => ({})),
-}));
-
+import { ReleaseNotifications } from "@t3tools/client-runtime/release-notifications";
+import {
+  UpdateReminderLedger,
+  UPDATE_CHECK_INTERVAL_MS,
+} from "@t3tools/client-runtime/update-checks";
 import { installAppUpdateChecks, isAppUpdateCheckAvailable } from "./app-updates";
 
 vi.mock("react-native", () => ({
   Platform: { OS: "android" },
-  AppState: {
-    currentState: "active",
-    addEventListener: vi.fn(() => ({ remove: vi.fn() })),
-  },
+  AppState: { currentState: "active", addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
 }));
 
-describe("app-updates", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
+it("checks iOS and Android release builds", () => {
+  expect(isAppUpdateCheckAvailable("android")).toBe(true);
+  expect(isAppUpdateCheckAvailable("ios")).toBe(true);
+  expect(isAppUpdateCheckAvailable("web")).toBe(false);
+});
 
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it("enables update checks on Android release builds only", () => {
-    expect(isAppUpdateCheckAvailable("android")).toBe(true);
-    expect(isAppUpdateCheckAvailable("ios")).toBe(false);
-  });
-
-  it("runs a delayed startup check and re-checks after 4 hours in the background", async () => {
+it("pauses native checks in the background and performs one overdue check on activation", async () => {
+  vi.useFakeTimers();
+  try {
     let listener: ((state: string) => void) | undefined;
     const remove = vi.fn();
-    vi.mocked(AppState.addEventListener).mockImplementation((_type, fn) => {
-      listener = fn as (state: string) => void;
+    vi.mocked(AppState.addEventListener).mockImplementation((_event, visit) => {
+      listener = visit as (state: string) => void;
       return { remove };
     });
-
-    let currentMs = 1_000_000;
-    const runCheck = vi.fn(async () => {});
-    const dispose = installAppUpdateChecks({
-      isAvailable: () => true,
-      now: () => currentMs,
-      runCheck,
-      startupDelayMs: 15_000,
-      foregroundRecheckAfterMs: 4 * 60 * 60 * 1000,
-    });
-
-    expect(runCheck).not.toHaveBeenCalled();
+    const check = vi.fn(async () => null);
+    const controller = new ReleaseNotifications(
+      new UpdateReminderLedger({ getItem: () => null, setItem: () => {} }),
+      () => true,
+      false,
+    );
+    controller.sync([
+      {
+        id: "client",
+        group: "client",
+        label: "App",
+        currentVersion: "1.0.0",
+        latestVersion: null,
+        source: "default",
+        check,
+      },
+    ]);
+    const dispose = installAppUpdateChecks(controller);
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(runCheck).toHaveBeenCalledTimes(1);
-
+    expect(check).toHaveBeenCalledOnce();
     listener?.("background");
-    currentMs += 60 * 60 * 1000;
+    await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL_MS);
+    expect(check).toHaveBeenCalledOnce();
     listener?.("active");
-    expect(runCheck).toHaveBeenCalledTimes(1);
-
-    listener?.("background");
-    currentMs += 4 * 60 * 60 * 1000;
-    listener?.("active");
-    expect(runCheck).toHaveBeenCalledTimes(2);
-
+    await vi.advanceTimersByTimeAsync(0);
+    expect(check).toHaveBeenCalledTimes(2);
     dispose();
     expect(remove).toHaveBeenCalledOnce();
-  });
-
-  it("returns a no-op disposer when unavailable", () => {
-    const runCheck = vi.fn(async () => {});
-    const dispose = installAppUpdateChecks({
-      isAvailable: () => false,
-      runCheck,
-    });
-    vi.advanceTimersByTime(60_000);
-    dispose();
-    expect(runCheck).not.toHaveBeenCalled();
-  });
+    const stopAgain = installAppUpdateChecks(controller);
+    await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL_MS);
+    expect(check).toHaveBeenCalledTimes(3);
+    stopAgain();
+    controller.setActive(false);
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
 });

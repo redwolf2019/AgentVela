@@ -2,7 +2,7 @@
 
 ## Release monitoring & mirror resolution
 
-[`ServerReleaseMonitor`](../../apps/server/src/cloud/serverReleaseMonitor.ts) checks `<base>/latest/download/release-manifest.json` 15 seconds after server startup and every 4 hours thereafter (skipping dev builds, `T3CODE_DISABLE_AUTO_UPDATE=1`, or `ManagedPolicy.limits.updates.mode === "off"`). Manual checks via `server.checkForUpdate` share the same single-flight lock and respect the same fail-closed mirror precedence:
+[`ServerReleaseMonitor`](../../apps/server/src/cloud/serverReleaseMonitor.ts) checks `<base>/latest/download/release-manifest.json` 15 seconds after server startup and every 6 hours thereafter (skipping dev builds, `T3CODE_DISABLE_AUTO_UPDATE=1`, or `ManagedPolicy.limits.updates.mode === "off"`). Manual checks via `server.checkForUpdate` share the same single-flight lock and respect the same fail-closed mirror precedence:
 
 1. `ManagedPolicy.limits.updates.feedUrl`
 2. `T3CODE_RELEASE_BASE_URL`

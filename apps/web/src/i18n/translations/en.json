@@ -12886,5 +12886,9 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "d831ce734e25390c": "Server update available",
+  "b7227d65cab2a0f9": "Updates are available for {count} servers.",
+  "7e0109082514e973": "Contact an administrator to update servers you cannot manage.",
+  "597959140a70af67": "View updates"
 }

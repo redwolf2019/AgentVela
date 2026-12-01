@@ -98,29 +98,42 @@ function toFailureMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-async function fetchManifestWithTimeout(url: string, fetchImpl: typeof fetch): Promise<Response> {
+async function fetchManifestWithTimeout(
+  url: string,
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+) {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
   const timer = setTimeout(() => controller.abort(), MANIFEST_TIMEOUT_MS);
   try {
-    return await fetchImpl(url, {
+    const response = await fetchImpl(url, {
       signal: controller.signal,
       headers: { Accept: "application/json" },
     });
+    return { ok: response.ok, status: response.status, body: await response.text() };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
 export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}) {
   const platform = deps.platform ?? Platform.OS;
-  const currentVersion = deps.currentVersion ?? Constants.expoConfig?.version ?? "0.0.0";
+  const currentVersion =
+    deps.currentVersion ??
+    Application.nativeApplicationVersion ??
+    Constants.expoConfig?.version ??
+    "0.0.0";
   const currentVersionCode =
     deps.currentVersionCode !== undefined ? deps.currentVersionCode : readNativeVersionCode();
   const fetchImpl = deps.fetchImpl ?? fetch;
   const now = deps.now ?? Date.now;
   const getNative = () =>
     deps.nativeModule !== undefined ? deps.nativeModule : defaultNativeModule();
-  const supported = platform === "android";
+  const supported = platform === "android" || platform === "ios";
 
   let state: AndroidReleaseUpdateState = {
     supported,
@@ -138,6 +151,10 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
     errorMessage: null,
   };
   let checkInFlight: Promise<AndroidReleaseUpdateState> | null = null;
+  let checkSource: string | null = null;
+  let releaseSource: string | null = null;
+  let checkController: AbortController | null = null;
+  let checkGeneration = 0;
   let downloadInFlight: Promise<AndroidReleaseUpdateState> | null = null;
   const listeners = new Set<() => void>();
 
@@ -157,17 +174,34 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
   const checkForUpdate = async (options?: {
     readonly userMirrorUrl?: string | null;
     readonly force?: boolean;
+    readonly signal?: AbortSignal;
   }): Promise<AndroidReleaseUpdateState> => {
-    if (!supported) return state;
-    if (checkInFlight) return checkInFlight;
+    if (!supported || options?.signal?.aborted) return state;
+    const resolvedBase = resolveEffectiveReleaseBaseUrl({
+      userMirrorUrl: options?.userMirrorUrl ?? null,
+    });
+    const source = resolvedBase.ok ? resolvedBase.url : null;
+    if (checkInFlight && checkSource === source && !checkController?.signal.aborted)
+      return checkInFlight;
     if (state.status === "downloading" || state.status === "installing") return state;
+    if (releaseSource !== source) {
+      invalidateCache();
+      releaseSource = source;
+    }
+    checkController?.abort();
+    const controller = new AbortController();
+    const generation = ++checkGeneration;
+    checkController = controller;
+    checkSource = source;
+    const abort = () => controller.abort();
+    options?.signal?.addEventListener("abort", abort, { once: true });
+    const signal = controller.signal;
+    const publish = (patch: Partial<AndroidReleaseUpdateState>) =>
+      generation === checkGeneration && !signal.aborted ? setState(patch) : state;
 
     const run = async (): Promise<AndroidReleaseUpdateState> => {
-      const resolvedBase = resolveEffectiveReleaseBaseUrl({
-        userMirrorUrl: options?.userMirrorUrl ?? null,
-      });
       if (!resolvedBase.ok) {
-        return setState({
+        return publish({
           status: "error",
           errorMessage:
             resolvedBase.reason === "disabled"
@@ -176,7 +210,7 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
         });
       }
 
-      setState({ status: "checking", errorMessage: null });
+      publish({ status: "checking", errorMessage: null });
       const manifestUrls = resolveReleaseManifestUrls(resolvedBase.url);
       let matchedUrl: string | undefined;
       let parsedManifest: ReturnType<typeof parseReleaseManifestJson> | null = null;
@@ -184,7 +218,7 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
 
       for (const candidateUrl of manifestUrls) {
         try {
-          const response = await fetchManifestWithTimeout(candidateUrl, fetchImpl);
+          const response = await fetchManifestWithTimeout(candidateUrl, fetchImpl, signal);
           if (!response.ok) {
             lastError = new Error(
               m(
@@ -193,7 +227,7 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
             );
             continue;
           }
-          const parsed = parseReleaseManifestJson(await response.text());
+          const parsed = parseReleaseManifestJson(response.body);
           if (!parsed.ok) {
             lastError = new Error(m(msg("Release manifest is invalid.")));
             continue;
@@ -202,12 +236,23 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
           parsedManifest = parsed;
           break;
         } catch (error) {
+          if (signal.aborted) {
+            if (generation === checkGeneration)
+              setState({
+                status: state.downloadedFilePath
+                  ? "downloaded"
+                  : state.availableVersion
+                    ? "available"
+                    : "idle",
+              });
+            return state;
+          }
           lastError = error;
         }
       }
 
       if (!parsedManifest || !parsedManifest.ok) {
-        return setState({
+        return publish({
           status: "error",
           checkedAt: now(),
           errorMessage: toFailureMessage(lastError, m(msg("Could not check for updates."))),
@@ -217,11 +262,20 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
       const manifest = parsedManifest.manifest;
       const asset = manifest.android["arm64-v8a"];
       const newerSemver = isNewerStableVersion(manifest.version, currentVersion);
+      if (platform === "ios" && newerSemver) {
+        return publish({
+          status: "available",
+          availableVersion: manifest.version,
+          releaseNotes: manifest.notes ?? null,
+          checkedAt: now(),
+          errorMessage: null,
+        });
+      }
       const newerCode =
         currentVersionCode === null || manifest.androidVersionCode > currentVersionCode;
 
       if (!asset || !newerSemver || !newerCode) {
-        return setState({
+        return publish({
           status: "up-to-date",
           availableVersion: null,
           releaseNotes: null,
@@ -249,7 +303,7 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
           ? state.downloadedFilePath
           : null;
 
-      return setState({
+      return publish({
         status: keepDownloadedPath ? "downloaded" : "available",
         availableVersion: manifest.version,
         releaseNotes: manifest.notes ?? null,
@@ -264,13 +318,14 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
     };
 
     checkInFlight = run().finally(() => {
-      checkInFlight = null;
+      options?.signal?.removeEventListener("abort", abort);
+      if (generation === checkGeneration) checkInFlight = null;
     });
     return checkInFlight;
   };
 
   const downloadUpdate = async (): Promise<AndroidReleaseUpdateState> => {
-    if (!supported) return state;
+    if (platform !== "android") return state;
     if (downloadInFlight) return downloadInFlight;
     const asset = state.asset;
     const downloadUrl = state.downloadUrl;
@@ -329,7 +384,7 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
   };
 
   const installDownloadedUpdate = async (): Promise<AndroidInstallOutcome> => {
-    if (!supported || !state.downloadedFilePath) {
+    if (platform !== "android" || !state.downloadedFilePath) {
       return { outcome: "failed", errorMessage: m(msg("No downloaded APK is ready to install.")) };
     }
     const native = getNative();
@@ -361,6 +416,11 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
 
   const invalidateCache = () => {
     if (state.status === "downloading" || state.status === "installing") return;
+    checkController?.abort();
+    checkGeneration++;
+    checkInFlight = null;
+    checkSource = null;
+    releaseSource = null;
     setState({
       status: "idle",
       availableVersion: null,
@@ -377,6 +437,7 @@ export function createAndroidReleaseUpdater(deps: AndroidReleaseUpdaterDeps = {}
 
   return {
     getState: () => state,
+    getReleaseSource: () => releaseSource,
     subscribe,
     checkForUpdate,
     downloadUpdate,
