@@ -13,12 +13,12 @@ import { ComposerBanner } from "./ComposerBanner";
 
 const SNIPPET_MAX_CHARS = 90;
 
-// Deleting the last entry closes the menu before the held key stops repeating.
-function suppressHeldBackspace(composerForm: HTMLFormElement | null) {
+// A stash action can close the menu before the held key stops repeating.
+function suppressHeldKey(key: "Backspace" | "Enter", composerForm: HTMLFormElement | null) {
   const heldKey = new AbortController();
   const capture = { capture: true, signal: heldKey.signal };
-  const onBackspace = (event: KeyboardEvent) => {
-    if (event.key !== "Backspace") return;
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key !== key) return;
     // A fresh press also clears the listener if the browser missed the keyup.
     if (event.type === "keyup" || !event.repeat) {
       heldKey.abort();
@@ -28,8 +28,9 @@ function suppressHeldBackspace(composerForm: HTMLFormElement | null) {
     event.preventDefault();
     event.stopPropagation();
   };
-  window.addEventListener("keydown", onBackspace, capture);
-  window.addEventListener("keyup", onBackspace, capture);
+  window.addEventListener("keydown", onKey, capture);
+  window.addEventListener("keyup", onKey, capture);
+  window.addEventListener("blur", () => heldKey.abort(), { signal: heldKey.signal });
 }
 
 function missingImageCount(entry: PromptStashEntry): number {
@@ -160,6 +161,8 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
       if (!highlightedEntry) return;
       event.preventDefault();
       event.stopPropagation();
+      if (event.repeat) return;
+      suppressHeldKey("Enter", composerFormRef.current);
       onRestore(highlightedEntry);
       return;
     }
@@ -168,7 +171,7 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return;
-      suppressHeldBackspace(composerFormRef.current);
+      suppressHeldKey("Backspace", composerFormRef.current);
       onDelete(highlightedEntry);
     }
   });

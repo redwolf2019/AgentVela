@@ -194,3 +194,15 @@ it("restores the highlighted prompt on Enter from the stash badge while keeping 
   await expect.element(stash()).not.toBeInTheDocument();
   await expect.element(editor()).toHaveValue("second prompt");
 });
+
+it("keeps a held Enter from changing the prompt it restored", async () => {
+  await using _screen = await render(<Composer />);
+  await focus(editor().element());
+  await expect.element(stash()).toBeInTheDocument();
+
+  await press("{Enter>3/}");
+  await expect.element(stash()).not.toBeInTheDocument();
+  await expect.element(editor()).toHaveValue("first prompt");
+  await press("{Enter}");
+  await expect.element(editor()).toHaveValue("first prompt\n");
+});
