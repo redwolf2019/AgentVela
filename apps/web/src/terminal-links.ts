@@ -1,3 +1,4 @@
+import { scriptPunctuationAfterAscii } from "@t3tools/shared/markdownLinks";
 import { parseFileUrlHref, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { isMacPlatform } from "./lib/utils";
 
@@ -113,7 +114,10 @@ const OPENER_BY_CLOSER = new Map([
 ]);
 const OPENERS = new Set(OPENER_BY_CLOSER.values());
 
-function trimClosingDelimiters(value: string, emphasis = ""): string {
+function trimClosingDelimiters(rawValue: string, emphasis = ""): string {
+  // A URL or path that is ASCII up to a full-width mark ends there, as the chat renderer ends it.
+  const stop = scriptPunctuationAfterAscii(rawValue);
+  const value = stop > 0 ? rawValue.slice(0, stop) : rawValue;
   const unpunctuated = value.replace(TRAILING_PUNCTUATION_PATTERN, "");
   const closesEmphasis = emphasis.length > 0 && unpunctuated.endsWith(emphasis);
   const output = closesEmphasis
