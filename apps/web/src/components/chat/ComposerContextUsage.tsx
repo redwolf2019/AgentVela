@@ -3,9 +3,9 @@ import { deriveContextWindowDisplay } from "@t3tools/client-runtime/state/contex
 import { contextWindowCopy } from "@t3tools/client-runtime/state/context-window-copy";
 import type { ModelSelection, ScopedThreadRef } from "@t3tools/contracts";
 
+import { cn } from "../../lib/utils";
 import { useQuietThreadProjection } from "../../state/entities";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
-import { ComposerControl } from "./ComposerControl";
 
 export function ComposerContextUsage(props: {
   readonly threadRef: ScopedThreadRef | null;
@@ -17,11 +17,16 @@ export function ComposerContextUsage(props: {
   const messages = useMessages();
   const display = deriveContextWindowDisplay(thread?.projection ?? null, props.selection);
   const copy = contextWindowCopy(display, locale, messages);
+  const percentage = display.usage?.usedPercentage ?? 0;
   return (
-    <div className="flex min-h-8 items-center justify-end px-2 pointer-coarse:min-h-11">
+    <div data-composer-context-usage="" className="relative z-10 w-full">
       <Popover>
-        <PopoverTrigger render={<ComposerControl size="xs" />}>
-          <span className="tabular-nums">{copy.label}</span>
+        <PopoverTrigger
+          render={<button type="button" />}
+          aria-label={copy.label}
+          className="group flex h-6 w-full cursor-pointer items-end outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11"
+        >
+          <ContextUsageBar percentage={percentage} />
         </PopoverTrigger>
         <PopoverPopup side="top" width="sm" touchBackdrop>
           <div className="flex flex-col gap-3">
@@ -34,5 +39,28 @@ export function ComposerContextUsage(props: {
         </PopoverPopup>
       </Popover>
     </div>
+  );
+}
+
+function ContextUsageBar({ percentage }: { readonly percentage: number }) {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 inset-x-(--chat-composer-drawer-inset) -z-1 hidden bg-(--chat-composer-glass-surface)/(--glass-opacity) backdrop-blur-(--glass-blur) backdrop-saturate-(--glass-saturation) group-has-data-[composer-banner-surface=attached]/composer-surface:block"
+      />
+      <span
+        aria-hidden="true"
+        className="h-[3px] w-full overflow-hidden rounded-full bg-muted-foreground/30 group-hover:bg-muted-foreground/40 dark:bg-muted-foreground/20"
+      >
+        <span
+          className={cn(
+            "block h-full",
+            percentage >= 90 ? "bg-error" : percentage >= 80 ? "bg-warning" : "bg-muted-foreground",
+          )}
+          style={{ width: `${percentage}%` }}
+        />
+      </span>
+    </>
   );
 }

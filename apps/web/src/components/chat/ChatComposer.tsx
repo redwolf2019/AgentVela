@@ -3876,6 +3876,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         />
       ) : null}
       <div className="relative">
+        <ComposerContextUsage
+          threadRef={draftId ? null : routeThreadRef}
+          selection={selectedModelSelection}
+        />
         <ComposerSurface.Main
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
@@ -4330,10 +4334,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           </div>
         </ComposerSurface.Main>
       </div>
-      <ComposerContextUsage
-        threadRef={draftId ? null : routeThreadRef}
-        selection={selectedModelSelection}
-      />
     </form>
   );
 });

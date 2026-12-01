@@ -1,14 +1,14 @@
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { deriveContextWindowDisplay } from "@t3tools/client-runtime/state/context-window";
 import { contextWindowCopy } from "@t3tools/client-runtime/state/context-window-copy";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 
-import { ComposerInlineControl } from "../../components/ComposerToolbar";
 import { AppText } from "../../components/ui/AppText";
 import { FitSheet } from "../../components/ui/FitSheet";
 import { Sheet } from "../../components/ui/Sheet";
+import { cn } from "../../lib/cn";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 
 export function ComposerContextUsage(props: { readonly thread: EnvironmentThreadShell | null }) {
@@ -27,24 +27,45 @@ export function ComposerContextUsage(props: { readonly thread: EnvironmentThread
     props.thread?.modelSelection,
   );
   const copy = contextWindowCopy(display, locale, messages);
+  const percentage = display.usage?.usedPercentage ?? 0;
   return (
-    <View className="flex-row justify-end">
-      <ComposerInlineControl
-        label={copy.label}
-        showChevron={false}
+    <>
+      <Pressable
+        accessibilityLabel={copy.label}
         accessibilityHint={gt("View context usage")}
+        accessibilityRole="button"
+        className="h-11 w-full justify-end"
         onPress={() => setOpen(true)}
-      />
-      {open ? (
-        <Sheet title={gt("Context window")} onClose={() => setOpen(false)}>
-          <FitSheet header={null}>
-            <AppText className="text-base text-foreground">{copy.detail}</AppText>
-            <AppText className="text-sm text-foreground-muted">
-              {gt("Latest reported usage. Unsent text is not included.")}
-            </AppText>
-          </FitSheet>
-        </Sheet>
-      ) : null}
-    </View>
+      >
+        <View className="h-[3px] w-full overflow-hidden rounded-full bg-foreground-muted/20">
+          <View
+            className={cn(
+              "h-full",
+              percentage >= 90
+                ? "bg-danger-foreground"
+                : percentage >= 80
+                  ? "bg-warning-foreground"
+                  : "bg-foreground-muted",
+            )}
+            style={{ width: `${percentage}%` }}
+          />
+        </View>
+      </Pressable>
+      {open ? <ContextUsageDetails detail={copy.detail} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function ContextUsageDetails(props: { readonly detail: string; readonly onClose: () => void }) {
+  const gt = useGT();
+  return (
+    <Sheet title={gt("Context window")} onClose={props.onClose}>
+      <FitSheet header={null}>
+        <AppText className="text-base text-foreground">{props.detail}</AppText>
+        <AppText className="text-sm text-foreground-muted">
+          {gt("Latest reported usage. Unsent text is not included.")}
+        </AppText>
+      </FitSheet>
+    </Sheet>
   );
 }

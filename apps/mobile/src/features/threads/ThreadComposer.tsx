@@ -773,6 +773,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
+        <ComposerContextUsage thread={props.isDraft ? null : props.selectedThread} />
         <ComposerSurface
           animateLayout={false}
           style={{
@@ -1127,7 +1128,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             </ComposerDictationToolbar>
           </Animated.View>
         </ComposerSurface>
-        <ComposerContextUsage thread={props.isDraft ? null : props.selectedThread} />
 
         {props.connectionState === "connected" && operateDenied ? (
           <Text className="pt-2 text-xs text-foreground-muted">
