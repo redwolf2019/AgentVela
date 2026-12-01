@@ -22,6 +22,8 @@ A scan enumerates current files before consulting its cache. Cached normalized r
 
 JSON projection excludes prompt and tool content. JSONL is streamed with a 512 KiB selected-metadata limit per line; SQLite uses read-only worker connections and pages. Antigravity metadata is limited to 64 MiB per row. Invalid, oversized or unreadable data produces incomplete coverage. Cancellation stops later pages and closes the worker; an in-flight native SQLite query may need to finish before worker termination completes.
 
+Antigravity reads generation metadata before steps, reusing model names by numeric model ID within that database scan. Missing or conflicting mappings retain `antigravity-model-<id>`. The lookup stores at most 1,024 IDs and ignores names beyond the 256-character wire limit. Name resolution does not establish request identity or change token counts.
+
 Token channels are disjoint: uncached input, cached input, cache creation and output. Reasoning is a subset of output. Missing timestamps remain undated rather than using file modification time. Pricing never uses a transcript's reported cost. Missing prices return an unpriced record, including multi-call aggregates that cross a context-tier threshold without individual request sizes.
 
 The price service downloads only the two fixed public GitHub URLs, refuses redirects, limits each attempt to ten seconds and 16 MiB, and serializes concurrent refreshes. It caches validated prices under the server state directory. No usage data is part of either request. Keep these constraints when porting upstream parsers or UI; upstream vendor quota polling and SDK-driven discovery remain excluded.

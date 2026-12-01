@@ -175,3 +175,75 @@ it("reads Antigravity native aliases and timestamps without a CLI or date guesse
   );
   expect(undated).toMatchObject({ timestampMs: null, dedupeKey: null });
 });
+
+it.each([
+  {
+    names: [["gemini-4-neon"], ["claude-opus-4-6"]],
+    expected: ["gemini-4-neon", "claude-opus-4-6"],
+  },
+  { names: [["gemini-4-neon", "gemini-4-hydrogen"]], expected: ["antigravity-model-1532"] },
+  { names: [[]], expected: ["antigravity-model-1532"] },
+  { names: [null], expected: ["antigravity-model-1532"] },
+  { names: [["gemini-" + "x".repeat(256)]], expected: ["antigravity-model-1532"] },
+])(
+  "resolves unnamed Antigravity steps only from unambiguous database-local models: $names",
+  async ({ names, expected }) => {
+    await using temp = await fixture();
+    for (const [index, models] of names.entries()) {
+      const db = new NodeSqlite.DatabaseSync(NodePath.join(temp.root, `${index}.db`));
+      try {
+        db.exec("CREATE TABLE steps (metadata BLOB)");
+        if (models !== null) {
+          db.exec("CREATE TABLE gen_metadata (data BLOB)");
+          for (const model of models)
+            db.prepare("INSERT INTO gen_metadata VALUES (?)").run(
+              new Uint8Array(bytes(1, [...number(3, 1532), ...text(19, model)])),
+            );
+        }
+        db.prepare("INSERT INTO steps VALUES (?)").run(
+          new Uint8Array([
+            ...bytes(8, number(1, 1793534400)),
+            ...bytes(9, [...number(1, 1532), ...number(2, 10), ...text(11, `step-${index}`)]),
+          ]),
+        );
+      } finally {
+        db.close();
+      }
+    }
+    const chunks = await Array.fromAsync(
+      scanLocalUsage(
+        [{ provider: "antigravity", root: temp.root, instanceIds: ["ag"], kind: "antigravity" }],
+        range,
+        context(),
+      ),
+    );
+    const records = chunks.flatMap((chunk) => (chunk._tag === "records" ? chunk.records : []));
+    expect(records.map((record) => record.model).sort()).toEqual([...expected].sort());
+    expect(records.map((record) => record.totals.uncachedInputTokens)).toEqual(
+      expected.map(() => 10),
+    );
+  },
+);
+
+it("bounds Antigravity model lookups without dropping usage or forgetting conflicts", () => {
+  const models = new Map(Array.from({ length: 1024 }, (_, id) => [id, "gemini-4-neon"]));
+  for (const modelId of [1, 1532])
+    parseAntigravityMetadata(
+      new Uint8Array(bytes(1, [...number(3, modelId), ...text(19, "gemini-4-hydrogen")])),
+      false,
+      "session",
+      models,
+    );
+  const [record] = parseAntigravityMetadata(
+    new Uint8Array(bytes(9, [...number(1, 1532), ...number(2, 10)])),
+    true,
+    "session",
+    models,
+  );
+  expect(record).toMatchObject({
+    model: "antigravity-model-1532",
+    totals: { uncachedInputTokens: 10 },
+  });
+  expect(models.size).toBe(1024);
+  expect(models.get(1)).toBeNull();
+});

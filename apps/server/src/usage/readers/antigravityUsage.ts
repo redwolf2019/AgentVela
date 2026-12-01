@@ -9,6 +9,7 @@ function metadataPages(
   sql: SqlClient.SqlClient,
   table: "gen_metadata" | "steps",
   sessionId: string,
+  models: Map<number, string | null>,
 ) {
   const column = table === "steps" ? "metadata" : "data";
   return Stream.unfold(Number.MIN_SAFE_INTEGER, (after) =>
@@ -26,7 +27,12 @@ function metadataPages(
             parsed =
               row.data instanceof Uint8Array
                 ? {
-                    records: parseAntigravityMetadata(row.data, table === "steps", sessionId),
+                    records: parseAntigravityMetadata(
+                      row.data,
+                      table === "steps",
+                      sessionId,
+                      models,
+                    ),
                     malformed: 0,
                   }
                 : { records: [], malformed: row.size === null && table === "steps" ? 0 : 1 };
@@ -51,9 +57,10 @@ export function antigravityDatabase(path: string, sessionId: string) {
       );
       if (!tables.has("gen_metadata") && !tables.has("steps"))
         return Stream.succeed({ records: [], malformed: 1 } satisfies ParsedUsage);
+      const models = new Map<number, string | null>();
       return Stream.fromIterable(
         (["gen_metadata", "steps"] as const).filter((table) => tables.has(table)),
-      ).pipe(Stream.flatMap((table) => metadataPages(sql, table, sessionId)));
+      ).pipe(Stream.flatMap((table) => metadataPages(sql, table, sessionId, models)));
     }),
   ).pipe(
     Stream.provide(NodeSqliteClient.layer({ filename: path, readonly: true, writerWorker: true })),

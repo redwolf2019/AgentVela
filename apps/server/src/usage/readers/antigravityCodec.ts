@@ -1,6 +1,8 @@
 import { totalTokens, type UsageRecord } from "../usageRecord.ts";
 type FieldValue = number | bigint | Uint8Array;
 type Fields = Map<number, FieldValue[]>;
+const MAX_MODEL_NAMES = 1024;
+const MAX_MODEL_NAME_LENGTH = 256;
 
 function fields(bytes: Uint8Array): Fields {
   let offset = 0;
@@ -99,6 +101,21 @@ interface Metadata {
   usages: Fields[];
 }
 
+function rememberModel(models: Map<number, string | null>, entry: Metadata) {
+  if (
+    !entry.modelId ||
+    !entry.model ||
+    entry.model.length > MAX_MODEL_NAME_LENGTH ||
+    (models.size >= MAX_MODEL_NAMES && !models.has(entry.modelId))
+  )
+    return;
+  const previous = models.get(entry.modelId);
+  models.set(
+    entry.modelId,
+    previous === undefined || previous === entry.model ? entry.model : null,
+  );
+}
+
 function metadata(bytes: Uint8Array, step: boolean): Metadata {
   const root = fields(bytes);
   if (!step && bytesAt(root, 1) === undefined) {
@@ -131,12 +148,15 @@ export function parseAntigravityMetadata(
   bytes: Uint8Array,
   step: boolean,
   sessionId: string,
+  models?: Map<number, string | null>,
 ): readonly UsageRecord[] {
   const entry = metadata(bytes, step);
+  if (!step && models !== undefined) rememberModel(models, entry);
   return entry.usages.flatMap((usage) => {
     const modelId = numberAt(usage, 1) || entry.modelId;
     const model =
       (modelId === 0 || modelId === entry.modelId ? entry.model : "") ||
+      (step ? models?.get(modelId) : "") ||
       (modelId ? `antigravity-model-${modelId}` : "antigravity-unknown");
     const outputTokens = Math.max(numberAt(usage, 3), numberAt(usage, 9) + numberAt(usage, 10));
     const totals = {
