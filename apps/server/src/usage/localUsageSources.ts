@@ -16,6 +16,8 @@ export interface LocalUsageSourcePlan {
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 const object = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+const sourceKey = (provider: string, root: string | null) =>
+  `${provider.length}:${provider}${root ?? ""}`;
 
 function piDirectories(
   config: Record<string, unknown>,
@@ -116,6 +118,17 @@ function sourceKind(provider: string, root: string | null): LocalUsageSourcePlan
   return provider === "opencode" || provider === "antigravity" ? provider : "transcript";
 }
 
+function defaultCliSources(env: NodeJS.ProcessEnv, home: string, path: Path.Path) {
+  return new Map<string, LocalUsageSourcePlan>(
+    ["codex", "claude"].flatMap((provider) =>
+      rootsFor(provider, {}, env, home, path).map((root) => [
+        sourceKey(provider, root),
+        { provider, root, instanceIds: [], kind: sourceKind(provider, root) },
+      ]),
+    ),
+  );
+}
+
 export const makeLocalUsageSources = Effect.fn("LocalUsageSources.make")(function* (
   stateDir: string,
 ) {
@@ -124,7 +137,7 @@ export const makeLocalUsageSources = Effect.fn("LocalUsageSources.make")(functio
   const hostHome = yield* HostProcess.HomeDirectory;
   const platform = yield* HostProcess.Platform;
   return Effect.fn("LocalUsageSources.resolve")(function* (settings: ServerSettings) {
-    const sources = new Map<string, LocalUsageSourcePlan>();
+    const sources = defaultCliSources(processEnv, hostHome, path);
     for (const [instanceId, instance] of Object.entries(settings.providerInstances)) {
       const environment = yield* mergeProviderInstanceEnvironment(
         instance.environment,
@@ -147,7 +160,7 @@ export const makeLocalUsageSources = Effect.fn("LocalUsageSources.make")(functio
         ]),
       ];
       for (const root of roots.length ? roots : [null]) {
-        const key = `${provider.length}:${provider}${root ?? ""}`;
+        const key = sourceKey(provider, root);
         const previous = sources.get(key);
         sources.set(key, {
           provider,

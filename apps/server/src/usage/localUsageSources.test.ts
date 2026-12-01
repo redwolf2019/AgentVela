@@ -9,6 +9,48 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { makeLocalUsageSources } from "./localUsageSources.ts";
 
+it.effect("discovers terminal history without explicit Codex or Claude instances", () =>
+  Effect.gen(function* () {
+    const sources = yield* makeLocalUsageSources("/state");
+    const plans = yield* sources({
+      ...DEFAULT_SERVER_SETTINGS,
+      providerInstances: {
+        [ProviderInstanceId.make("antigravity")]: {
+          driver: ProviderDriverKind.make("antigravity"),
+          config: {},
+        },
+      },
+    });
+    expect(plans).toEqual(
+      expect.arrayContaining([
+        {
+          provider: "codex",
+          root: "/home/test/.codex/sessions",
+          kind: "transcript",
+          instanceIds: [],
+        },
+        {
+          provider: "codex",
+          root: "/home/test/.codex/archived_sessions",
+          kind: "transcript",
+          instanceIds: [],
+        },
+        {
+          provider: "claude",
+          root: "/home/test/.claude/projects",
+          kind: "transcript",
+          instanceIds: [],
+        },
+      ]),
+    );
+  }).pipe(
+    Effect.provide(NodePath.layerPosix),
+    Effect.provideService(HostProcess.Platform, "linux"),
+    Effect.provideService(HostProcess.HomeDirectory, "/home/test"),
+    Effect.provideService(HostProcess.Environment, {}),
+  ),
+);
+
 it.effect("maps the registered Claude driver to local Claude history", () =>
   Effect.gen(function* () {
     const sources = yield* makeLocalUsageSources("/state");
@@ -21,10 +63,17 @@ it.effect("maps the registered Claude driver to local Claude history", () =>
         },
       },
     });
-    expect(plans.map((plan) => [plan.provider, plan.root, plan.kind])).toEqual([
+    expect(
+      plans
+        .filter((plan) => plan.provider === "claude")
+        .map((plan) => [plan.provider, plan.root, plan.kind]),
+    ).toEqual([
       ["claude", "/home/test/.claude/projects", "transcript"],
       ["claude", "/custom-claude/projects", "transcript"],
     ]);
+    expect(
+      plans.filter((plan) => plan.provider === "claude").map((plan) => plan.instanceIds),
+    ).toEqual([["claudeAgent"], ["claudeAgent"]]);
   }).pipe(
     Effect.provide(NodePath.layerPosix),
     Effect.provideService(HostProcess.Platform, "linux"),
@@ -46,7 +95,7 @@ it.effect("uses the same Windows environment overrides as the agent driver", () 
         },
       },
     });
-    expect(plans.map((plan) => plan.root)).toEqual([
+    expect(plans.filter((plan) => plan.provider === "codex").map((plan) => plan.root)).toEqual([
       "C:\\default\\sessions",
       "C:\\default\\archived_sessions",
       "D:\\custom\\sessions",
@@ -72,7 +121,7 @@ it.effect("reads terminal Pi history as well as a configured session directory",
         },
       },
     });
-    expect(plans.map((plan) => plan.root)).toEqual([
+    expect(plans.filter((plan) => plan.provider === "pi").map((plan) => plan.root)).toEqual([
       "/home/test/.pi/agent/sessions",
       "/custom sessions",
     ]);

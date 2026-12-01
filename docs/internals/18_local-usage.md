@@ -16,6 +16,8 @@ flowchart LR
 
 The server owns file discovery, metadata projection, parser state and the file cache. The shared client owns cross-environment identity groups, time-zone buckets, price application and filters. UI components display those results. Both RPC methods use the existing filesystem-read authorization boundary; they are request streams, not subscriptions.
 
+Source discovery includes the normal Codex and Claude Code CLI history locations independently of explicit provider instances, which store overrides. Configured instances add their directories and are associated with matching default sources. Sources without a configured instance have an empty instance-ID list; discovery never creates provider settings.
+
 Source identities include the persisted environment identity and canonical local directory identity. Native record identities and aliases are hashed independently of the environment so copied records can be deduplicated. Unknown identities are retained with an uncertainty indicator. Never replace this with time proximity or content similarity. Per-environment figures retain each environment's membership in a duplicate group, while the combined total counts the group once.
 
 A scan enumerates current files before consulting its cache. Cached normalized records are reusable only while file identity, size, modification/change times and SQLite WAL metadata match. The in-memory cache is bounded, and interrupted or changing files cannot publish a complete cached read. There is no durable usage ledger. Client previews are explicitly stale and cannot be substituted for an offline or failed environment's fresh result.

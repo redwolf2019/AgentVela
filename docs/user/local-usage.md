@@ -4,6 +4,8 @@ Open **Usage** beside **Issues** in the Desktop sidebar, or select **Usage** in 
 
 Usage reads the agent history still stored on each connected environment, including CLI sessions started outside AgentVela. It does not start an agent or CLI, read a vendor account dashboard, or request subscription quotas. Remote environments return statistics over the existing AgentVela connection. Reading usage requires filesystem read access to that environment.
 
+Codex and Claude Code history is discovered even when no corresponding provider instance has been saved in AgentVela. Configured instances contribute their additional history directories.
+
 ## Read the totals
 
 The default range is seven days. Choose 24 hours, 30 days, 90 days, or all retained records. The chart groups the last 24 hours by hour and other ranges by day, using the viewing device's displayed time zone. Changing devices can move records between dates.
