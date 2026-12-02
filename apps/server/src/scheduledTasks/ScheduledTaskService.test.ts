@@ -1486,3 +1486,118 @@ it.effect("a run interrupted right after it reserves the task does not block the
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
+
+it.effect.each([
+  { status: "completed", expected: "removed", deleted: false },
+  { status: "cancelled", expected: "failed", deleted: false },
+  { status: "completed", expected: "kept", deleted: true },
+] as const)(
+  "a one-time run dispatched before a restart settles after it (turn $status, thread deleted: $deleted)",
+  ({ status, expected, deleted }) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-11-01T07:00:00.000Z"));
+      const projectId = ProjectId.make("project:test");
+      const sent = yield* Ref.make("");
+      const turn = yield* Ref.make<"running" | typeof status>("running");
+      const watched = yield* Deferred.make<void>();
+      const gone = yield* Ref.make(false);
+      const makeLayer = () =>
+        ScheduledTaskService.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              ManagedPolicy.layerTest(),
+              Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+              Layer.mock(ThreadManagementService.ThreadManagementService)({
+                sendToThread: (input) =>
+                  Ref.set(sent, input.messageId).pipe(Effect.as({} as never)),
+                getThreadShell: () =>
+                  Ref.get(gone).pipe(
+                    Effect.map((removed) =>
+                      threadShell(projectId, {
+                        deletedAt: removed ? "2026-11-01T07:02:00.000Z" : null,
+                      }),
+                    ),
+                  ),
+                getProjectThreadRecords: () =>
+                  Effect.gen(function* () {
+                    const run = {
+                      id: "run:1",
+                      status: yield* Ref.get(turn),
+                      rootNodeId: "node:root",
+                    };
+                    const userMessageId = yield* Ref.get(sent);
+                    return {
+                      runs: [{ ...run, userMessageId }],
+                      messages: [{ id: userMessageId, runId: run.id }],
+                      turnItems: [],
+                    } as never;
+                  }),
+                waitForThread: (input) =>
+                  Effect.gen(function* () {
+                    const current = yield* Ref.get(turn);
+                    // The first server stops while the turn is still going.
+                    if (current === "running")
+                      return yield* Deferred.succeed(watched, undefined).pipe(
+                        Effect.andThen(Effect.never),
+                      );
+                    return {
+                      threadId: input.threadId,
+                      run: { id: "run:1", status: current, rootNodeId: "node:root" },
+                      timedOut: false,
+                    } as never;
+                  }),
+              }),
+              Layer.mock(SecretRequests.SecretRequests)({}),
+              Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+                namedProjectsRoot: "/projects",
+                isScratchProject: () => Effect.succeed(false),
+              }),
+              NodeCrypto.layer,
+              Scheduler.layer,
+            ),
+          ),
+        );
+      const id = ScheduledTaskId.make("task:once");
+      yield* Effect.gen(function* () {
+        const service = yield* ScheduledTaskService.ScheduledTaskService;
+        yield* service.upsert({
+          id,
+          title: "Release notes",
+          prompt: "Draft the release notes",
+          enabled: true,
+          schedule: { type: "once", runAt: "2026-11-01T07:01:00.000Z" },
+          projectId,
+          threadId: ThreadId.make("thread:once"),
+          workspaceStrategy: { type: "root" },
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+        });
+        yield* TestClock.adjust("2 minutes");
+        yield* Deferred.await(watched);
+        const [task] = (yield* service.list()).tasks;
+        assert.equal(task?.lastRunStatus, "succeeded");
+      }).pipe(Effect.provide(makeLayer()));
+
+      yield* Ref.set(turn, status);
+      yield* Ref.set(gone, deleted);
+      yield* Effect.gen(function* () {
+        const service = yield* ScheduledTaskService.ScheduledTaskService;
+        yield* TestClock.adjust("1 minute");
+        const tasks = (yield* service.list()).tasks;
+        if (expected === "removed") assert.lengthOf(tasks, 0);
+        else {
+          if (expected === "failed") {
+            assert.equal(tasks[0]?.lastRunStatus, "failed");
+            assert.equal(tasks[0]?.lastRunError, "The run was cancelled.");
+          } else {
+            assert.equal(tasks[0]?.lastRunStatus, "succeeded");
+          }
+          const sql = yield* SqlClient.SqlClient;
+          assert.deepEqual(yield* sql`SELECT pending_outcome_message_id FROM scheduled_tasks`, [
+            { pending_outcome_message_id: null },
+          ]);
+        }
+      }).pipe(Effect.provide(makeLayer()));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
