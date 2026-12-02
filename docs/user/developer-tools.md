@@ -8,7 +8,7 @@ Open **Tools** in the chat header to work with text alongside a thread. The butt
 | JSON               | Format a document with two-space indentation. A syntax error shows its line and column. Formatting preserves large integers and duplicate keys.                         |
 | URL parameters     | Encode or decode a single parameter value, including spaces, Unicode, and embedded URLs.                                                                                |
 | Unix timestamp     | Convert seconds or milliseconds to local time and UTC. To convert back, enter local time as YYYY/MM/DD HH:mm:ss or fill in the six date and time fields.                |
-| UUID v7            | Generate a time-ordered identifier.                                                                                                                                     |
+| UUID v7            | Generate 1–1,000 time-ordered identifiers at once. Copy the batch with one UUID per line.                                                                               |
 | Cron expression    | Enter five fields, from minute through weekday, to preview the next five runs. Select UTC to interpret the expression in UTC. The default is your computer’s time zone. |
 | Text diff          | Paste the original and revised texts, then select **Compare** to see added and removed lines. Indentation counts as a change.                                           |
 | Password generator | Generate 8–128 characters using the selected groups. The default is 24 characters with uppercase letters, lowercase letters, digits, and symbols.                       |

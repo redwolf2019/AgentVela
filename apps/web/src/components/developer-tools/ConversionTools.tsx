@@ -3,6 +3,7 @@ import { SecureRandom } from "effect/crypto";
 import { useGT } from "gt-react";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Input } from "../ui/input";
 import { TextField, useToolResult } from "./ToolFields";
 import {
   base64Text,
@@ -125,17 +126,37 @@ export function CronTool() {
   );
 }
 
+const maxUuidCount = 1000;
+
 export function UuidTool() {
   const gt = useGT();
+  const [quantity, setQuantity] = useToolInput("uuid");
+  const count = Number(quantity);
+  const valid = Number.isInteger(count) && count >= 1 && count <= maxUuidCount;
   const result = useToolResult();
   return (
     <>
+      <label className="grid gap-1 text-sm">
+        {gt("Quantity (1–{max})", { max: maxUuidCount })}
+        <Input
+          type="number"
+          min={1}
+          max={maxUuidCount}
+          value={quantity}
+          aria-invalid={!valid}
+          onChange={(event) => {
+            setQuantity(event.target.value);
+            result.clear();
+          }}
+        />
+      </label>
       <div>
         <Button
           size="sm"
+          disabled={!valid}
           onClick={() =>
             result.run(
-              () => SecureRandom.uuidV7Unsafe(),
+              () => Array.from({ length: count }, () => SecureRandom.uuidV7Unsafe()).join("\n"),
               () => gt("Secure randomness is unavailable."),
             )
           }

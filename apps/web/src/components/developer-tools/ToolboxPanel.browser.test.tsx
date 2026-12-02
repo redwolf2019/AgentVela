@@ -4,6 +4,8 @@ import { ToolboxButton } from "./ToolboxButton";
 import { ToolboxPanel } from "./ToolboxPanel";
 import { useToolbox } from "./toolboxStore";
 
+const uuidV7Pattern = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+
 it("retains drafts across closes and discards passwords when leaving the tool", async () => {
   useToolbox.setState(useToolbox.getInitialState());
   await using screen = await render(
@@ -33,9 +35,7 @@ it("retains drafts across closes and discards passwords when leaving the tool", 
   await choose("UUID v7");
   await screen.getByRole("button", { name: "Generate UUID v7" }).click();
   await vi.waitFor(() =>
-    expect(screen.container.querySelector("pre")?.textContent).toMatch(
-      /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
-    ),
+    expect(screen.container.querySelector("pre")?.textContent).toMatch(uuidV7Pattern),
   );
   await choose("Password generator");
   await expect
@@ -139,4 +139,30 @@ it("ticks only while running and refreshes once while stopped", async () => {
   await expect
     .element(screen.getByRole("textbox", { name: "Unix timestamp" }))
     .toHaveValue("2000000000");
+});
+
+it("generates and copies a bounded batch of UUID v7 identifiers", async () => {
+  useToolbox.setState({ ...useToolbox.getInitialState(), open: true, tool: "uuid" });
+  await using screen = await render(<ToolboxPanel overlay={false} />);
+  const generate = screen.getByRole("button", { name: "Generate UUID v7" });
+  await expect.element(generate).toBeVisible();
+  const quantity = screen.getByRole("spinbutton");
+  await expect.element(quantity).toHaveValue(1);
+  await quantity.fill("1000");
+  await generate.click();
+  const output = screen.getByLabelText("Result").element().textContent ?? "";
+  const ids = output.split("\n");
+  expect(ids).toHaveLength(1000);
+  expect(new Set(ids).size).toBe(1000);
+  for (const id of ids) expect(id).toMatch(uuidV7Pattern);
+  using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  await screen.getByRole("button", { name: "Copy", exact: true }).click();
+  expect(copy).toHaveBeenCalledWith(output);
+  for (const invalid of ["", "0", "-1", "1.5", "1001"]) {
+    await quantity.fill(invalid);
+    await expect.element(generate).toBeDisabled();
+    await expect.element(screen.getByLabelText("Result")).not.toBeInTheDocument();
+  }
+  await quantity.fill("3");
+  await expect.element(generate).toBeEnabled();
 });

@@ -13,7 +13,7 @@ export const toolLabels = {
 };
 export type Tool = keyof typeof toolLabels;
 type InputKey =
-  | Exclude<Tool, "password" | "uuid">
+  | Exclude<Tool, "password">
   | "revised"
   | "zone"
   | "unit"
@@ -31,7 +31,7 @@ export const useToolbox = create<{
   open: boolean;
   tool: Tool;
   drafts: Partial<Record<InputKey, string>>;
-}>(() => ({ open: false, tool: "base64", drafts: {} }));
+}>(() => ({ open: false, tool: "base64", drafts: { uuid: "1" } }));
 
 export function selectTool(tool: Tool) {
   useToolbox.setState((state) => {
