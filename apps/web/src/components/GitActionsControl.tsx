@@ -196,6 +196,7 @@ interface RunGitActionWithToastInput {
   commitMessage?: string;
   onConfirmed?: () => void;
   skipDefaultBranchPrompt?: boolean;
+  expectedBranch?: string;
   statusOverride?: VcsStatusResult | null;
   featureBranch?: boolean;
   filePaths?: string[];
@@ -1205,6 +1206,7 @@ function CheckoutGitActionsControl({
     commitMessage,
     onConfirmed,
     skipDefaultBranchPrompt = false,
+    expectedBranch,
     statusOverride,
     featureBranch = false,
     filePaths,
@@ -1261,6 +1263,7 @@ function CheckoutGitActionsControl({
       action,
       ...(commitMessage ? { commitMessage } : {}),
       ...(featureBranch ? { featureBranch } : {}),
+      ...(expectedBranch !== undefined ? { expectedBranch } : {}),
       ...(filePaths ? { filePaths } : {}),
       ...(owner?.threadId ? { threadId: owner.threadId } : {}),
       ...(owner?.projectId ? { projectId: owner.projectId } : {}),
@@ -1321,7 +1324,8 @@ function CheckoutGitActionsControl({
     if (!pendingDefaultBranchAction || !canWriteSourceControl) return;
     if (featureBranch && (!canCreateFeatureBranch || featureBranchUnavailableReason !== null))
       return;
-    const { action, commitMessage, onConfirmed, filePaths } = pendingDefaultBranchAction;
+    const { action, branchName, commitMessage, onConfirmed, filePaths } =
+      pendingDefaultBranchAction;
     setPendingDefaultBranchAction(null);
     void runGitActionWithToast({
       action,
@@ -1330,6 +1334,7 @@ function CheckoutGitActionsControl({
       ...(filePaths ? { filePaths } : {}),
       featureBranch,
       skipDefaultBranchPrompt: true,
+      expectedBranch: branchName,
     });
   };
 
