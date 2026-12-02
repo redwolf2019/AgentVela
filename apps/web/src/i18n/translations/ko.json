@@ -5920,6 +5920,8 @@
   "ab47f58386924b4f": "Previous",
   "f10926958a2354a6": "Page {page}",
   "7f8cb8174c6d288f": "Next",
+  "3b4a072ce5d8c0fe": "이전 파일",
+  "c512a46e75757c05": "다음 파일",
   "dc8e1f8ad40a7bf8": "Could not open the Git history window.",
   "a0b0123b74a7a83f": "Open Git history in a separate window",
   "c4487a8b20527440": "Git history",

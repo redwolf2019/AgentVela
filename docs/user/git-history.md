@@ -27,6 +27,12 @@ the full message, author, committer, and parent SHAs. Use the **Commits** button
 focus to the selected row. Merge commits compare against their first parent by default.
 **Compare with** lets you select another parent. A repository's first commit compares against an empty tree.
 
+Choose **Expand diff** beside the selected file to open a review window you can move to another
+monitor. Use the file list to jump to a change or the arrows to step through files. Click **Files**
+to hide or show the list. You can browse another commit or close Git history while you review.
+Choosing **Expand diff** again in the same checkout brings the review window forward with the
+new selection and its comparison parent.
+
 ## Refresh and Fetch
 
 **Refresh** rereads local records, including the open commit and diff. **Fetch** updates remote

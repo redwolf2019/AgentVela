@@ -3,12 +3,14 @@ import type { GitHistoryDetail } from "@t3tools/contracts";
 import { getRenderablePatch, resolveDiffThemeName } from "~/lib/diffRendering";
 import { useGT } from "gt-react";
 import { useState } from "react";
+import { ExternalLinkIcon } from "lucide-react";
+import { Button } from "../ui/button";
 import { gitHistory } from "~/state/gitHistory";
 import { useEnvironmentQuery } from "~/state/query";
 import { useRenderedAppearance } from "~/hooks/useTheme";
 import { StyledDiffCodeView } from "../diffs/StyledDiffCodeView";
 import { HistoryNotice, HistorySelect } from "./HistoryControls";
-import type { HistoryTarget } from "./windows";
+import { openGitHistoryWindow, type HistoryTarget } from "./windows";
 
 const CROSS_DOCUMENT_CORE_CSS = wrapCoreCSS();
 
@@ -109,7 +111,7 @@ function PatchViewer({ patch }: { patch: string }) {
   );
 }
 
-function CommitPatch({
+export function CommitPatch({
   target,
   revision,
   parent,
@@ -140,15 +142,14 @@ function CommitPatch({
   return <PatchViewer patch={query.data.patch} />;
 }
 
-function CommitFiles({
-  detail,
-  path,
-  onSelect,
-}: {
+interface CommitFilesProps {
   detail: GitHistoryDetail;
+  expand?: React.ReactNode;
   path: string | null;
   onSelect: (path: string) => void;
-}) {
+}
+
+export function CommitFiles({ detail, path, onSelect, expand }: CommitFilesProps) {
   const gt = useGT();
   if (detail.comparisonUnavailable)
     return (
@@ -159,7 +160,7 @@ function CommitFiles({
       />
     );
   return (
-    <div className="max-h-44 shrink-0 overflow-auto border-b">
+    <>
       {detail.truncated ? (
         <HistoryNotice
           message={gt("The changed-file list is incomplete because it exceeds the preview limit.")}
@@ -169,22 +170,24 @@ function CommitFiles({
         <HistoryNotice message={gt("No file changes against this parent.")} />
       ) : (
         detail.files.map((file) => (
-          <button
-            type="button"
-            key={file.path}
-            aria-pressed={path === file.path}
-            onClick={() => onSelect(file.path)}
-            className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent"
-          >
-            <span className="w-8 shrink-0 font-mono text-muted-foreground">{file.status}</span>
-            <span className="min-w-0 truncate">
-              {file.oldPath ? `${file.oldPath} → ` : ""}
-              {file.path}
-            </span>
-          </button>
+          <div key={file.path} className="flex items-center">
+            <button
+              type="button"
+              aria-pressed={path === file.path}
+              onClick={() => onSelect(file.path)}
+              className="flex min-w-0 flex-1 items-center gap-2 px-4 py-2 text-left text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent"
+            >
+              <span className="w-8 shrink-0 font-mono text-muted-foreground">{file.status}</span>
+              <span className="min-w-0 truncate">
+                {file.oldPath ? `${file.oldPath} → ` : ""}
+                {file.path}
+              </span>
+            </button>
+            {file.path === path && expand}
+          </div>
         ))
       )}
-    </div>
+    </>
   );
 }
 
@@ -206,7 +209,14 @@ export function CommitDetails({ target, detail, container, onSelect }: CommitDet
         container={container}
         onChange={(value) => onSelect(detail.commit.sha, value)}
       />
-      <CommitFiles detail={detail} path={path} onSelect={setPath} />
+      <div className="max-h-44 shrink-0 overflow-auto border-b">
+        <CommitFiles
+          detail={detail}
+          path={path}
+          onSelect={setPath}
+          expand={path && <ExpandDiff key={path} target={target} detail={detail} path={path} />}
+        />
+      </div>
       <div className="min-h-64 flex-1 overflow-hidden">
         {path ? (
           <CommitPatch
@@ -255,6 +265,28 @@ function ParentPicker({
       ) : (
         <span>{gt("Empty tree")}</span>
       )}
+    </div>
+  );
+}
+
+function ExpandDiff({
+  target,
+  detail,
+  path,
+}: Pick<CommitDetailsProps, "target" | "detail"> & { path: string }) {
+  const gt = useGT();
+  const [blocked, setBlocked] = useState(false);
+  return (
+    <div className="pe-2">
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={() => setBlocked(!openGitHistoryWindow(target, { detail, path }))}
+      >
+        <ExternalLinkIcon aria-hidden />
+        {gt("Expand diff")}
+      </Button>
+      {blocked && <HistoryNotice message={gt("Could not open the Git history window.")} />}
     </div>
   );
 }

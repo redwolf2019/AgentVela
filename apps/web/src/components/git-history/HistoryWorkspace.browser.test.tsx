@@ -1,5 +1,9 @@
 import "../../index.css";
-import { EnvironmentId, type GitHistoryLogInput } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type GitHistoryDiffInput,
+  type GitHistoryLogInput,
+} from "@t3tools/contracts";
 import { GTProvider, getTranslationsSnapshot } from "gt-react";
 import { initializeI18n } from "~/i18n/initializeI18n";
 import { createPortal } from "react-dom";
@@ -11,7 +15,7 @@ const fixture = vi.hoisted(() => {
   const sha = "a".repeat(40);
   const commit = {
     sha,
-    parents: [],
+    parents: ["b".repeat(40), "c".repeat(40)],
     author: "Ada",
     authorEmail: "ada@example.test",
     authoredAt: "2026-01-01T12:00:00Z",
@@ -34,9 +38,12 @@ const fixture = vi.hoisted(() => {
     detail: {
       commit,
       message: "Add greeting\n\n" + "A complete explanation.\n".repeat(30),
-      parent: null,
+      parent: commit.parents[1]!,
       comparisonUnavailable: false,
-      files: [{ path: "hello.txt", oldPath: null, status: "A" }],
+      files: [
+        { path: "hello.txt", oldPath: null, status: "A" },
+        { path: "bye.txt", oldPath: "goodbye.txt", status: "R" },
+      ],
       truncated: false,
     },
     patch:
@@ -53,6 +60,12 @@ vi.mock("~/state/gitHistory", async () => {
   const pending = Atom.make(AsyncResult.initial(true));
   const detail = Atom.make(AsyncResult.success(fixture.detail));
   const diff = Atom.make(AsyncResult.success({ patch: fixture.patch, truncated: false }));
+  const otherDiff = Atom.make(
+    AsyncResult.success({
+      patch: fixture.patch.replaceAll("hello", "bye"),
+      truncated: false,
+    }),
+  );
   const permission = Atom.make(false);
   return {
     gitHistory: {
@@ -67,7 +80,12 @@ vi.mock("~/state/gitHistory", async () => {
       },
       detail: ({ input }: { input: { cwd: string } }) =>
         input.cwd === "/loading" ? pending : detail,
-      diff: () => diff,
+      diff: ({ input }: { input: GitHistoryDiffInput }) => {
+        if (input.revision !== fixture.commit.sha || input.parent !== fixture.detail.parent) {
+          throw new Error("Unexpected commit comparison");
+        }
+        return input.path === "bye.txt" ? otherDiff : diff;
+      },
       fetch: { label: "test-fetch", permissionAtom: () => permission },
     },
   };
@@ -78,6 +96,8 @@ vi.mock("~/state/environments", () => ({
 
 import { getThemeSnapshot, setAppearanceMode } from "~/hooks/useTheme";
 
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { HistoryWindowsHost } from "./HistoryWindowsHost";
 import { HistoryWorkspace } from "./HistoryWorkspace";
 
 const target = { environmentId: EnvironmentId.make("remote"), cwd: "/repo", name: "Example" };
@@ -270,3 +290,62 @@ it("returns focus to the selected row while commit details are loading", async (
   await screen.getByRole("button", { name: "Back to commits" }).click();
   await expect.element(row).toHaveFocus();
 });
+
+it("retains the selected comparison in a reusable review window after closing history", async () => {
+  await using _viewport = await desktopViewport();
+  using frame = otherDocument();
+  const child = frame.child.defaultView!;
+  frame.child.body.appendChild(frame.child.createElement("div")).id = "git-history-root";
+  using open = vi.spyOn(window, "open").mockReturnValue(child);
+  using _close = vi.spyOn(child, "close").mockImplementation(() => {});
+  await using host = await render(
+    <AppAtomRegistryProvider>
+      <HistoryWindowsHost />
+    </AppAtomRegistryProvider>,
+  );
+  await using history = await render(
+    <HistoryWorkspace target={target} container={document.body} />,
+  );
+  const button = (label: RegExp) => history.getByRole("button", { name: label });
+  await button(/Add greeting/).click();
+  await button(/hello.txt/).click();
+  await button(/Expand diff/).click();
+  await button(/bye.txt/).click();
+  await button(/Expand diff/).click();
+  await act(() => {
+    child.dispatchEvent(new Event("load"));
+  });
+  const reviewHeading = () => frame.child.querySelector("main h1")?.textContent;
+  await vi.waitFor(() => expect(reviewHeading()).toBe("bye.txt"));
+  const renderedPatch = () => frame.child.querySelector("diffs-container")?.shadowRoot?.textContent;
+  await vi.waitFor(() => expect(renderedPatch()).toContain("bye.txt"));
+  expect(open).toHaveBeenCalledTimes(1);
+  await button(/hello.txt/).click();
+  expect(reviewHeading()).toBe("bye.txt");
+  await history.unmount();
+  await checkReviewNavigation(frame.child);
+  await act(() => {
+    child.dispatchEvent(new Event("pagehide"));
+  });
+  expect(frame.child.querySelector("main")).toBeNull();
+  await host.unmount();
+});
+
+async function checkReviewNavigation(doc: Document) {
+  const reviewButton = (label: string) =>
+    doc.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  expect(reviewButton("Next file").disabled).toBe(true);
+  await act(() => reviewButton("Previous file").click());
+  expect(doc.querySelector("h1")?.textContent).toBe("hello.txt");
+  await vi.waitFor(() =>
+    expect(doc.querySelector("diffs-container")?.shadowRoot?.textContent).toContain("hello.txt"),
+  );
+  expect(reviewButton("Previous file").disabled).toBe(true);
+  const renamed = Array.from(doc.querySelectorAll<HTMLButtonElement>("nav button")).find((item) =>
+    item.textContent.includes("goodbye.txt → bye.txt"),
+  );
+  await act(() => renamed!.click());
+  expect(doc.querySelector("h1")?.textContent).toBe("bye.txt");
+  await act(() => doc.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!.click());
+  expect(doc.querySelector("nav")).toBeNull();
+}

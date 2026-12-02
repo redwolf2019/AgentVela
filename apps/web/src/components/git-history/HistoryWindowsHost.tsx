@@ -9,6 +9,10 @@ const Workspace = lazy(() =>
   import("./HistoryWorkspace").then((module) => ({ default: module.HistoryWorkspace })),
 );
 
+const Review = lazy(() =>
+  import("./DiffReview").then((module) => ({ default: module.DiffReview })),
+);
+
 export function HistoryWindowsHost() {
   const gt = useGT();
   const windows = useAtomValue(historyWindowsAtom);
@@ -27,7 +31,11 @@ export function HistoryWindowsHost() {
                 <p className="p-4 text-sm text-muted-foreground">{gt("Loading Git history…")}</p>
               }
             >
-              <Workspace target={entry.target} container={entry.window.document.body} />
+              {entry.review ? (
+                <Review target={entry.target} review={entry.review} />
+              ) : (
+                <Workspace target={entry.target} container={entry.window.document.body} />
+              )}
             </Suspense>
           </RenderErrorBoundary>,
           entry.container,

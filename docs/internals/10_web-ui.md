@@ -86,9 +86,14 @@ document puts menus in the wrong window. Closing the tool removes the portal and
 ```mermaid
 flowchart LR
   Main[Main renderer] -->|React portal| Window[Git history window]
+  Main -->|React portal| Review[Diff review window]
   Main <-->|Scoped RPC| Server[Selected environment]
   Server -->|Bounded Git commands| Repository[Repository]
 ```
+
+The main renderer opens both windows against the same static document. Each environment and
+checkout can have one history window and one review window. The review holds the selected commit
+and comparison parent until the user expands another diff.
 
 The popup allowlist admits only the static history document on the app's origin. Its initial
 navigation must be allowed; subsequent navigation to another URL is blocked. Do not admit

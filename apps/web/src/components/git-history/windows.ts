@@ -1,7 +1,7 @@
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 import { toastManager } from "../ui/toast";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, GitHistoryDetail } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
@@ -10,7 +10,12 @@ export interface HistoryTarget {
   readonly cwd: string;
   readonly name: string;
 }
+export interface ReviewSelection {
+  readonly detail: GitHistoryDetail;
+  readonly path: string;
+}
 interface HistoryWindow {
+  readonly review: ReviewSelection | null;
   readonly key: string;
   readonly target: HistoryTarget;
   readonly window: Window;
@@ -41,11 +46,11 @@ function attachWindow(entry: HistoryWindow) {
     });
     entry.window.close();
     appAtomRegistry.update(historyWindowsAtom, (windows) =>
-      windows.filter((item) => item !== entry),
+      windows.filter((item) => item.window !== entry.window),
     );
     return;
   }
-  entry.window.document.title = `${entry.target.name} · Git`;
+  entry.window.document.title = `${entry.target.name} · ${entry.review ? "Diff" : "Git"}`;
   syncAppearance(entry.window.document);
   const observer = new MutationObserver(() => syncAppearance(entry.window.document));
   observer.observe(document.head, { childList: true, subtree: true, characterData: true });
@@ -56,22 +61,30 @@ function attachWindow(entry: HistoryWindow) {
       observer.disconnect();
       entry.window.close();
       appAtomRegistry.update(historyWindowsAtom, (windows) =>
-        windows.filter((item) => item.key !== entry.key),
+        windows.filter((item) => item.window !== entry.window),
       );
     },
     { once: true },
   );
   appAtomRegistry.update(historyWindowsAtom, (windows) =>
-    windows.map((item) => (item === entry ? { ...entry, container } : item)),
+    windows.map((item) => (item.window === entry.window ? { ...item, container } : item)),
   );
 }
 
-export function openGitHistoryWindow(target: HistoryTarget): boolean {
-  const key = JSON.stringify([target.environmentId, target.cwd]);
+export function openGitHistoryWindow(
+  target: HistoryTarget,
+  review: ReviewSelection | null = null,
+): boolean {
+  const key = JSON.stringify([target.environmentId, target.cwd, review ? "diff" : "history"]);
   const existing = appAtomRegistry
     .get(historyWindowsAtom)
     .find((entry) => entry.key === key && !entry.window.closed);
   if (existing) {
+    if (review) {
+      appAtomRegistry.update(historyWindowsAtom, (windows) =>
+        windows.map((item) => (item === existing ? { ...item, review } : item)),
+      );
+    }
     existing.window.focus();
     return true;
   }
@@ -81,7 +94,7 @@ export function openGitHistoryWindow(target: HistoryTarget): boolean {
     "popup,width=1280,height=820",
   );
   if (!child) return false;
-  const entry = { key, target, window: child, container: null };
+  const entry = { key, target, review, window: child, container: null };
   appAtomRegistry.update(historyWindowsAtom, (windows) => [
     ...windows.filter((item) => !item.window.closed),
     entry,
