@@ -775,6 +775,14 @@ describe("findSearchTokenRanges", () => {
     expect(findSearchTokenRanges("Open handlers.ts", ".ts")).toEqual([{ start: 13, end: 16 }]);
   });
 
+  it("highlights plain text for query accents that survive NFC", () => {
+    expect(findSearchTokenRanges("try eko sale", "ẹ\u0301ko")).toEqual([{ start: 4, end: 7 }]);
+    expect(findSearchTokenRanges("скажи привет", "приве\u0301т")).toEqual([{ start: 6, end: 12 }]);
+    expect(findSearchTokenRanges("try eko sale", '"ẹ\u0301ko sale"')).toEqual([
+      { start: 4, end: 12 },
+    ]);
+  });
+
   it("highlights a query in double quotes only where its words are together", () => {
     expect(
       findSearchTokenRanges("files, then the Missing osprey  files", '"missing osprey files"'),
@@ -950,5 +958,22 @@ describe("scoreMessageMatch", () => {
     ] as const) {
       expect(scoreMessageMatch(text, query), `${query} in ${text}`).toEqual(expected);
     }
+  });
+
+  it("keeps Indic and Thai vowel signs intact when grading matches", () => {
+    expect(scoreMessageMatch("बातचीत अबत", "बात")).toEqual({ quality: 0.8, offset: 0 });
+    expect(scoreMessageMatch("กินข้าว อกน", "กิน")).toEqual({ quality: 0.8, offset: 0 });
+    expect(scoreMessageMatch("กน", "กิน")).toBeNull();
+    expect(scoreMessageMatch("बत करो बातचीत", '"बात करो"')).toBeNull();
+    expect(scoreMessageMatch("बत करो", "बात करो")).toBeNull();
+  });
+
+  it("matches plain text for query accents that survive NFC", () => {
+    expect(scoreMessageMatch("try eko sale", "ẹ\u0301ko")).toEqual({ quality: 1, offset: 4 });
+    expect(scoreMessageMatch("скажи привет", "приве\u0301т")).toEqual({ quality: 1, offset: 6 });
+    expect(scoreMessageMatch("try eko sale", '"ẹ\u0301ko sale"')).toEqual({
+      quality: 1.25,
+      offset: 4,
+    });
   });
 });
