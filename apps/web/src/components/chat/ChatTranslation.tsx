@@ -20,11 +20,17 @@ import {
   type ReactNode,
 } from "react";
 
+import { isElectron } from "~/env";
+import {
+  translationSessionAtom,
+  translateChatText,
+  type TranslationRoute,
+} from "~/state/chatTranslation";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import googleBadge from "~/assets/powered-by-google-translate.png";
 import { cachedTranslation, saveTranslation } from "~/lib/translationCache";
 import { formatEnvironmentQueryError } from "~/state/query";
-import { serverEnvironment, translateChatText } from "~/state/server";
-import { useEnvironmentSessionId } from "~/state/session";
+import { serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
@@ -36,12 +42,18 @@ export const TranslateSelection = createContext<{
   google: boolean;
 } | null>(null);
 function useTranslationAccess(thread: ScopedThreadRef | null) {
-  const id = thread?.environmentId ?? null;
-  const allowed = useAtomValue(translateChatText.permissionAtom(id));
-  const sessionId = useEnvironmentSessionId(id);
-  const settings = useAtomValue(serverEnvironment.configValueAtom(id), (config) =>
-    config?.chatTranslationAvailable ? config.settings : null,
+  const source = thread?.environmentId ?? null;
+  const host = useAtomValue(localEnvironmentIdAtom);
+  const sourceSession = useAtomValue(translationSessionAtom(source));
+  const hostSession = useAtomValue(translationSessionAtom(host));
+  const settings = useAtomValue(
+    serverEnvironment.configValueAtom(host),
+    (config) => config?.settings,
   );
+  const route =
+    host && hostSession && source && sourceSession
+      ? { host, hostSession, source, sourceSession }
+      : null;
   const translation = settings?.chatTranslation;
   const destination =
     translation && settings
@@ -53,13 +65,15 @@ function useTranslationAccess(thread: ScopedThreadRef | null) {
       : null;
   const scope = JSON.stringify([
     thread,
-    sessionId,
+    sourceSession,
+    route,
     destination,
     translation?.prompt,
     translation?.targetLanguage,
   ]);
   return {
-    available: Boolean(thread && allowed && sessionId && translation),
+    available: sourceSession !== null,
+    route,
     translation,
     scope,
     destination,
@@ -73,7 +87,21 @@ export function ChatTranslation({
   thread: ScopedThreadRef | null;
   children: ReactNode;
 }) {
-  const { available, translation, scope, destination } = useTranslationAccess(thread);
+  return isElectron ? (
+    <DesktopChatTranslation thread={thread}>{children}</DesktopChatTranslation>
+  ) : (
+    children
+  );
+}
+
+function DesktopChatTranslation({
+  thread,
+  children,
+}: {
+  thread: ScopedThreadRef | null;
+  children: ReactNode;
+}) {
+  const { route, available, translation, scope, destination } = useTranslationAccess(thread);
   const [opened, setOpened] = useState<{ source: string; scope: string } | null>(null);
   if (opened && (!available || opened.scope !== scope)) setOpened(null);
   const open = (source: string) => setOpened({ source, scope });
@@ -82,7 +110,7 @@ export function ChatTranslation({
       value={available ? { open, google: translation?.useGoogleCloud === true } : null}
     >
       {children}
-      {opened && opened.scope === scope && thread && translation && available && (
+      {opened && opened.scope === scope && available && (
         <Dialog
           open
           onOpenChange={(open) => {
@@ -92,11 +120,11 @@ export function ChatTranslation({
           <TranslationPopup
             key={opened.source}
             scope={scope}
-            thread={thread}
+            route={route}
             source={opened.source}
-            defaultLanguage={translation.targetLanguage}
+            defaultLanguage={translation?.targetLanguage ?? ""}
             destination={destination}
-            google={translation.useGoogleCloud}
+            google={translation?.useGoogleCloud === true}
           />
         </Dialog>
       )}
@@ -131,7 +159,7 @@ export function TranslateMessageButton({ text }: { text: string }) {
 
 type PopupProps = {
   scope: string;
-  thread: ScopedThreadRef;
+  route: TranslationRoute | null;
   source: string;
   defaultLanguage: string;
   destination: string | null;
@@ -140,7 +168,7 @@ type PopupProps = {
 
 function TranslationPopup({
   scope,
-  thread,
+  route,
   source,
   defaultLanguage,
   destination,
@@ -154,17 +182,19 @@ function TranslationPopup({
         <DialogTitle>{gt("Chat translation")}</DialogTitle>
       </DialogHeader>
       <DialogPanel>
-        {!destination ? (
+        {!route ? (
+          <p role="alert">
+            {gt("Translation is unavailable on this Desktop.")}{" "}
+            <Link className="underline" to="/settings/translation">
+              {gt("Open settings")}
+            </Link>
+          </p>
+        ) : !destination ? (
           <p>
             {google
               ? gt("Set the Google Cloud API key in chat translation settings.")
-              : gt("Choose a translation model in Settings → Providers.")}{" "}
-            <Link
-              className="underline"
-              to="/settings/providers"
-              search={{ environmentId: thread.environmentId }}
-              hash="chat-translation"
-            >
+              : gt("Choose a model in Settings → Translation.")}{" "}
+            <Link className="underline" to="/settings/translation">
               {gt("Open settings")}
             </Link>
           </p>
@@ -179,7 +209,7 @@ function TranslationPopup({
               source={source}
               target={target}
               destination={destination}
-              environmentId={thread.environmentId}
+              route={route}
             />
           </>
         )}
@@ -228,11 +258,11 @@ type ResultProps = {
   scope: string;
   source: string;
   target: string;
-  environmentId: ScopedThreadRef["environmentId"];
+  route: TranslationRoute;
   destination: string;
 };
 
-function useTranslation({ scope, source, target, environmentId, destination }: ResultProps) {
+function useTranslation({ scope, source, target, route, destination }: ResultProps) {
   const registry = use(RegistryContext);
   const key = JSON.stringify([scope, source, target]);
   const [text, setText] = useState(() => cachedTranslation(key));
@@ -249,8 +279,8 @@ function useTranslation({ scope, source, target, environmentId, destination }: R
       registry,
       translateChatText,
       {
-        environmentId,
-        input: { text: source, targetLanguage: target, destination },
+        environmentId: route.host,
+        input: { text: source, targetLanguage: target, destination, route },
       },
       { signal: controller.signal, reportFailure: false },
     );

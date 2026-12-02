@@ -20,6 +20,7 @@ export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
   | "/settings/diagnostics"
+  | "/settings/translation"
   | "/settings/voice"
   | "/settings/appearance"
   | "/settings/chat"
@@ -71,7 +72,6 @@ export interface SettingsSearchItem {
   readonly managedTunnelOnly?: boolean;
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
-  readonly chatTranslationOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -88,7 +88,6 @@ export interface SettingsSearchAvailability {
   readonly managedTunnelActive?: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
-  readonly hasChatTranslationEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -118,6 +117,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
+  "/settings/translation": msg("Translation"),
   "/settings/voice": msg("Voice"),
   "/settings/archived": msg("Archive"),
 };
@@ -149,6 +149,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/diffs",
       "/settings/keybindings",
       "/settings/voice",
+      ...(isElectron ? ["/settings/translation" as const] : []),
       "/settings/snap-shot",
     ],
   },
@@ -1094,9 +1095,8 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "chat-translation",
     title: msg("Chat translation"),
-    to: "/settings/providers",
-    providerSettingsOnly: true,
-    chatTranslationOnly: true,
+    to: "/settings/translation",
+    desktopOnly: true,
   },
   {
     id: "text-generators",
@@ -1550,6 +1550,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/projects": "project",
   "/settings/general": null,
   "/settings/voice": null,
+  "/settings/translation": null,
   "/settings/appearance": null,
   "/settings/chat": null,
   "/settings/diffs": null,
@@ -1693,7 +1694,6 @@ export function filterAvailableSettingsSearchItems(
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
-      (!item.chatTranslationOnly || availability.hasChatTranslationEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );

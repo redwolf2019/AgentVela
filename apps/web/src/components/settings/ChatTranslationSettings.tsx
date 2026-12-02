@@ -18,10 +18,6 @@ type Props = { environmentId: EnvironmentId; readOnly: boolean; addGenerator: ()
 
 export function ChatTranslationSettings(props: Props) {
   const setting = useSearchableSetting();
-  const available = useAtomValue(
-    serverEnvironment.configValueAtom(props.environmentId),
-    (config) => config?.chatTranslationAvailable === true,
-  );
   const googleAvailable = useAtomValue(
     serverEnvironment.configValueAtom(props.environmentId),
     (config) => config?.googleCloudTranslationAvailable === true,
@@ -30,7 +26,6 @@ export function ChatTranslationSettings(props: Props) {
     props.environmentId,
     (settings) => settings.chatTranslation.useGoogleCloud,
   );
-  if (!available) return null;
   return (
     <SettingsSection {...setting("chat-translation")}>
       {googleAvailable && <GoogleTranslationSettings {...props} />}

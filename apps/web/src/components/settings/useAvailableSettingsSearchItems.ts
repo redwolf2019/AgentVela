@@ -81,9 +81,6 @@ export function useAvailableSettingsSearchItems() {
     hasPeerLinkHost,
     hasFastWorktreeCheckoutEnvironment,
     hasTextGeneratorsEnvironment,
-    hasChatTranslationEnvironment: environments.some(
-      (env) => env.serverConfig?.chatTranslationAvailable === true,
-    ),
     hasPrimaryEnvironment: primaryEnvironmentId !== null,
     hasSecretProvidersEnvironment,
   });

@@ -25,7 +25,6 @@ import {
   useTextGenerationTargets,
   useTextGeneratorModels,
   TEXT_GENERATOR_PRESETS,
-  type TextGeneratorPreset,
   textGeneratorBrand,
   textGeneratorDisplayName,
 } from "../../textGenerators";
@@ -60,7 +59,6 @@ import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
-import { ChatTranslationSettings } from "./ChatTranslationSettings";
 import { useSearchableSetting } from "./settingsSearch";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -86,7 +84,6 @@ export function TextGeneratorsSettings({
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const addGenerator = () => setEditing("new");
   const [removing, setRemoving] = useState<ProviderInstanceId | null>(null);
   const [viewing, setViewing] = useState<Saved | null>(null);
   const generators = Object.entries(settings.textGenerators) as Array<
@@ -100,7 +97,7 @@ export function TextGeneratorsSettings({
         {...setting("text-generators")}
         headerAction={
           !readOnly ? (
-            <Button size="xs" variant="outline" onClick={addGenerator}>
+            <Button size="xs" variant="outline" onClick={() => setEditing("new")}>
               <PlusIcon className="size-3" aria-hidden />
               <T>Add generator</T>
             </Button>
@@ -181,24 +178,12 @@ export function TextGeneratorsSettings({
           );
         })}
       </SettingsSection>
-      <ChatTranslationSettings
-        environmentId={environmentId}
-        readOnly={readOnly}
-        addGenerator={addGenerator}
-      />
       {editing !== null ? (
         <TextGeneratorWizard
           environmentId={environmentId}
           editing={editing}
           providers={providers}
           onClose={() => setEditing(null)}
-          onSave={(id, config) =>
-            updateSettings(
-              { textGenerators: { [id]: config } },
-              { onSaved: () => rereadTextGeneratorModels(environmentId, id) },
-            )
-          }
-          newId={(preset) => nextTextGeneratorId(preset.id, settings, providers)}
         />
       ) : null}
       {viewing !== null ? (
@@ -260,26 +245,23 @@ const TASKS = [
   { key: "speechPostProcessingModelSelection", label: msg("Voice transcript cleanup") },
 ] as const;
 
-/** The connection step saves the key before model selection uses the redacted settings. */
-function TextGeneratorWizard({
+export function TextGeneratorWizard({
   environmentId,
   editing,
   providers,
   onClose,
-  onSave,
-  newId,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly editing: Editing;
+  readonly editing: Editing | "translation";
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly onClose: () => void;
-  readonly onSave: (id: ProviderInstanceId, config: TextGeneratorConfig) => void;
-  readonly newId: (preset: TextGeneratorPreset) => ProviderInstanceId;
 }) {
   const messages = useMessages();
   const gt = useGT();
+  const settings = useEnvironmentSettings(environmentId);
+  const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const formId = useId();
-  const existing = editing === "new" ? null : editing.config;
+  const existing = typeof editing === "string" ? null : editing.config;
   const [step, setStep] = useState(0);
   const [preset, setPreset] = useState(TEXT_GENERATOR_PRESETS[0]!);
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? preset.baseUrl);
@@ -294,7 +276,7 @@ function TextGeneratorWizard({
   const [modelCount, setModelCount] = useState(0);
   // Fixed once saved, so editing the form again after Back updates the same generator.
   const [savedId, setSavedId] = useState<ProviderInstanceId | null>(
-    editing === "new" ? null : editing.id,
+    typeof editing === "string" ? null : editing.id,
   );
 
   // A saved literal key arrives redacted; sending the marker back keeps it.
@@ -321,20 +303,30 @@ function TextGeneratorWizard({
 
   const connect = async () => {
     if (!canConnect || checking) return;
-    const id = savedId ?? newId(preset);
+    const id = savedId ?? nextTextGeneratorId(preset.id, settings, providers);
     setChecking(true);
     setCheckError(null);
     // The form is disabled while this runs, so the checked config is the one saved below.
     const result = await checkTextGeneratorConfig(environmentId, id, config.value);
-    setChecking(false);
     if ("error" in result) {
+      setChecking(false);
       setCheckError(result.error);
       return;
     }
-    onSave(id, config.value);
-    setSavedId(id);
-    setModelCount(result.models.length);
-    setStep(1);
+    updateSettings(
+      { textGenerators: { [id]: config.value } },
+      {
+        onFailed: () => setChecking(false),
+        onSaved: () => {
+          setChecking(false);
+          rereadTextGeneratorModels(environmentId, id);
+          if (editing === "translation") return onClose();
+          setSavedId(id);
+          setModelCount(result.models.length);
+          setStep(1);
+        },
+      },
+    );
   };
 
   return (
@@ -347,20 +339,28 @@ function TextGeneratorWizard({
       <WizardPopup>
         <WizardHeader
           title={
-            existing
-              ? gt("Edit {name}", { name: textGeneratorDisplayName(existing, messages) })
-              : gt("Add a text generator")
+            editing === "translation"
+              ? gt("Connect translation API")
+              : existing
+                ? gt("Edit {name}", { name: textGeneratorDisplayName(existing, messages) })
+                : gt("Add a text generator")
           }
-          description={gt(
-            "Writes thread titles, commit messages, and other short text without starting a coding agent. Your API key is stored on this environment.",
-          )}
+          description={
+            editing === "translation"
+              ? undefined
+              : gt(
+                  "Writes thread titles, commit messages, and other short text without starting a coding agent. Your API key is stored on this environment.",
+                )
+          }
         >
-          <WizardSteps
-            steps={STEPS.map((step) => messages(step))}
-            currentStep={step}
-            isStepDisabled={(index) => index > step}
-            onStepChange={setStep}
-          />
+          {editing !== "translation" && (
+            <WizardSteps
+              steps={STEPS.map((step) => messages(step))}
+              currentStep={step}
+              isStepDisabled={(index) => index > step}
+              onStepChange={setStep}
+            />
+          )}
         </WizardHeader>
         <WizardPanel>
           {step === 0 ? (

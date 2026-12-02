@@ -5,6 +5,10 @@ import {
   type TranslateChatTextInput,
   TextGeneratorError,
 } from "@t3tools/contracts";
+import { RegistryProvider } from "@effect/atom-react";
+import type { TranslationRoute } from "~/state/chatTranslation";
+import type { Atom, AtomRegistry } from "effect/reactivity";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import * as Effect from "effect/Effect";
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -14,9 +18,62 @@ import { ChatTranslation, TranslateMessageButton } from "./ChatTranslation";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import "~/index.css";
 
+vi.mock("~/env", () => ({ isElectron: true }));
+vi.mock("~/state/primaryEnvironment", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { localEnvironmentIdAtom: Atom.make<EnvironmentId | null>(null) };
+});
+vi.mock("~/state/presentation", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const connected = Atom.make("connected");
+  const offline = Atom.make("disconnected");
+  return {
+    environmentPresentations: {
+      connectionPhaseAtom: (id: string) => (id === "offline" ? offline : connected),
+    },
+  };
+});
 const translate = vi.hoisted(() =>
   vi.fn<(input: TranslateChatTextInput) => Effect.Effect<string, TextGeneratorError>>(),
 );
+const sentTo = vi.hoisted(() => vi.fn<(host: EnvironmentId) => void>());
+const fixtureAtoms = vi.hoisted(() => ({}) as { sourcePermission: Atom.Writable<boolean> });
+const beforeSend = vi.hoisted(() => vi.fn<(registry: AtomRegistry.AtomRegistry) => void>());
+vi.mock("@t3tools/client-runtime/rpc", async (original) => ({
+  ...(await original<typeof import("@t3tools/client-runtime/rpc")>()),
+  requestGuarded: (_tag: string, input: TranslateChatTextInput) => translate(input),
+}));
+vi.mock("@t3tools/client-runtime/state/runtime", async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const allowed = Atom.make(true);
+  const denied = Atom.make(false);
+  fixtureAtoms.sourcePermission = Atom.make(true);
+  type Input = TranslateChatTextInput & { route: TranslationRoute };
+  return {
+    ...(await original<typeof import("@t3tools/client-runtime/state/runtime")>()),
+    createEnvironmentRpcCommand: (
+      _runtime: unknown,
+      command: {
+        execute: (
+          input: Input,
+          registry: AtomRegistry.AtomRegistry,
+          id: EnvironmentId,
+        ) => Effect.Effect<string, TextGeneratorError>;
+      },
+    ) => ({
+      permissionAtom: (id: string) =>
+        id === "guest" ? denied : id === "revocable" ? fixtureAtoms.sourcePermission : allowed,
+      run: (
+        registry: AtomRegistry.AtomRegistry,
+        { input, environmentId }: { input: Input; environmentId: EnvironmentId },
+      ) => {
+        beforeSend(registry);
+        sentTo(environmentId);
+        return command.execute(input, registry, environmentId);
+      },
+    }),
+  };
+});
 vi.mock("~/state/server", async () => {
   const { Atom } = await import("effect/reactivity");
   const { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } = await import("@t3tools/contracts");
@@ -52,7 +109,6 @@ vi.mock("~/state/server", async () => {
     settings: DEFAULT_SERVER_SETTINGS,
     chatTranslationAvailable: true,
   });
-  const allowed = Atom.make(true);
   return {
     serverEnvironment: {
       configValueAtom: (id: string) =>
@@ -64,25 +120,33 @@ vi.mock("~/state/server", async () => {
               ? unconfigured
               : config,
     },
-    translateChatText: {
-      permissionAtom: () => allowed,
-      run: (_: unknown, { input }: { input: TranslateChatTextInput }) => translate(input),
-    },
   };
 });
-vi.mock("~/state/session", () => ({ useEnvironmentSessionId: () => "browser-session" }));
+vi.mock("~/state/session", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const session = Atom.family((id: string) => Atom.make({ sessionId: id + "-session" }));
+  return { environmentSession: { sessionStateValueAtom: session } };
+});
 
 const thread = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
-function Fixture({ current = thread }: { current?: typeof thread } = {}) {
+function Fixture({
+  current = thread,
+  host = "desktop",
+}: { current?: typeof thread; host?: string | null } = {}) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   return (
-    <ChatTranslation thread={current}>
-      <div ref={setViewport}>
-        <p data-assistant-citation-source="message-1">Before selected after</p>
-        <TranslateMessageButton text="Before selected after" />
-        <AssistantSelectionToolbar viewport={viewport} threadRef={current} onCite={undefined} />
-      </div>
-    </ChatTranslation>
+    <RegistryProvider
+      key={host}
+      initialValues={[[localEnvironmentIdAtom, host ? EnvironmentId.make(host) : null]]}
+    >
+      <ChatTranslation thread={current}>
+        <div ref={setViewport}>
+          <p data-assistant-citation-source="message-1">Before selected after</p>
+          <TranslateMessageButton text="Before selected after" />
+          <AssistantSelectionToolbar viewport={viewport} threadRef={current} onCite={undefined} />
+        </div>
+      </ChatTranslation>
+    </RegistryProvider>
   );
 }
 
@@ -105,6 +169,8 @@ it("translates the highlighted passage, reuses it, and keeps a previous result o
     await expect.element(page.getByText("译文", { exact: true })).toBeVisible();
   };
   await select();
+  expect(sentTo).toHaveBeenLastCalledWith("desktop");
+  expect(translate.mock.calls[0]?.[0]).not.toHaveProperty("route");
   expect(translate.mock.calls[0]?.[0]).toMatchObject({
     text: "selected",
     targetLanguage: DEFAULT_SERVER_SETTINGS.chatTranslation.targetLanguage,
@@ -142,9 +208,20 @@ it("explains a missing model, hides unsupported environments, and cancels outsta
   await using screen = await render(<Fixture current={current("old-server")} />);
   const button = screen.getByRole("button", { name: "Translate entire reply" });
   await expect.element(button).not.toBeInTheDocument();
-  await screen.rerender(<Fixture current={current("unconfigured")} />);
+  for (const id of ["guest", "offline"]) {
+    await screen.rerender(<Fixture current={current(id)} />);
+    await expect.element(button).not.toBeInTheDocument();
+  }
+  await screen.rerender(<Fixture current={current("env")} host={null} />);
   await userEvent.click(button);
-  await expect.element(page.getByRole("link", { name: "Open settings" })).toBeVisible();
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("Translation is unavailable on this Desktop. Open settings");
+  await screen.rerender(<Fixture current={current("env")} host="unconfigured" />);
+  await userEvent.click(button);
+  await expect
+    .element(page.getByRole("link", { name: "Open settings" }))
+    .toHaveAttribute("href", "/settings/translation");
   expect(translate).not.toHaveBeenCalled();
   await screen.rerender(<Fixture current={current("env")} />);
   await userEvent.click(button);
@@ -156,7 +233,10 @@ it("explains a missing model, hides unsupported environments, and cancels outsta
 it("opens a Google translation from a reply and attributes cached results", async () => {
   translate.mockReset().mockReturnValue(Effect.succeed("Google result"));
   await using screen = await render(
-    <Fixture current={{ ...thread, environmentId: EnvironmentId.make("google") }} />,
+    <Fixture
+      current={{ ...thread, environmentId: EnvironmentId.make("unconfigured") }}
+      host="google"
+    />,
   );
   const button = screen.getByRole("button", { name: "Translate entire reply with Google" });
   await userEvent.click(button);
@@ -167,4 +247,18 @@ it("opens a Google translation from a reply and attributes cached results", asyn
   await userEvent.click(button);
   await expect.element(credit).toBeVisible();
   expect(translate).toHaveBeenCalledTimes(1);
+});
+
+it("checks the source session again before sending text to the local engine", async () => {
+  beforeSend.mockClear();
+  translate.mockClear();
+  await using screen = await render(
+    <Fixture current={{ ...thread, environmentId: EnvironmentId.make("revocable") }} />,
+  );
+  beforeSend.mockImplementationOnce((registry) => {
+    registry.set(fixtureAtoms.sourcePermission, false);
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Translate entire reply" }));
+  expect(beforeSend).toHaveBeenCalled();
+  expect(translate).not.toHaveBeenCalled();
 });

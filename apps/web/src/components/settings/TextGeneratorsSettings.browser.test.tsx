@@ -26,12 +26,14 @@ vi.mock("../../hooks/useSettings", async (importOriginal) => ({
       },
     },
   }),
-  useUpdateEnvironmentSettings: () => () => {},
+  useUpdateEnvironmentSettings: () => (_patch: unknown, options?: { onSaved?: () => void }) =>
+    options?.onSaved?.(),
 }));
 
 vi.mock("../../textGenerators", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../textGenerators")>()),
   checkTextGeneratorConfig,
+  rereadTextGeneratorModels: vi.fn(),
   useTextGeneratorModels: () =>
     AsyncResult.success(
       Array.from({ length: 9 }, (_, index) => ({ id: `model-${index}`, name: `Model ${index}` })),

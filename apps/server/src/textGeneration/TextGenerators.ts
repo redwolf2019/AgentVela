@@ -242,7 +242,7 @@ export const make = Effect.gen(function* () {
       return yield* new TextGeneratorError({
         detail: settings.chatTranslation.useGoogleCloud
           ? "Google Cloud Translation is unavailable. Check the environment policy and API key."
-          : "Choose an enabled translation model in Settings → Providers.",
+          : "Choose an enabled model in Settings → Translation.",
       });
     }
     if (destination !== input.destination) {
