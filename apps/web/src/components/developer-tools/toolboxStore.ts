@@ -1,6 +1,8 @@
 import { msg } from "gt-react";
 import { create } from "zustand";
 
+export const defaultCron = "* * * * * ?";
+
 export const toolLabels = {
   base64: msg("Base64"),
   json: msg("JSON"),
@@ -15,6 +17,7 @@ export type Tool = keyof typeof toolLabels;
 type InputKey =
   | Exclude<Tool, "password">
   | "revised"
+  | "cronApplied"
   | "zone"
   | "unit"
   | "localDate"
@@ -31,7 +34,11 @@ export const useToolbox = create<{
   open: boolean;
   tool: Tool;
   drafts: Partial<Record<InputKey, string>>;
-}>(() => ({ open: false, tool: "base64", drafts: { uuid: "1" } }));
+}>(() => ({
+  open: false,
+  tool: "base64",
+  drafts: { uuid: "1", cron: defaultCron, cronApplied: defaultCron },
+}));
 
 export function selectTool(tool: Tool) {
   useToolbox.setState((state) => {
@@ -48,8 +55,8 @@ export function selectTool(tool: Tool) {
   });
 }
 
-export function useToolInput(key: InputKey) {
-  const value = useToolbox((state) => state.drafts[key] ?? "");
+export function useToolInput(key: InputKey, initial = "") {
+  const value = useToolbox((state) => state.drafts[key] ?? initial);
   const setValue = (text: string) =>
     useToolbox.setState((state) => ({
       drafts: { ...state.drafts, [key]: text },

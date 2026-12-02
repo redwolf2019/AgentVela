@@ -1,4 +1,5 @@
-import { CodecTool, CronTool, UuidTool } from "./ConversionTools";
+import { CodecTool, UuidTool } from "./ConversionTools";
+import { CronTool } from "./CronTool";
 import { PasswordTool } from "./PasswordTool";
 import { TimestampTool } from "./TimestampTool";
 import { TextDiffTool } from "./TextDiffTool";

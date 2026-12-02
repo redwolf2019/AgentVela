@@ -26,18 +26,39 @@ export function TextField(props: {
   );
 }
 
-function ToolOutput({ value }: { value: string }) {
+export function ToolCopyButton({
+  value,
+  disabled,
+  label,
+}: {
+  value: string;
+  disabled?: boolean;
+  label?: string;
+}) {
   const gt = useGT();
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     onError: () => toastManager.add({ type: "error", title: gt("Could not copy the result.") }),
   });
   return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      disabled={disabled}
+      onClick={() => copyToClipboard(value)}
+    >
+      {isCopied ? gt("Copied") : (label ?? gt("Copy"))}
+    </Button>
+  );
+}
+
+function ToolOutput({ value }: { value: string }) {
+  const gt = useGT();
+  return (
     <section className="grid min-w-0 gap-1">
       <div className="flex items-center justify-between text-sm">
         {gt("Result")}
-        <Button size="sm" variant="ghost" onClick={() => copyToClipboard(value)}>
-          {isCopied ? gt("Copied") : gt("Copy")}
-        </Button>
+        <ToolCopyButton value={value} />
       </div>
       <pre
         aria-label={gt("Result")}

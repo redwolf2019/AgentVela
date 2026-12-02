@@ -1,4 +1,4 @@
-import { Cron, Effect, Iterable, Result, Schema } from "effect";
+import { Effect, Result, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { Base64 } from "effect/encoding";
 import { format, visit } from "jsonc-parser";
@@ -72,13 +72,6 @@ export function localTimestamp(input: string, unit: TimestampUnit) {
     throw new RangeError("Invalid local date");
   }
   return unit === "milliseconds" ? date.getTime() : date.getTime() / 1000;
-}
-
-export function nextCronDates(input: string, zone: string, now: Date) {
-  if (input.length > 256 || input.trim().split(/\s+/).length !== 5)
-    throw new RangeError("Expected five fields");
-  const cron = Cron.parseUnsafe(input, zone);
-  return Array.from(Iterable.take(Cron.sequence(cron, now), 5));
 }
 
 const alphabets = {

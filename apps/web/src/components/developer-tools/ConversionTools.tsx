@@ -2,16 +2,9 @@ import { Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { useGT } from "gt-react";
 import { Button } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { TextField, useToolResult } from "./ToolFields";
-import {
-  base64Text,
-  formatJson,
-  JsonPositionError,
-  JsonDepthError,
-  nextCronDates,
-} from "./tools.logic";
+import { base64Text, formatJson, JsonPositionError, JsonDepthError } from "./tools.logic";
 import { useToolInput } from "./toolboxStore";
 
 const isJsonDepthError = Schema.is(JsonDepthError);
@@ -60,66 +53,6 @@ export function CodecTool({ tool }: { tool: "base64" | "url" | "json" }) {
             {gt("Decode")}
           </Button>
         )}
-      </div>
-      {result.output}
-    </>
-  );
-}
-
-const cronExample = "0 9 * * MON-FRI";
-
-function previewCron(input: string, zone: string) {
-  const fmt = new Intl.DateTimeFormat(undefined, {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    timeZoneName: "short",
-  });
-  return nextCronDates(input, zone, new Date())
-    .map((date) => fmt.format(date))
-    .join("\n");
-}
-
-export function CronTool() {
-  const gt = useGT();
-  const [input, setInput] = useToolInput("cron");
-  const [option, setOption] = useToolInput("zone");
-  const result = useToolResult();
-  const local = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const run = () =>
-    result.run(
-      () => previewCron(input, option === "on" ? "UTC" : local),
-      () => gt("Enter a five-field cron expression with a future match."),
-    );
-  return (
-    <>
-      <TextField
-        label={gt("Minute · Hour · Day · Month · Weekday")}
-        placeholder={cronExample}
-        value={input}
-        onChange={(value) => {
-          setInput(value);
-          result.clear();
-        }}
-      />
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox
-          checked={option === "on"}
-          onCheckedChange={(checked) => {
-            setOption(checked ? "on" : "");
-            result.clear();
-          }}
-        />
-        {gt("Use UTC (local zone: {zone})", { zone: local })}
-      </label>
-      <div>
-        <Button size="sm" onClick={run}>
-          {gt("Preview next five runs")}
-        </Button>
       </div>
       {result.output}
     </>
