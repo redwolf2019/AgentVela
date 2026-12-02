@@ -4069,6 +4069,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 <ComposerContextActionsContext value={composerContextActions}>
                   <ComposerPromptEditor
                     draftKey={composerDraftTargetKey}
+                    answeringQuestion={activePendingProgress !== null}
                     ariaLabel={
                       activeThread
                         ? gt("Message {title}", { title: activeThread.title })
