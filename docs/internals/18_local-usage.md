@@ -1,20 +1,23 @@
 # Local usage boundaries
 
-Local usage is derived from agent files, independently of AgentVela's thread store. The scanner must remain usable without provider credentials, agent processes, SDK initialization, or vendor usage APIs. The separate public price download is permitted only while a usage view requests it.
+Each selected environment serves its own daily ccusage report over the existing AgentVela connection. The server runs a fixed command under its OS account when the Usage page requests data. The daily RPC requires `terminal:operate` because npx can download and execute a package.
 
 ```mermaid
 flowchart LR
-  View[Desktop or Mobile] -->|filesystem:read RPC| Host[Each selected runtime environment]
-  Host -->|read only| Files[Local agent history]
-  Files -->|usage metadata only| Host
-  Host -->|bounded record batches| Summary[Shared client aggregation]
-  View -->|price snapshot RPC| PriceHost[One connected environment]
-  PriceHost -->|fixed public GET| LiteLLM[LiteLLM price JSON on GitHub]
-  PriceHost -->|bounded rate batches| Summary
+  View[Usage page] -->|Daily report RPC| Host[Each selected environment]
+  Host -->|Read local history| CLI[ccusage]
+  CLI -->|Daily token and cost totals| Host
+  Host -->|Validated daily rows| Summary[Shared client aggregation]
   Summary --> View
 ```
 
-The server owns file discovery, metadata projection, parser state and the file cache. The shared client owns cross-environment identity groups, time-zone buckets, price application and filters. UI components display those results. Both RPC methods use the existing filesystem-read authorization boundary; they are request streams, not subscriptions.
+The server bounds command output, validates daily rows, and fills inactive dates in the 30-day report. Each environment uses its own time zone. The client selects the last 1, 7, or 30 dates from each report before adding totals by date. Equal histories from different environments count once per environment. The client takes the daily total directly from ccusage because the token categories can omit an unattributed remainder.
+
+Only successful current reports contribute to fresh totals. A cached preview carries its timestamp while fresh data loads. Clients connecting to a server without the daily RPC show a read failure for that host.
+
+## Earlier clients
+
+The record-scan and price RPCs still serve earlier clients under `filesystem:read`. The remaining constraints apply to those endpoints.
 
 Source discovery includes the normal Codex and Claude Code CLI history locations independently of explicit provider instances, which store overrides. Configured instances add their directories and are associated with matching default sources. Sources without a configured instance have an empty instance-ID list; discovery never creates provider settings.
 
@@ -29,5 +32,3 @@ Antigravity reads generation metadata before steps, reusing model names by numer
 Token channels are disjoint: uncached input, cached input, cache creation and output. Reasoning is a subset of output. Missing timestamps remain undated rather than using file modification time. Pricing never uses a transcript's reported cost. Missing prices return an unpriced record, including multi-call aggregates that cross a context-tier threshold without individual request sizes.
 
 The price service downloads only the two fixed public GitHub URLs, refuses redirects, limits each attempt to ten seconds and 16 MiB, and serializes concurrent refreshes. It caches validated prices under the server state directory. No usage data is part of either request. Keep these constraints when porting upstream parsers or UI; upstream vendor quota polling and SDK-driven discovery remain excluded.
-
-New clients connected to an older server report a failed usage read if the RPC is unavailable. Existing clients require no storage migration. The new RPCs do not alter thread state, provider sessions or subscription checks.

@@ -1916,9 +1916,9 @@ export const layerWsRpc = (
       const mutateProject = Effect.fn("ws.projects.mutate")(function* (mutation: ProjectMutation) {
         return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation);
       });
-
       const handlers = ServerWsRpcGroup.of({
         ...quickReplyHandlers(sql, currentSessionId, random),
+        "server.dailyUsage": () => localUsage.daily,
         "server.scanLocalUsage": (input) => localUsage.scan(input),
         "server.localUsagePrices": (input) => localUsage.prices(input),
         [WS_METHODS.issuesList]: (input) => issues.list(input),

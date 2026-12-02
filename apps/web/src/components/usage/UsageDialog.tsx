@@ -1,9 +1,7 @@
 import { formatUsageCost } from "@t3tools/client-runtime/state/localUsageSummary";
-import { usageProviderLabel } from "@t3tools/client-runtime/state/localUsageSummary";
 import { useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useLocale } from "gt-react";
-import { formatTokens } from "@t3tools/shared/tokenFormat";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +19,6 @@ function UsageTotals({ view }: { readonly view: UsageView }) {
   const gt = useGT();
   const locale = useLocale();
   const summary = useAtomValue(view.summary);
-  const prices = useAtomValue(view.prices);
   const amount = formatUsageCost(summary.totals.costUsd, locale);
   return (
     <section
@@ -33,7 +30,7 @@ function UsageTotals({ view }: { readonly view: UsageView }) {
           <T>Processed tokens</T>
         </p>
         <p className="text-4xl font-semibold tracking-tight tabular-nums">
-          {summary.available ? formatTokens(summary.totals.totalTokens) : gt("N/A")}
+          {summary.available ? summary.totals.totalTokens.toLocaleString(locale) : gt("N/A")}
         </p>
       </div>
       <div>
@@ -42,38 +39,15 @@ function UsageTotals({ view }: { readonly view: UsageView }) {
         </p>
         <p className="text-4xl font-semibold tracking-tight tabular-nums">
           {summary.available &&
-          prices.data &&
-          !prices.data.unavailable &&
           !(summary.totals.unpricedRecords > 0 && summary.totals.costUsd === 0)
             ? amount
             : gt("N/A")}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          <T>USD · Estimated with current prices, not your subscription bill.</T>
+          <T>USD estimate from ccusage.</T>
         </p>
       </div>
     </section>
-  );
-}
-
-function PriceNotice({ view }: { readonly view: UsageView }) {
-  const gt = useGT();
-  const prices = useAtomValue(view.prices);
-  return (
-    <>
-      {prices.data?.fetchedAt !== null && prices.data?.fetchedAt !== undefined ? (
-        <p>
-          {gt("Prices synchronized: {time}", {
-            time: new Date(prices.data.fetchedAt).toLocaleString(),
-          })}
-          {prices.data.stale ? ` · ${gt("Using cached prices")}` : ""}
-        </p>
-      ) : (
-        <p>
-          <T>Prices unavailable. Token statistics remain available.</T>
-        </p>
-      )}
-    </>
   );
 }
 
@@ -94,73 +68,23 @@ function UsageNotices({ view }: { readonly view: UsageView }) {
           })}
         </p>
       ) : null}
-      {summary.totals.undatedRecords > 0 ? (
+      <p>
+        {gt("Reporting environments: {ready} of {selected}", {
+          ready: summary.ready,
+          selected: summary.selected,
+        })}
+      </p>
+      {summary.ready < summary.selected && !summary.loading ? (
         <p>
-          {gt("{count} undated records are included in totals but not in the trend.", {
-            count: summary.totals.undatedRecords,
-          })}
-        </p>
-      ) : null}
-      {summary.incomplete ? (
-        <p>
-          <T>
-            Partial totals. Some environments or records are unavailable, or could not be reliably
-            deduplicated.
-          </T>
+          <T>Some environments are unavailable. Totals are partial.</T>
         </p>
       ) : null}
       {summary.totals.unpricedRecords > 0 ? (
         <p>
-          {gt(
-            "{count} records could not be priced. Their tokens are included; their cost is excluded.",
-            { count: summary.totals.unpricedRecords },
-          )}
+          <T>Some costs are unavailable. Their tokens are included.</T>
         </p>
       ) : null}
-      {summary.duplicates > 0 ? (
-        <p>{gt("{count} duplicate records excluded.", { count: summary.duplicates })}</p>
-      ) : null}
-      <PriceNotice view={view} />
     </div>
-  );
-}
-
-function UsageSources({ view }: { readonly view: UsageView }) {
-  const gt = useGT();
-  const rows = useAtomValue(view.rows);
-  const sources = rows.flatMap(
-    (row) =>
-      row.snapshot?.sources.map(({ source }) => ({ ...source, environment: row.label })) ?? [],
-  );
-  const states = {
-    ok: gt("Available"),
-    missing: gt("No local records"),
-    partial: gt("Partially readable"),
-    failed: gt("Read failed"),
-    unsupported: gt("Local statistics unavailable"),
-  };
-  return (
-    <details className="border-t border-border pt-4">
-      <summary className="cursor-pointer text-sm font-medium">
-        <T>Data sources</T>
-      </summary>
-      <div className="mt-3 space-y-2">
-        {sources.map((source) => (
-          <div
-            key={`${source.environment}:${source.id}`}
-            className="flex flex-wrap justify-between gap-2 text-sm"
-          >
-            <span>
-              {usageProviderLabel(source.provider)} · {source.environment}
-            </span>
-            <span className="text-muted-foreground">
-              {states[source.status]}
-              {source.uncertainRecords > 0 ? ` · ${gt("Deduplication incomplete")}` : ""}
-            </span>
-          </div>
-        ))}
-      </div>
-    </details>
   );
 }
 
@@ -174,9 +98,9 @@ function UsageContent({ view }: { readonly view: UsageView }) {
       <UsageEnvironments view={view} />
       <UsageTotals view={view} />
       <UsageNotices view={view} />
-      {summary.periods.length ? (
-        <UsageChart periods={summary.periods} metric={metric} timeZone={view.timeZone} />
-      ) : !summary.loading ? (
+      {summary.providers.length || summary.totals.totalTokens > 0 ? (
+        <UsageChart periods={summary.periods} metric={metric} />
+      ) : summary.available && summary.selected === summary.ready ? (
         <p className="py-6 text-center text-sm text-muted-foreground">
           <T>No dated usage records in this time range.</T>
         </p>
@@ -187,7 +111,7 @@ function UsageContent({ view }: { readonly view: UsageView }) {
           new Map(environments.map((environment) => [environment.id, environment.label]))
         }
       />
-      <UsageSources view={view} />
+      <DailyReport view={view} />
     </div>
   );
 }
@@ -207,7 +131,9 @@ export function UsageDialog({ onClose }: { readonly onClose: () => void }) {
             <T>Usage</T>
           </DialogTitle>
           <DialogDescription>
-            <T>Local agent history across your environments. Only model prices are downloaded.</T>
+            <T>
+              Daily ccusage totals from the selected environments, using each host’s local dates.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -215,5 +141,47 @@ export function UsageDialog({ onClose }: { readonly onClose: () => void }) {
         </DialogPanel>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function DailyReport({ view }: { readonly view: UsageView }) {
+  const { periods } = useAtomValue(view.summary);
+  const locale = useLocale();
+  const gt = useGT();
+  if (!periods.length) return null;
+  return (
+    <details className="border-t border-border pt-4">
+      <summary className="cursor-pointer text-sm font-medium">
+        <T>Daily report</T>
+      </summary>
+      <table className="mt-3 w-full text-right text-sm tabular-nums">
+        <thead>
+          <tr>
+            <th className="text-left">
+              <T>Date</T>
+            </th>
+            <th>
+              <T>Tokens</T>
+            </th>
+            <th>
+              <T>Estimated cost</T>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {periods.toReversed().map(({ key, totals }) => (
+            <tr key={key} className="border-t border-border">
+              <th className="py-2 text-left font-normal">{key}</th>
+              <td>{totals.totalTokens.toLocaleString(locale)}</td>
+              <td>
+                {totals.unpricedRecords && !totals.costUsd
+                  ? gt("Unpriced")
+                  : formatUsageCost(totals.costUsd, locale)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }

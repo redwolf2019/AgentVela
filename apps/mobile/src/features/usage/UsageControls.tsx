@@ -1,7 +1,7 @@
 import { useAtomValue, useAtomSet } from "@effect/atom-react";
 import { View, Pressable } from "react-native";
 import { T, useGT } from "gt-react-native";
-import { USAGE_WINDOWS, type UsageWindow } from "@t3tools/client-runtime/state/localUsageSummary";
+import { DAILY_WINDOWS, type DailyWindow } from "@t3tools/client-runtime/state/localUsageView";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
@@ -10,26 +10,23 @@ import type { UsageView } from "./usageState";
 
 export function UsageControls({ view }: { readonly view: UsageView }) {
   const gt = useGT();
-  const query = useAtomValue(view.query);
-  const setQuery = useAtomSet(view.query);
+  const window = useAtomValue(view.window);
+  const setWindow = useAtomSet(view.window);
   const metric = useAtomValue(view.metric);
   const setMetric = useAtomSet(view.metric);
-  const priceRevision = useAtomSet(view.priceRevision);
+  const refresh = useAtomSet(view.revision);
   const summary = useAtomValue(view.summary);
-  const prices = useAtomValue(view.prices);
-  const labels: Record<UsageWindow, string> = {
-    "24h": gt("24h"),
-    "7d": gt("7d"),
-    "30d": gt("30d"),
-    "90d": gt("90d"),
-    all: gt("All"),
+  const labels: Record<DailyWindow, string> = {
+    1: gt("Today"),
+    7: gt("7 days"),
+    30: gt("30 days"),
   };
   return (
     <View className="gap-3">
       <SegmentedControl
-        options={USAGE_WINDOWS.map((window) => ({ value: window, label: labels[window] }))}
-        selected={query.window}
-        onSelect={(window) => setQuery({ window, until: Date.now(), revision: query.revision + 1 })}
+        options={DAILY_WINDOWS.map((window) => ({ value: window, label: labels[window] }))}
+        selected={window}
+        onSelect={setWindow}
       />
       <SegmentedControl
         options={[
@@ -44,12 +41,7 @@ export function UsageControls({ view }: { readonly view: UsageView }) {
           icon="arrow.clockwise"
           label={gt("Refresh")}
           disabled={summary.loading || !summary.canRefresh}
-          onPress={() => setQuery({ ...query, until: Date.now(), revision: query.revision + 1 })}
-        />
-        <Button
-          label={gt("Update prices")}
-          disabled={prices.loading || !prices.available}
-          onPress={() => priceRevision((value) => value + 1)}
+          onPress={() => refresh((revision) => revision + 1)}
         />
       </View>
     </View>

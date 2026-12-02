@@ -14,7 +14,7 @@ Configure under **Settings → Maintenance** (per environment):
 
 ## Agent token usage
 
-Use [Local agent usage](./local-usage.md) for retained CLI history, cross-environment token totals and API equivalent cost estimates. It reads local records on demand and downloads only public model prices.
+Use [Local agent usage](./local-usage.md) for retained CLI history, cross-environment token totals and API equivalent cost estimates. Each selected environment runs ccusage on demand.
 
 ## Diagnostics view
 

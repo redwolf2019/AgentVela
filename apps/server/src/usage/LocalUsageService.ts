@@ -1,5 +1,6 @@
 import {
   LocalUsageError,
+  type DailyUsage,
   type LocalUsageChunk,
   type LocalUsagePriceChunk,
   type LocalUsageScanInput,
@@ -18,9 +19,12 @@ import { scanLocalUsage } from "./localUsageScan.ts";
 import { makeLocalUsagePrices, localUsagePriceChunks } from "./localUsagePrices.ts";
 import { UsageFileCache } from "./UsageFileCache.ts";
 
+import { makeDailyUsage } from "./ccusage.ts";
+
 export class LocalUsageService extends Context.Service<
   LocalUsageService,
   {
+    readonly daily: Stream.Stream<DailyUsage, LocalUsageError>;
     readonly scan: (input: LocalUsageScanInput) => Stream.Stream<LocalUsageChunk, LocalUsageError>;
     readonly prices: (input: {
       readonly refresh: boolean;
@@ -74,6 +78,7 @@ export const layer = Layer.effect(
       path.join(config.stateDir, "local-usage-prices.json"),
     );
     return LocalUsageService.of({
+      daily: yield* makeDailyUsage(config.stateDir),
       scan,
       prices: ({ refresh }) =>
         Stream.unwrap(

@@ -1,7 +1,5 @@
 import { formatUsageCost } from "@t3tools/client-runtime/state/localUsageSummary";
-import { useState } from "react";
 import { T, useGT, useLocale } from "gt-react";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
   PROVIDER_COLORS,
   type UsagePeriod,
@@ -9,15 +7,13 @@ import {
 } from "@t3tools/client-runtime/state/localUsageSummary";
 import { formatTokens } from "@t3tools/shared/tokenFormat";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
-import { Button } from "../ui/button";
 
 type ChartProps = {
   readonly periods: readonly UsagePeriod[];
   readonly metric: UsageMetric;
-  readonly timeZone: string;
 };
 
-function UsageBars({ periods, metric }: Omit<ChartProps, "timeZone">) {
+function UsageBars({ periods, metric }: ChartProps) {
   const gt = useGT();
   const locale = useLocale();
   const value = (period: UsagePeriod) =>
@@ -98,45 +94,19 @@ function PeriodBar({
   );
 }
 
-export function UsageChart({ periods, metric, timeZone }: ChartProps) {
+export function UsageChart({ periods, metric }: ChartProps) {
   const gt = useGT();
-  const [end, setEnd] = useState<number | null>(null);
-  const stop = Math.min(periods.length, end ?? periods.length);
-  const visible = periods.slice(Math.max(0, stop - 90), stop);
   return (
     <section className="space-y-3" aria-label={gt("Usage trend")}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-medium">
           <T>Usage trend</T>
         </h3>
-        <span className="text-xs text-muted-foreground">{timeZone}</span>
       </div>
-      <UsageBars periods={visible} metric={metric} />
+      <UsageBars periods={periods} metric={metric} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{visible[0]?.key ?? ""}</span>
-        <span>{visible.at(-1)?.key ?? ""}</span>
-        {periods.length > 90 ? (
-          <div className="flex gap-1">
-            <Button
-              size="icon"
-              variant="ghost"
-              disabled={stop <= 90}
-              aria-label={gt("Earlier periods")}
-              onClick={() => setEnd(Math.max(90, stop - 90))}
-            >
-              <ChevronLeftIcon />
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              disabled={stop >= periods.length}
-              aria-label={gt("Later periods")}
-              onClick={() => setEnd(Math.min(periods.length, stop + 90))}
-            >
-              <ChevronRightIcon />
-            </Button>
-          </div>
-        ) : null}
+        <span>{periods[0]?.key ?? ""}</span>
+        <span>{periods.at(-1)?.key ?? ""}</span>
       </div>
     </section>
   );

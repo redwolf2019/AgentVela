@@ -5,9 +5,8 @@ import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
 import { GTProvider, getTranslationsSnapshot } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
-import { parseRateTable } from "@t3tools/shared/localUsagePricing";
 import { createLocalUsageViewAtoms } from "@t3tools/client-runtime/state/localUsageView";
-import type { LocalUsageSnapshot } from "@t3tools/client-runtime/state/localUsageData";
+import type { DailyUsage } from "@t3tools/contracts";
 import { render } from "../../../test/render";
 import { UsageDialog } from "./UsageDialog";
 
@@ -25,109 +24,43 @@ const now = Date.parse("2026-11-30T08:00:00Z");
 const local = EnvironmentId.make("local");
 const remote = EnvironmentId.make("remote");
 const offline = EnvironmentId.make("offline");
-const record = (id: string, model: string, input: number) => ({
-  id,
-  model,
-  timestampMs: now - 3_600_000,
-  speed: "standard" as const,
-  totals: {
-    uncachedInputTokens: input,
-    cachedInputTokens: 0,
-    cacheCreationTokens: 0,
-    outputTokens: 2000,
-    reasoningTokens: 0,
-  },
-});
-const snapshot: LocalUsageSnapshot = {
+const agent = {
+  agent: "codex",
+  totalTokens: 22_000,
+  totalCost: 0.09,
+  inputTokens: 20_000,
+  outputTokens: 2_000,
+  cacheReadTokens: 0,
+  cacheCreationTokens: 0,
+  modelBreakdowns: [],
+};
+const snapshot: { readAt: number; days: readonly DailyUsage[] } = {
   readAt: now,
-  sources: [
-    {
-      source: {
-        id: "claude-local",
-        provider: "claude",
-        instanceIds: ["claudeAgent"],
-        status: "ok",
-        unreadableFiles: 0,
-        malformedRecords: 0,
-        uncertainRecords: 0,
-      },
-      records: [record("claude-request", "claude-sonnet-4", 10_000)],
-    },
-    {
-      source: {
-        id: "codex-local",
-        provider: "codex",
-        instanceIds: ["codex"],
-        status: "ok",
-        unreadableFiles: 0,
-        malformedRecords: 0,
-        uncertainRecords: 0,
-      },
-      records: [record("codex-request", "gpt-5", 8000)],
-    },
-    {
-      source: {
-        id: "cursor-local",
-        provider: "cursor",
-        instanceIds: ["cursor"],
-        status: "unsupported",
-        unreadableFiles: 0,
-        malformedRecords: 0,
-        uncertainRecords: 0,
-      },
-      records: [],
-    },
+  days: [
+    { period: "2026-11-29", totalTokens: 0, totalCost: 0, agents: [] },
+    { period: "2026-11-30", totalTokens: 22_000, totalCost: 0.09, agents: [agent] },
   ],
 };
 
 function fixture() {
   const registry = AtomRegistry.make();
-  const scans = Atom.family((id: EnvironmentId) =>
-    Atom.make(
-      AsyncResult.success(
-        id === local
-          ? snapshot
-          : {
-              ...snapshot,
-              sources: snapshot.sources.map((source) => ({
-                ...source,
-                source: { ...source.source, id: `${source.source.id}-remote` },
-              })),
-            },
-      ),
-    ),
-  );
-  const cached = Atom.family((_id: EnvironmentId) =>
-    Atom.make<(LocalUsageSnapshot & { range: { since: number; until: number } }) | null>(null),
-  );
-  const prices = Atom.make(
-    AsyncResult.success({
-      rates: parseRateTable({
-        "gpt-5": { input_cost_per_token: 0.00000125, output_cost_per_token: 0.00001 },
-        "claude-sonnet-4": { input_cost_per_token: 0.000003, output_cost_per_token: 0.000015 },
-      }),
-      fetchedAt: now,
-      stale: false,
-      unavailable: false,
-    }),
-  );
+  const scan = Atom.make(AsyncResult.success(snapshot));
   const usage = {
     permissionAtom: () => Atom.make(true),
-    cachedSnapshotAtom: cached,
-    scanAtom: scans,
-    pricesAtom: () => prices,
+    cachedSnapshotAtom: () => Atom.make<typeof snapshot | null>(null),
+    scanAtom: () => scan,
   };
   const environments = Atom.make([
     { environmentId: local, label: "MacBook Pro", connection: { phase: "connected" } },
     { environmentId: remote, label: "Linux workstation", connection: { phase: "connected" } },
     { environmentId: offline, label: "Offline environment", connection: { phase: "disconnected" } },
   ]);
-  const view = createLocalUsageViewAtoms(usage, environments, now, "Asia/Shanghai");
+  const view = createLocalUsageViewAtoms(usage, environments);
   activeView.current = view;
   return { registry, view, [Symbol.dispose]: () => registry.dispose() };
 }
 
-it("deduplicates copies, exposes unavailable agents, filters environments and changes metrics", async () => {
+it("adds connected environments, reports missing hosts and changes metrics", async () => {
   using state = fixture();
   const close = vi.fn();
   await page.viewport(1280, 1000);
@@ -139,19 +72,18 @@ it("deduplicates copies, exposes unavailable agents, filters environments and ch
     </RegistryContext>,
     { router: false },
   );
-  await expect.element(page.getByText("2 duplicate records excluded.")).toBeVisible();
-  await expect
-    .element(page.getByRole("img", { name: /22K/ }).getByText("22K", { exact: true }))
-    .toBeVisible();
-  expect(state.registry.get(state.view.summary).totals.totalTokens).toBe(22_000);
-  await page.getByText("Cursor", { exact: true }).click();
-  await expect
-    .element(page.getByText("Local statistics unavailable", { exact: true }).first())
-    .toBeVisible();
+  await expect.element(page.getByText("Reporting environments: 2 of 3")).toBeVisible();
+  expect(state.registry.get(state.view.summary).totals.totalTokens).toBe(44_000);
+  await page.getByText("Daily report", { exact: true }).click();
+  await expect.element(page.getByRole("cell", { name: "44,000" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Time range" }).click();
+  await page.getByRole("option", { name: "Today" }).click();
+  expect(state.registry.get(state.view.summary).periods.map((row) => row.key)).toEqual([
+    "2026-11-30",
+  ]);
   await page.getByRole("button", { name: "Estimated cost", exact: true }).click();
   expect(state.registry.get(state.view.metric)).toBe("cost");
   await page.getByRole("checkbox", { name: /Linux workstation/ }).click();
-  expect(state.registry.get(state.view.summary).duplicates).toBe(0);
   expect(state.registry.get(state.view.summary).totals.totalTokens).toBe(22_000);
   await expect.element(page.getByRole("img").last()).toHaveAccessibleName(/\$0\.09/);
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -173,8 +105,8 @@ it("renders a narrow layout without horizontal overflow", async () => {
     { router: false },
   );
   await expect.element(page.getByText("已处理 Token")).toBeVisible();
-  const bar = page.getByRole("img", { name: /22K/ });
-  const total = bar.getByText("22K", { exact: true }).element().getBoundingClientRect();
+  const bar = page.getByRole("img", { name: /44K/ });
+  const total = bar.getByText("44K", { exact: true }).element().getBoundingClientRect();
   const column = bar.element().getBoundingClientRect();
   expect(total.top).toBeGreaterThanOrEqual(column.top - 1);
   expect(total.bottom).toBeLessThan(column.bottom);

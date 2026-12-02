@@ -25,6 +25,7 @@ const RPC_AGGREGATES = {
   [GIT_HISTORY_METHODS.detail]: "git",
   [GIT_HISTORY_METHODS.diff]: "git",
   [GIT_HISTORY_METHODS.fetch]: "git",
+  [LOCAL_USAGE_METHODS.daily]: "server",
   [LOCAL_USAGE_METHODS.scan]: "server",
   [LOCAL_USAGE_METHODS.prices]: "server",
   [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: "orchestrationV2",

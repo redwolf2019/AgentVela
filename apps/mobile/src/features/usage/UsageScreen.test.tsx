@@ -17,7 +17,13 @@ vi.mock("gt-react-native", () => ({
   useGT: () => (value: string) => value,
 }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: () => ({ periods: [], providers: [], loading: true, map: () => [] }),
+  useAtomValue: () => ({
+    periods: [],
+    providers: [],
+    totals: { totalTokens: 0 },
+    loading: true,
+    map: () => [],
+  }),
 }));
 vi.mock("../home/home-route-visibility", () => ({ useHomeRouteVisible: () => state.visible }));
 vi.mock("../layout/workspace/WorkspaceTabsContext", () => ({
@@ -52,7 +58,7 @@ vi.mock("./UsageControls", () => ({ UsageControls: () => null, UsageEnvironments
 vi.mock("./UsageSummary", () => ({
   UsageSummary: () => null,
   UsageNotices: () => null,
-  UsageSources: () => null,
+  DailyReport: () => null,
 }));
 vi.mock("./UsageBreakdown", () => ({ UsageBreakdown: () => null }));
 vi.mock("./UsageChart", () => ({ UsageChart: () => null }));
@@ -60,9 +66,7 @@ vi.mock("./UsageChart", () => ({ UsageChart: () => null }));
 it("mounts statistics only while visible and returns to the previous tab", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   state.visible = false;
-  state.createView
-    .mockReset()
-    .mockReturnValue({ summary: {}, rows: {}, metric: {}, timeZone: "UTC" });
+  state.createView.mockReset().mockReturnValue({ summary: {}, rows: {}, metric: {} });
   state.select.mockReset();
   const container = document.createElement("div");
   const root = createRoot(container);

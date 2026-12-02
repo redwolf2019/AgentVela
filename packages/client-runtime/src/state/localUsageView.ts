@@ -1,14 +1,8 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom, AsyncResult } from "effect/reactivity";
-import type { createLocalUsageAtoms } from "../rpc/localUsage.ts";
-import {
-  summarizeLocalUsage,
-  usageWindowRange,
-  usageProviderAvailable,
-  type UsageWindow,
-  type UsageMetric,
-} from "./localUsageSummary.ts";
-import type { LocalUsageSnapshot, LocalUsagePrices } from "./localUsageData.ts";
+import type { createLocalUsageAtoms, DailyUsageReport } from "../rpc/localUsage.ts";
+import type { UsageMetric } from "./localUsageSummary.ts";
+import { summarizeDailyUsage } from "./dailyUsageSummary.ts";
 
 type UsageAtoms = ReturnType<typeof createLocalUsageAtoms>;
 export interface UsageEnvironment {
@@ -21,126 +15,58 @@ export interface UsageEnvironmentView {
   readonly label: string;
   readonly selected: boolean;
   readonly state: "excluded" | "offline" | "denied" | "loading" | "failed" | "ready";
-  readonly snapshot: LocalUsageSnapshot | null;
-  readonly previous: LocalUsageSnapshot | null;
+  readonly snapshot: DailyUsageReport | null;
+  readonly previous: DailyUsageReport | null;
 }
-export interface UsageQuery {
-  readonly window: UsageWindow;
-  readonly until: number;
-  readonly revision: number;
-}
+export const DAILY_WINDOWS = [1, 7, 30] as const;
+export type DailyWindow = (typeof DAILY_WINDOWS)[number];
 
-function environmentViews(
+export function createLocalUsageViewAtoms(
   usage: UsageAtoms,
   environments: Atom.Atom<readonly UsageEnvironment[]>,
-  query: Atom.Atom<UsageQuery>,
-  excluded: Atom.Atom<ReadonlySet<string>>,
 ) {
-  return Atom.make((get): readonly UsageEnvironmentView[] => {
-    const current = get(query);
+  const window = Atom.make<DailyWindow>(7);
+  const revision = Atom.make(0);
+  const excluded = Atom.make<ReadonlySet<string>>(new Set<string>());
+  const metric = Atom.make<UsageMetric>("tokens");
+  const rows = Atom.make((get): readonly UsageEnvironmentView[] => {
     const skipped = get(excluded);
     return get(environments).map((environment) => {
       const id = environment.environmentId;
-      const cached = get(usage.cachedSnapshotAtom(id));
-      const range = usageWindowRange(current.window, current.until);
       const base = {
         id,
         label: environment.label,
         selected: !skipped.has(id),
         snapshot: null,
-        previous: cached && cached.range.since <= range.since ? cached : null,
+        previous: null,
       };
       if (!base.selected) return { ...base, state: "excluded" };
       if (environment.connection.phase !== "connected") return { ...base, state: "offline" };
       if (!get(usage.permissionAtom(id))) return { ...base, state: "denied" };
-      const result = get(usage.scanAtom(id, range, current.revision));
-      if (result.waiting || result._tag === "Initial") return { ...base, state: "loading" };
+      const result = get(usage.scanAtom(id, get(revision)));
+      if (result.waiting || result._tag === "Initial")
+        return { ...base, state: "loading", previous: get(usage.cachedSnapshotAtom(id)) };
       if (AsyncResult.isSuccess(result)) return { ...base, state: "ready", snapshot: result.value };
       return { ...base, state: "failed" };
     });
   });
-}
-
-function priceView(
-  usage: UsageAtoms,
-  environments: Atom.Atom<readonly UsageEnvironmentView[]>,
-  revision: Atom.Atom<number>,
-) {
-  return Atom.make((get) => {
-    const target = get(environments).find(
-      (environment) =>
-        environment.selected && !["denied", "offline", "failed"].includes(environment.state),
-    );
-    if (target === undefined)
-      return { data: null as LocalUsagePrices | null, loading: false, available: false };
-    const current = get(revision);
-    const result = get(usage.pricesAtom(target.id, current > 0, current));
-    return {
-      available: true,
-      data: AsyncResult.getOrElse(result, () => null),
-      loading: result.waiting || result._tag === "Initial",
-    };
-  });
-}
-
-export function createLocalUsageViewAtoms(
-  usage: UsageAtoms,
-  environments: Atom.Atom<readonly UsageEnvironment[]>,
-  until: number,
-  timeZone: string,
-) {
-  const query = Atom.make<UsageQuery>({ window: "7d", until, revision: 0 });
-  const excluded = Atom.make<ReadonlySet<string>>(new Set<string>());
-  const metric = Atom.make<UsageMetric>("tokens");
-  const priceRevision = Atom.make(0);
-  const rows = environmentViews(usage, environments, query, excluded);
-  const prices = priceView(usage, rows, priceRevision);
-  const summary = summaryAtom(rows, prices, query, timeZone);
-  return { query, excluded, metric, priceRevision, rows, prices, summary, timeZone };
-}
-
-function summaryAtom(
-  rows: ReturnType<typeof environmentViews>,
-  prices: ReturnType<typeof priceView>,
-  query: Atom.Atom<UsageQuery>,
-  timeZone: string,
-) {
-  return Atom.make((get) => {
-    const current = get(query);
-    const selected = get(rows).filter((environment) => environment.selected);
-    const ready = selected.flatMap((environment) =>
-      environment.snapshot === null ? [] : [{ id: environment.id, snapshot: environment.snapshot }],
+  const summary = Atom.make((get) => {
+    const selected = get(rows).filter((row) => row.selected);
+    const ready = selected.flatMap((row) =>
+      row.snapshot ? [{ id: row.id, ...row.snapshot }] : [],
     );
     const preview = ready.length
       ? []
-      : selected.flatMap((environment) =>
-          environment.state === "loading" && environment.previous
-            ? [{ id: environment.id, snapshot: environment.previous }]
-            : [],
-        );
-    const visible = preview.length ? preview : ready;
-    const price = get(prices);
-    const data = summarizeLocalUsage(
-      visible,
-      price.data?.rates ?? new Map(),
-      current.window,
-      timeZone,
-      usageWindowRange(current.window, current.until),
-      ready.length !== selected.length,
-    );
+      : selected.flatMap((row) => (row.previous ? [{ id: row.id, ...row.previous }] : []));
     return {
-      ...data,
-      available: data.providers.some(usageProviderAvailable),
-      previewAt: preview.length
-        ? Math.min(...preview.map(({ snapshot }) => snapshot.readAt))
-        : null,
-      canRefresh: selected.some(
-        (environment) => !["offline", "denied"].includes(environment.state),
-      ),
-      incomplete: data.incomplete || ready.length !== selected.length,
-      loading: selected.some((environment) => environment.state === "loading"),
+      ...summarizeDailyUsage(ready.length ? ready : preview, get(window)),
+      available: ready.length + preview.length > 0,
+      previewAt: preview.length ? Math.min(...preview.map((report) => report.readAt)) : null,
       ready: ready.length,
       selected: selected.length,
+      loading: selected.some((row) => row.state === "loading"),
+      canRefresh: selected.some((row) => row.state !== "offline" && row.state !== "denied"),
     };
   });
+  return { window, revision, excluded, metric, rows, summary };
 }

@@ -14,11 +14,6 @@ const environments = Atom.make((get) =>
 );
 
 export function createUsageView() {
-  return createLocalUsageViewAtoms(
-    usage,
-    environments,
-    Date.now(),
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-  );
+  return createLocalUsageViewAtoms(usage, environments);
 }
 export type UsageView = ReturnType<typeof createUsageView>;

@@ -31,7 +31,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as RpcTest from "effect/rpc/RpcTest";
-
 import {
   RPC_REQUIRED_SCOPES,
   requiredScopeForRpcMethod,
@@ -71,6 +70,7 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.terminalResize,
       WS_METHODS.terminalClear,
       WS_METHODS.terminalClose,
+      "server.dailyUsage",
       WS_METHODS.previewStopLocalServer,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthTerminalOperateScope);

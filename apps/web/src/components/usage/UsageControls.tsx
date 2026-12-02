@@ -1,34 +1,32 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
-import { USAGE_WINDOWS, type UsageWindow } from "@t3tools/client-runtime/state/localUsageSummary";
+import { DAILY_WINDOWS, type DailyWindow } from "@t3tools/client-runtime/state/localUsageView";
 import { Button } from "../ui/button";
 import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "../ui/select";
 import type { UsageView } from "./usageState";
 
 function UsageWindowSelect({ view }: { readonly view: UsageView }) {
   const gt = useGT();
-  const query = useAtomValue(view.query);
-  const setQuery = useAtomSet(view.query);
-  const labels: Record<UsageWindow, string> = {
-    "24h": gt("24 hours"),
-    "7d": gt("7 days"),
-    "30d": gt("30 days"),
-    "90d": gt("90 days"),
-    all: gt("All records"),
+  const window = useAtomValue(view.window);
+  const setWindow = useAtomSet(view.window);
+  const labels: Record<DailyWindow, string> = {
+    1: gt("Today"),
+    7: gt("7 days"),
+    30: gt("30 days"),
   };
   return (
     <Select
-      value={query.window}
+      value={window}
       onValueChange={(value) => {
-        if (value) setQuery({ window: value, until: Date.now(), revision: query.revision + 1 });
+        if (value) setWindow(value);
       }}
     >
       <SelectTrigger aria-label={gt("Time range")}>
-        <SelectValue>{labels[query.window]}</SelectValue>
+        <SelectValue>{labels[window]}</SelectValue>
       </SelectTrigger>
       <SelectPopup>
-        {USAGE_WINDOWS.map((window) => (
+        {DAILY_WINDOWS.map((window) => (
           <SelectItem key={window} value={window}>
             {labels[window]}
           </SelectItem>
@@ -39,13 +37,11 @@ function UsageWindowSelect({ view }: { readonly view: UsageView }) {
 }
 
 export function UsageControls({ view }: { readonly view: UsageView }) {
-  const query = useAtomValue(view.query);
   const metric = useAtomValue(view.metric);
-  const setQuery = useAtomSet(view.query);
+
   const setMetric = useAtomSet(view.metric);
-  const setPriceRevision = useAtomSet(view.priceRevision);
+  const refresh = useAtomSet(view.revision);
   const summary = useAtomValue(view.summary);
-  const prices = useAtomValue(view.prices);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="w-36 shrink-0">
@@ -72,18 +68,10 @@ export function UsageControls({ view }: { readonly view: UsageView }) {
         size="sm"
         variant="outline"
         disabled={summary.loading || !summary.canRefresh}
-        onClick={() => setQuery({ ...query, until: Date.now(), revision: query.revision + 1 })}
+        onClick={() => refresh((revision) => revision + 1)}
       >
         <RefreshCwIcon />
         <T>Refresh</T>
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={prices.loading || !prices.available}
-        onClick={() => setPriceRevision((value) => value + 1)}
-      >
-        <T>Update prices</T>
       </Button>
     </div>
   );

@@ -854,7 +854,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     Layer.merge(
       ProviderSubscriptionUsageService.layer,
-      LocalUsageService.layer.pipe(Layer.provide(layerServerSettings)),
+      LocalUsageService.layer.pipe(Layer.provide([layerServerSettings, ProcessRunner.layer])),
     ),
   ),
   Layer.provide(layerCommandReadiness),

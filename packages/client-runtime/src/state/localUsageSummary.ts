@@ -13,14 +13,13 @@ import {
   enumerateUsagePeriods,
 } from "@t3tools/shared/localUsageTime";
 
-export const USAGE_WINDOWS = ["24h", "7d", "30d", "90d", "all"] as const;
-export type UsageWindow = (typeof USAGE_WINDOWS)[number];
+type UsageWindow = "24h" | "7d" | "30d" | "90d" | "all";
 export type UsageMetric = "tokens" | "cost";
 export function usageProviderColors(
   foreground: string,
   muted: string,
 ): Readonly<Record<string, string>> {
-  return {
+  return Object.assign(Object.create(null) as Record<string, string>, {
     codex: foreground,
     claude: "#d97757",
     grok: muted,
@@ -29,7 +28,7 @@ export function usageProviderColors(
     antigravity: "#8c7bd1",
     pi: "#4d9f8a",
     muse: "#0866ff",
-  };
+  });
 }
 export const PROVIDER_COLORS = usageProviderColors("currentColor", "#71717a");
 const PROVIDER_LABELS: Readonly<Record<string, string>> = {
@@ -45,12 +44,8 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   fx: "fx",
   acp: "ACP",
 };
-export const usageProviderLabel = (provider: string) => PROVIDER_LABELS[provider] ?? provider;
-
-export function usageWindowRange(window: UsageWindow, until: number) {
-  const days = window === "24h" ? 1 : window === "7d" ? 7 : window === "30d" ? 30 : 90;
-  return { since: window === "all" ? 0 : Math.max(0, until - days * 86_400_000), until };
-}
+export const usageProviderLabel = (provider: string) =>
+  Object.hasOwn(PROVIDER_LABELS, provider) ? PROVIDER_LABELS[provider]! : provider;
 
 type MutableTokens = { -readonly [Key in keyof LocalUsageTokens]: LocalUsageTokens[Key] };
 export interface UsageTotals extends MutableTokens {
@@ -75,7 +70,7 @@ export interface UsagePeriod {
   readonly providers: Map<string, UsageTotals>;
   readonly missing: boolean;
 }
-const emptyUsageTotals = (): UsageTotals => ({
+export const emptyUsageTotals = (): UsageTotals => ({
   uncachedInputTokens: 0,
   cachedInputTokens: 0,
   cacheCreationTokens: 0,
@@ -102,7 +97,7 @@ function add(totals: UsageTotals, record: LocalUsageRecord, cost: number | null)
   if (record.timestampMs === null) totals.undatedRecords++;
 }
 
-function entry<K>(map: Map<K, UsageTotals>, key: K) {
+export function usageTotalsEntry<K>(map: Map<K, UsageTotals>, key: K) {
   const totals = map.get(key) ?? emptyUsageTotals();
   map.set(key, totals);
   return totals;
@@ -166,7 +161,7 @@ function addPeriod(
   };
   periods.set(key, period);
   add(period.totals, record, cost);
-  add(entry(period.providers, provider), record, cost);
+  add(usageTotalsEntry(period.providers, provider), record, cost);
 }
 
 export function summarizeLocalUsage(
@@ -191,10 +186,14 @@ export function summarizeLocalUsage(
     records++;
     add(totals, record, cost);
     add(breakdown.totals, record, cost);
-    add(entry(breakdown.models, record.model), record, cost);
+    add(usageTotalsEntry(breakdown.models, record.model), record, cost);
     for (const [id, ownRecord] of environmentRecords)
       if (localUsageRecordInWindow(ownRecord, range))
-        add(entry(breakdown.environments, id), ownRecord, estimateLocalUsage(prices, ownRecord));
+        add(
+          usageTotalsEntry(breakdown.environments, id),
+          ownRecord,
+          estimateLocalUsage(prices, ownRecord),
+        );
     addPeriod(periods, periodKey, provider, record, cost);
   }
   const incomplete =

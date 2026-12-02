@@ -19,6 +19,7 @@ export * from "./providerInstance.ts";
 export * from "./providerSetup.ts";
 export * from "./providerSubscriptionUsage.ts";
 export * from "./localUsage.ts";
+export * from "./dailyUsage.ts";
 export * from "./gitHistory.ts";
 export * from "./quickReplies.ts";
 export * from "./localUsagePrices.ts";

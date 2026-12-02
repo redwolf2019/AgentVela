@@ -25,6 +25,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   "quickReplies.list": AuthOrchestrationReadScope,
   "quickReplies.change": AuthOrchestrationOperateScope,
   [GIT_HISTORY_METHODS.fetch]: AuthSourceControlWriteScope,
+  [LOCAL_USAGE_METHODS.daily]: AuthTerminalOperateScope,
   [LOCAL_USAGE_METHODS.scan]: AuthFilesystemReadScope,
   [LOCAL_USAGE_METHODS.prices]: AuthFilesystemReadScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
