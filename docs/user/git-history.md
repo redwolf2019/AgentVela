@@ -11,16 +11,20 @@ The left pane lists local branches, cached remote branches, and tags. Select one
 history, or use **All branches and tags** to include them together with the current HEAD. Selecting
 a branch here changes the view; it does not check out that branch.
 
-Search full commit messages or filter by author name/email, date range, and repository-relative
-file or directory path. Dates use commit time in your local timezone. Filters apply to the selected
-history, which is loaded in pages of 100 commits. **Go to commit SHA** opens the details of a full
-or unambiguous abbreviated SHA, including commits outside the current filters. Dashed graph lines
-mark parents outside the displayed page or filter.
+Type part of a commit message and press Enter to search. Open **Filters** to narrow the results by
+author name or email, repository-relative path, or date range, then choose **Apply filters**. Dates
+use commit time in your local timezone. Applied conditions appear below the search field. Remove one
+there, or choose **Clear all conditions** to start over.
 
-Select a commit to read its complete message, author and committer information, and parent SHAs.
-Choose a changed file to view its diff. Merge commits compare against their first parent by
-default; **Compare with** lets you select another parent. A repository's first commit compares
-against an empty tree.
+The list shows 100 commits per page. Dashed graph lines mark parents outside the displayed page or
+filter. Changing branches or applying a search clears the open commit. To inspect a commit outside
+the list, choose **Go to commit SHA** and enter its full SHA or an unambiguous prefix.
+
+Click a commit or focus its row and press Enter to open the changed files. Choose a file to view
+its diff. The subject and short SHA stay visible while you scroll. Expand **Commit details** for
+the full message, author, committer, and parent SHAs. Use the **Commits** button to return keyboard
+focus to the selected row. Merge commits compare against their first parent by default.
+**Compare with** lets you select another parent. A repository's first commit compares against an empty tree.
 
 ## Refresh and Fetch
 

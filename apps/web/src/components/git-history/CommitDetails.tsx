@@ -36,39 +36,44 @@ function CommitMetadata({
   const gt = useGT();
   const { commit } = detail;
   return (
-    <div className="flex flex-col gap-2 border-b p-4 text-xs">
-      <code className="select-all break-all text-muted-foreground">{commit.sha}</code>
-      <p>
-        <span className="text-muted-foreground">{gt("Author")}: </span>
-        {`${commit.author} <${commit.authorEmail}>`}
-        <br />
-        <time dateTime={commit.authoredAt}>{new Date(commit.authoredAt).toLocaleString()}</time>
-      </p>
-      <p>
-        <span className="text-muted-foreground">{gt("Committer")}: </span>
-        {`${commit.committer} <${commit.committerEmail}>`}
-        <br />
-        <time dateTime={commit.committedAt}>{new Date(commit.committedAt).toLocaleString()}</time>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <span className="text-muted-foreground">{gt("Parents")}:</span>
-        {commit.parents.length === 0
-          ? gt("Root commit")
-          : commit.parents.map((sha) => (
-              <button
-                key={sha}
-                type="button"
-                className="font-mono text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                onClick={() => onSelect(sha)}
-              >
-                {sha.slice(0, 8)}
-              </button>
-            ))}
+    <details className="shrink-0 border-b px-4 py-2 text-xs">
+      <summary className="cursor-pointer text-muted-foreground focus-visible:outline-ring">
+        {gt("Commit details")}
+      </summary>
+      <div className="mt-2 grid gap-2">
+        <code className="select-all break-all text-muted-foreground">{commit.sha}</code>
+        <p>
+          <span className="text-muted-foreground">{gt("Author")}: </span>
+          {`${commit.author} <${commit.authorEmail}>`}
+          <br />
+          <time dateTime={commit.authoredAt}>{new Date(commit.authoredAt).toLocaleString()}</time>
+        </p>
+        <p>
+          <span className="text-muted-foreground">{gt("Committer")}: </span>
+          {`${commit.committer} <${commit.committerEmail}>`}
+          <br />
+          <time dateTime={commit.committedAt}>{new Date(commit.committedAt).toLocaleString()}</time>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <span className="text-muted-foreground">{gt("Parents")}:</span>
+          {commit.parents.length === 0
+            ? gt("Root commit")
+            : commit.parents.map((sha) => (
+                <button
+                  key={sha}
+                  type="button"
+                  className="font-mono text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => onSelect(sha)}
+                >
+                  {sha.slice(0, 8)}
+                </button>
+              ))}
+        </div>
+        <div className="max-h-56 overflow-auto whitespace-pre-wrap break-words text-sm leading-relaxed">
+          {detail.message}
+        </div>
       </div>
-      <div className="max-h-56 overflow-auto whitespace-pre-wrap break-words text-sm leading-relaxed">
-        {detail.message}
-      </div>
-    </div>
+    </details>
   );
 }
 
@@ -185,54 +190,37 @@ function CommitFiles({
 
 interface CommitDetailsProps {
   target: HistoryTarget;
-  revision: string;
+  detail: GitHistoryDetail;
   container: HTMLElement;
-  onSelect: (sha: string) => void;
+  onSelect: (revision: string, parent?: string) => void;
 }
 
-export function CommitDetails({ target, revision, container, onSelect }: CommitDetailsProps) {
+export function CommitDetails({ target, detail, container, onSelect }: CommitDetailsProps) {
   const gt = useGT();
-  const [parent, setParent] = useState<string | null>(null);
   const [path, setPath] = useState<string | null>(null);
-  const query = useEnvironmentQuery(
-    gitHistory.detail({
-      environmentId: target.environmentId,
-      input: { cwd: target.cwd, revision, ...(parent ? { parent } : {}) },
-    }),
-  );
-  const detail = query.data;
   return (
-    <section aria-label={gt("Commit details")} className="flex h-full min-h-0 flex-col">
-      {query.error ? <HistoryNotice message={query.error} retry={query.refresh} /> : null}
-      {query.isPending ? <HistoryNotice message={gt("Loading commit…")} /> : null}
-      {detail ? (
-        <>
-          <CommitMetadata detail={detail} onSelect={onSelect} />
-          <ParentPicker
-            detail={detail}
-            container={container}
-            onChange={(value) => {
-              setParent(value);
-              setPath(null);
-            }}
+    <div className="flex h-full min-h-0 flex-col">
+      <CommitMetadata detail={detail} onSelect={onSelect} />
+      <ParentPicker
+        detail={detail}
+        container={container}
+        onChange={(value) => onSelect(detail.commit.sha, value)}
+      />
+      <CommitFiles detail={detail} path={path} onSelect={setPath} />
+      <div className="min-h-64 flex-1 overflow-hidden">
+        {path ? (
+          <CommitPatch
+            key={`${detail.commit.sha}:${detail.parent}:${path}`}
+            target={target}
+            revision={detail.commit.sha}
+            parent={detail.parent}
+            path={path}
           />
-          <CommitFiles detail={detail} path={path} onSelect={setPath} />
-          <div className="min-h-64 flex-1 overflow-hidden">
-            {path ? (
-              <CommitPatch
-                key={`${detail.commit.sha}:${detail.parent}:${path}`}
-                target={target}
-                revision={detail.commit.sha}
-                parent={detail.parent}
-                path={path}
-              />
-            ) : (
-              <HistoryNotice message={gt("Select a file to inspect its diff.")} />
-            )}
-          </div>
-        </>
-      ) : null}
-    </section>
+        ) : (
+          <HistoryNotice message={gt("Select a file to inspect its diff.")} />
+        )}
+      </div>
+    </div>
   );
 }
 

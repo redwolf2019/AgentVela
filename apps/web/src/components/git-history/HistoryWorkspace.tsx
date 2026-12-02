@@ -9,14 +9,9 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
-import { CommitList } from "./CommitList";
-import { CommitDetails } from "./CommitDetails";
-import {
-  HistoryFiltersForm,
-  HistoryNotice,
-  HistorySelect,
-  type HistoryFilters,
-} from "./HistoryControls";
+import { HistoryResults, type HistorySelection } from "./HistoryResults";
+import { HistorySearch, type HistoryFilters } from "./HistorySearch";
+import { HistoryNotice, HistorySelect } from "./HistoryControls";
 import { type HistoryTarget } from "./windows";
 
 function useFetchHistory(target: HistoryTarget, refresh: () => void) {
@@ -165,46 +160,47 @@ function BranchTree({ repository, selected, onSelect }: BranchTreeProps) {
   );
 }
 
-function HistoryContent({
-  target,
-  repository,
-  container,
-}: {
-  target: HistoryTarget;
-  repository: GitHistoryRepository;
-  container: HTMLElement;
-}) {
-  const gt = useGT();
+function HistoryContent({ target, repository, container }: Omit<HistoryToolbarProps, "refresh">) {
   const [branch, setBranch] = useState("");
   const [filters, setFilters] = useState<HistoryFilters>({});
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<HistorySelection | null>(null);
+  const pane = useRef<HTMLElement>(null);
+  const select = (revision: string, parent?: string) => {
+    setSelected({ revision, parent });
+    if (!parent) pane.current?.focus();
+  };
   return (
     <>
-      <HistoryFiltersForm onSearch={setFilters} onLocate={setSelected} />
+      <HistorySearch
+        filters={filters}
+        onSearch={(next) => {
+          setSelected(null);
+          setFilters(next);
+        }}
+        onLocate={select}
+      />
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <BranchTree repository={repository} selected={branch} onSelect={setBranch} />
-        <CommitList
+        <BranchTree
+          repository={repository}
+          selected={branch}
+          onSelect={(next) => {
+            if (next !== branch) {
+              setSelected(null);
+              setBranch(next);
+            }
+          }}
+        />
+        <HistoryResults
+          pane={pane}
           key={JSON.stringify([branch, filters, repository.head, repository.refs])}
           target={target}
           repository={repository}
           branch={branch}
           filters={filters}
           selected={selected}
-          onSelect={setSelected}
+          onSelect={select}
+          container={container}
         />
-        <aside className="w-[42%] min-w-80 shrink-0 overflow-auto border-l">
-          {selected ? (
-            <CommitDetails
-              key={selected}
-              target={target}
-              revision={selected}
-              container={container}
-              onSelect={setSelected}
-            />
-          ) : (
-            <HistoryNotice message={gt("Select a commit to read its message and changes.")} />
-          )}
-        </aside>
       </div>
     </>
   );

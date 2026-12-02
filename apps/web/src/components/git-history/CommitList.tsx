@@ -1,12 +1,10 @@
-import type { GitHistoryCommit, GitHistoryRepository } from "@t3tools/contracts";
+import type { GitHistoryCommit, GitHistoryRepository, GitHistoryLog } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { useState } from "react";
-import { gitHistory } from "~/state/gitHistory";
-import { useEnvironmentQuery } from "~/state/query";
+import type { RefObject } from "react";
+import type { EnvironmentQueryView } from "~/state/query";
 import { Button } from "../ui/button";
-import { HistoryNotice, type HistoryFilters } from "./HistoryControls";
+import { HistoryNotice } from "./HistoryControls";
 import { historyGraph, type GraphRow } from "./graph";
-import type { HistoryTarget } from "./windows";
 
 function CommitGraph({ row }: { row: GraphRow }) {
   const center = row.lane * 14 + 10;
@@ -75,34 +73,30 @@ function CommitRow({
 }
 
 interface CommitListProps {
-  target: HistoryTarget;
   repository: GitHistoryRepository;
-  branch: string;
-  filters: HistoryFilters;
+  query: EnvironmentQueryView<GitHistoryLog>;
   selected: string | null;
   onSelect: (sha: string) => void;
+  offset: number;
+  setOffset: (offset: number) => void;
+  listRef: RefObject<HTMLElement | null>;
 }
 
 export function CommitList({
-  target,
   repository,
-  branch,
-  filters,
+  query,
+  offset,
+  setOffset,
   selected,
   onSelect,
+  listRef,
 }: CommitListProps) {
   const gt = useGT();
-  const [offset, setOffset] = useState(0);
-  const tips = historyTips(repository, branch);
-  const query = useEnvironmentQuery(
-    gitHistory.log({
-      environmentId: target.environmentId,
-      input: { cwd: target.cwd, tips, offset, ...filters },
-    }),
-  );
   const commits = query.data?.commits ?? [];
   return (
     <section
+      ref={listRef}
+      tabIndex={-1}
       aria-label={gt("Commits")}
       className="@container/commits flex min-h-0 min-w-0 flex-1 flex-col"
     >
@@ -215,15 +209,4 @@ function CommitPager({
       </Button>
     </div>
   );
-}
-
-function historyTips(repository: GitHistoryRepository, branch: string) {
-  return branch
-    ? repository.refs.filter((ref) => ref.name === branch).map((ref) => ref.sha)
-    : [
-        ...new Set([
-          ...repository.refs.map((ref) => ref.sha),
-          ...(repository.head ? [repository.head] : []),
-        ]),
-      ];
 }

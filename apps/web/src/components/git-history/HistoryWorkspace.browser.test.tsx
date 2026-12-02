@@ -1,5 +1,7 @@
 import "../../index.css";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type GitHistoryLogInput } from "@t3tools/contracts";
+import { GTProvider, getTranslationsSnapshot } from "gt-react";
+import { initializeI18n } from "~/i18n/initializeI18n";
 import { createPortal } from "react-dom";
 import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
@@ -15,7 +17,7 @@ const fixture = vi.hoisted(() => {
     authoredAt: "2026-01-01T12:00:00Z",
     committer: "Ada",
     committerEmail: "ada@example.test",
-    committedAt: "2026-01-01T12:00:00Z",
+    committedAt: new Date(2026, 0, 1, 12).toISOString(),
     subject: "Add greeting",
   };
   return {
@@ -47,6 +49,8 @@ vi.mock("~/state/gitHistory", async () => {
   const revision = Atom.make(0);
   const repository = Atom.make(AsyncResult.success(fixture.repository));
   const log = Atom.make(AsyncResult.success({ commits: [fixture.commit], nextOffset: null }));
+  const empty = Atom.make(AsyncResult.success({ commits: [], nextOffset: null }));
+  const pending = Atom.make(AsyncResult.initial(true));
   const detail = Atom.make(AsyncResult.success(fixture.detail));
   const diff = Atom.make(AsyncResult.success({ patch: fixture.patch, truncated: false }));
   const permission = Atom.make(false);
@@ -54,8 +58,15 @@ vi.mock("~/state/gitHistory", async () => {
     gitHistory: {
       revision: () => revision,
       repository: () => repository,
-      log: () => log,
-      detail: () => detail,
+      log: ({ input }: { input: GitHistoryLogInput }) => {
+        if (input.query && !fixture.commit.subject.includes(input.query)) return empty;
+        if (input.author && input.author !== fixture.commit.author) return empty;
+        if (input.path && input.path !== fixture.detail.files[0]?.path) return empty;
+        const time = Date.parse(fixture.commit.committedAt) / 1000;
+        return time < (input.since ?? 0) || time > (input.until ?? Infinity) ? empty : log;
+      },
+      detail: ({ input }: { input: { cwd: string } }) =>
+        input.cwd === "/loading" ? pending : detail,
       diff: () => diff,
       fetch: { label: "test-fetch", permissionAtom: () => permission },
     },
@@ -68,6 +79,14 @@ vi.mock("~/state/environments", () => ({
 import { getThemeSnapshot, setAppearanceMode } from "~/hooks/useTheme";
 
 import { HistoryWorkspace } from "./HistoryWorkspace";
+
+const target = { environmentId: EnvironmentId.make("remote"), cwd: "/repo", name: "Example" };
+
+async function desktopViewport() {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1440, 900);
+  return { [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight) };
+}
 
 function otherDocument() {
   const frame = document.createElement("iframe");
@@ -92,13 +111,8 @@ it.each(["light", "dark"] as const)(
       },
     };
     setAppearanceMode(appearance);
-    const originalViewport = { width: window.innerWidth, height: window.innerHeight };
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(originalViewport.width, originalViewport.height),
-    };
-    await page.viewport(1440, 900);
+    await using _viewport = await desktopViewport();
     using frame = otherDocument();
-    const target = { environmentId: EnvironmentId.make("remote"), cwd: "/repo", name: "Example" };
     await using screen = await render(
       createPortal(
         <HistoryWorkspace target={target} container={frame.child.body} />,
@@ -106,6 +120,8 @@ it.each(["light", "dark"] as const)(
       ),
     );
     await vi.waitFor(() => expect(frame.child.body.textContent).toContain("Add greeting"));
+    expect(frame.child.querySelector("form")!.getBoundingClientRect().height).toBeLessThan(48);
+    expect(frame.child.querySelector('input[name="since"]')).toBeNull();
     const picker = frame.child.querySelector<HTMLButtonElement>('[aria-label="Fetch remote"]')!;
     await act(() => picker.click());
     await vi.waitFor(() => expect(frame.child.querySelector('[role="listbox"]')).not.toBeNull());
@@ -121,6 +137,10 @@ it.each(["light", "dark"] as const)(
     await vi.waitFor(() =>
       expect(frame.child.body.textContent).toContain("A complete explanation."),
     );
+    const metadata = frame.child.querySelector("details")!;
+    expect(metadata.open).toBe(false);
+    await act(() => metadata.querySelector("summary")!.click());
+    expect(metadata.open).toBe(true);
     const file = Array.from(frame.child.querySelectorAll("button")).find((button) =>
       button.textContent?.includes("hello.txt"),
     );
@@ -130,6 +150,11 @@ it.each(["light", "dark"] as const)(
       position: { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
     });
     await vi.waitFor(() => expectRenderedDiff(frame.child, appearance));
+    const heading = frame.child.querySelector("aside h2")!;
+    expect(heading.textContent).toBe("Add greeting");
+    expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      frame.child.querySelector("aside")!.getBoundingClientRect().top,
+    );
     await screen.unmount();
     expect(frame.child.body.childElementCount).toBe(0);
   },
@@ -148,3 +173,100 @@ function expectRenderedDiff(owner: Document, appearance: "light" | "dark") {
     owner.defaultView!.getComputedStyle(shadow.querySelector("[data-diffs-header]")!).display,
   ).toBe("flex");
 }
+
+it("clears stale details on a branch or search change and locates a SHA outside the page", async () => {
+  await using _viewport = await desktopViewport();
+  await using screen = await render(<HistoryWorkspace target={target} container={document.body} />);
+  const row = screen.getByRole("button", { name: /Add greeting/ });
+  const title = screen.getByRole("heading", { name: "Add greeting" });
+  await row.click();
+  await screen.getByRole("navigation").getByRole("button", { name: /main/ }).click();
+  await expect.element(title).not.toBeInTheDocument();
+  await row.click();
+  const search = screen.getByRole("searchbox");
+  await search.fill("absent");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByText("No commits match these filters.")).toBeVisible();
+  await expect.element(title).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Go to commit SHA" }).click();
+  const sha = screen.getByRole("textbox", { name: "Commit SHA" });
+  await sha.fill("AAAAAAA");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(title).toBeVisible();
+  await expect
+    .element(screen.getByText("This commit is outside the current results page."))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "Clear all conditions" }).click();
+  await expect.element(search).toHaveValue("");
+  await expect.element(title).not.toBeInTheDocument();
+  await act(() => (row.element() as HTMLButtonElement).focus());
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByRole("complementary", { name: "Commit details" })).toHaveFocus();
+  await userEvent.keyboard("{Tab}{Enter}");
+  await expect.element(row).toHaveFocus();
+});
+
+it("validates date ranges, restores applied filters and removes them individually", async () => {
+  await using _viewport = await desktopViewport();
+  await using screen = await render(<HistoryWorkspace target={target} container={document.body} />);
+  const open = screen.getByRole("button", { name: "Filters", exact: true });
+  const apply = screen.getByRole("button", { name: "Apply filters" });
+  const row = screen.getByRole("button", { name: /Add greeting/ });
+  await open.click();
+  await screen.getByLabelText("Author", { exact: true }).fill("Ada");
+  await screen.getByLabelText("File or directory").fill("hello.txt");
+  await screen.getByLabelText("From", { exact: true }).fill("2026-01-02");
+  await screen.getByLabelText("Through").fill("2026-01-01");
+  await apply.click();
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  await screen.getByLabelText("From", { exact: true }).fill("2026-01-01");
+  await apply.click();
+  await expect.element(row).toBeVisible();
+  await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+  await open.click();
+  await expect.element(screen.getByLabelText("Through")).toHaveValue("2026-01-01");
+  await screen.getByLabelText("Author", { exact: true }).fill("Nobody");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("button", { name: "Remove Author: Ada" })).toBeVisible();
+  await open.click();
+  await screen.getByLabelText("File or directory").fill("missing");
+  await apply.click();
+  await expect.element(row).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Remove File or directory: missing" }).click();
+  await expect.element(row).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Remove Author: Ada" })).toBeVisible();
+});
+
+it("keeps the Chinese search toolbar on one row in the minimum window", async () => {
+  using frame = otherDocument();
+  using _locale = { [Symbol.dispose]: () => initializeI18n(() => {}) };
+  await using _screen = await render(
+    createPortal(
+      <GTProvider locale="zh" translations={await getTranslationsSnapshot("zh")}>
+        <HistoryWorkspace target={target} container={frame.child.body} />
+      </GTProvider>,
+      frame.child.body,
+    ),
+  );
+  await vi.waitFor(() => expect(frame.child.body.textContent).toContain("筛选"));
+  const form = frame.child.querySelector("form")!;
+  const input = form.querySelector("input")!.getBoundingClientRect();
+  for (const button of form.querySelectorAll("button")) {
+    const rect = button.getBoundingClientRect();
+    expect(rect.top).toBeLessThan(input.bottom);
+    expect(rect.bottom).toBeGreaterThan(input.top);
+    expect(rect.right).toBeLessThanOrEqual(frame.child.documentElement.clientWidth);
+  }
+});
+
+it("returns focus to the selected row while commit details are loading", async () => {
+  await using _viewport = await desktopViewport();
+  await using screen = await render(
+    <HistoryWorkspace target={{ ...target, cwd: "/loading" }} container={document.body} />,
+  );
+  const row = screen.getByRole("button", { name: /Add greeting/ });
+  await row.click();
+  await expect.element(screen.getByText("Loading commit…")).toBeVisible();
+  await screen.getByRole("button", { name: "Back to commits" }).click();
+  await expect.element(row).toHaveFocus();
+});
