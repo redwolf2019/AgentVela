@@ -6,6 +6,7 @@ import {
   ComposerContextId,
   EnvironmentId,
   MessageId,
+  PlanId,
   NodeId,
   ProjectId,
   ProviderDriverKind,
@@ -1773,6 +1774,46 @@ const CITATION_REQUEST = {
 } satisfies NonNullable<TimelineProps["citationRequest"]>;
 
 describe("MessagesTimeline citations", () => {
+  it("cites selected plan text and reopens the collapsed plan at that text", async () => {
+    const props = baseProps();
+    const onCite = vi.fn<NonNullable<TimelineProps["onCiteAssistantText"]>>(() => true);
+    const text = "Verify the mobile build";
+    const plan: Entry = {
+      kind: "proposed-plan",
+      id: "plan-item",
+      createdAt: CREATED_AT,
+      proposedPlan: {
+        id: PlanId.make("plan"),
+        runId: RunId.make("run-plan"),
+        planMarkdown: `# Release plan\n\n${"Prepare a build.\n\n".repeat(22)}${text}`,
+        status: "active",
+        createdAt: CREATED_AT,
+        updatedAt: CREATED_AT,
+      },
+    };
+    const timeline = (citationRequest?: TimelineProps["citationRequest"]) => (
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[plan]}
+        onCiteAssistantText={onCite}
+        citationHistory={{ _tag: "found" }}
+        citationRequest={citationRequest ?? null}
+      />
+    );
+    await using screen = await renderElement(timeline());
+    await screen.getByRole("button", { name: "Expand plan" }).click();
+    await userEvent.tripleClick(screen.getByText(text));
+    await page.getByRole("button", { name: "Cite selection in composer" }).click();
+    const citation = onCite.mock.calls[0]?.[0];
+    expect(citation).toMatchObject({ messageId: plan.id, text });
+    if (!citation) throw new Error("Missing plan citation");
+    await screen.getByRole("button", { name: "Collapse plan" }).click();
+    await screen.rerender(timeline({ key: "return-to-plan", citation }));
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-citation-highlighted]")?.textContent).toContain(text),
+    );
+  });
+
   it("offers Cite for text an agent sent with send_to_user", async () => {
     const text = "The draft the next question refers to";
     await using screen = await renderTimeline(

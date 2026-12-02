@@ -49,6 +49,17 @@ Several excluded upstream changes may auto-merge without Git conflict markers. A
 - **Simlock device pool enhancements**: Exclude `SimlockDeviceHost` updates, device toolkit/panel Simlock pool changes, and `docs/user/devices.md` Simlock additions.
 - **Self-hosted network defaults**: Preserve fail-closed privacy and mirror controls documented in [07_self-hosted-network-hardening.md](07_self-hosted-network-hardening.md) (no `app.t3.codes` fallbacks, no Google Favicon proxy, `enableProviderUpdateChecks: false` default, Expo OTA disabled by default, `ManagedPolicy` telemetry/SSH enforcement, custom vendor endpoint guards, and MCP connector disclosures).
 
+## Selected changes through `50b07ed8c5`
+
+Of the 459 commits in `fb8bd606a0..50b07ed8c5`, this merge ports five:
+
+- `d089b47919` and `2f3b4e0d6b` add project folder mentions and citations from proposed plans.
+- `90e07c699e` and `141853beda` fix slow folding in large mobile reviews and save the model effort chosen in the mobile picker.
+- `87e2c1b38b` keeps subscriptions alive when an RPC client interrupts its stream, so the next session can deliver events.
+
+The other 454 commits remain deferred. Use the original range to find them in future syncs.
+The file-size exception for this batch covers the wiring and regression tests in existing oversized files.
+
 ## Selective fixes through `fb8bd606a0`
 
 The range `defcc4d77a..fb8bd606a0` contains 361 commits. This batch ports only these nine:

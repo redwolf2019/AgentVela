@@ -281,6 +281,40 @@ describe("environment RPC", () => {
     }),
   );
 
+  it.effect("delivers fallback events when the previous RPC client interrupts its stream", () =>
+    Effect.gen(function* () {
+      const firstClosed = yield* Deferred.make<void>();
+      const firstClient = {
+        [WS_METHODS.subscribeServerLifecycle]: () =>
+          Stream.failCause(Cause.interrupt(1)).pipe(
+            Stream.ensuring(Deferred.succeed(firstClosed, undefined)),
+          ),
+      } as unknown as WsRpcProtocolClient;
+      const event: ServerLifecycleStreamEvent = {
+        version: 1,
+        sequence: 1,
+        type: "legacyThreadMigration",
+        payload: { status: "complete", totalThreadCount: 0 },
+      };
+      const fallbackClient = {
+        [WS_METHODS.subscribeServerLifecycle]: () => Stream.make(event),
+      } as unknown as WsRpcProtocolClient;
+      const { activeSession, supervisor } = yield* makeHarness();
+      yield* SubscriptionRef.set(activeSession, Option.some(session(firstClient)));
+      const listener = yield* subscribe(WS_METHODS.subscribeServerLifecycle, {}).pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+        Effect.forkChild,
+      );
+      yield* Deferred.await(firstClosed);
+      yield* TestClock.adjust(0);
+      yield* SubscriptionRef.set(activeSession, Option.none());
+      yield* SubscriptionRef.set(activeSession, Option.some(session(fallbackClient)));
+      expect(yield* Fiber.join(listener)).toEqual([event]);
+    }),
+  );
+
   // The session stays healthy (`closed` never resolves), as when one stream chunk fails to decode,
   // so the supervisor will not replace it and only resubscribing restores delivery.
   const resumesOnTheSameSession = Effect.fn("TestEnvironmentRpc.resumesOnTheSameSession")(

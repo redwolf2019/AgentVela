@@ -458,9 +458,11 @@ function subscribeDynamicMapped<TTag extends EnvironmentSubscriptionRpcTag, A>(
                           ),
                         );
                       }
-                      // A reported defect parks until the next session or resubscribe. Failing would
-                      // end the whole subscription, so a mounted screen never syncs again.
-                      if (options?.onDefect !== undefined && Cause.hasDies(cause)) {
+                      // An RPC client closing its streams must leave the outer session subscription alive.
+                      if (
+                        Cause.hasInterruptsOnly(cause) ||
+                        (options?.onDefect !== undefined && Cause.hasDies(cause))
+                      ) {
                         return Stream.empty;
                       }
                       return Stream.failCause(cause);
