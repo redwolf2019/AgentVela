@@ -5023,6 +5023,7 @@
   "2f011c299e8b8542": "Restaure este prompt depois que a pergunta do agente for respondida.",
   "93e1adec217df51c": "Os arquivos guardados pertencem a outro ambiente",
   "76397941c373a853": "Restaure este prompt no ambiente que recebeu os arquivos dele.",
+  "6c87804065564ac9": "Restaure este prompt quando as imagens dele forem salvas.",
   "8c8ed1f4569eb83a": "O prompt restaurado pode reaparecer nos guardados",
   "c809a3c353e67a28": "O armazenamento do navegador rejeitou a atualização, então este item ainda pode estar lá após recarregar.",
   "1a4bc01f0ca772c2": "{names} excedeu o limite de tamanho dos guardados quando este prompt foi salvo.",

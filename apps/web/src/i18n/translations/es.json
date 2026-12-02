@@ -5023,6 +5023,7 @@
   "2f011c299e8b8542": "Restaura este prompt cuando se haya respondido a la pregunta del agente.",
   "93e1adec217df51c": "Los archivos del stash pertenecen a otro entorno",
   "76397941c373a853": "Restaura este prompt en el entorno que recibió sus archivos.",
+  "6c87804065564ac9": "Restaura este prompt cuando se hayan guardado sus imágenes.",
   "8c8ed1f4569eb83a": "Puede que el prompt restaurado vuelva a aparecer en el stash",
   "c809a3c353e67a28": "El almacenamiento del navegador rechazó la actualización, así que esta entrada podría seguir ahí tras recargar.",
   "1a4bc01f0ca772c2": "{names} superó el límite de tamaño del stash cuando se guardó este prompt.",

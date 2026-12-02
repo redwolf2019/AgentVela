@@ -5026,6 +5026,7 @@
   "2f011c299e8b8542": "Stelle diesen Prompt wieder her, nachdem die Frage des Agenten beantwortet ist.",
   "93e1adec217df51c": "Abgelegte Dateien gehören zu einer anderen Umgebung",
   "76397941c373a853": "Stelle diesen Prompt in der Umgebung wieder her, die seine Dateien erhalten hat.",
+  "6c87804065564ac9": "Stelle diesen Prompt wieder her, sobald seine Bilder gespeichert sind.",
   "8c8ed1f4569eb83a": "Wiederhergestellter Prompt erscheint möglicherweise wieder in der Ablage",
   "c809a3c353e67a28": "Der Browserspeicher hat die Aktualisierung abgelehnt, daher könnte dieser Eintrag nach dem Neuladen noch da sein.",
   "1a4bc01f0ca772c2": "{names} hat beim Speichern dieses Prompts das Größenlimit der Ablage überschritten.",

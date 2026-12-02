@@ -5024,6 +5024,7 @@
   "2f011c299e8b8542": "Återställ den här prompten när agentens fråga har besvarats.",
   "93e1adec217df51c": "Undanlagda filer tillhör en annan miljö",
   "76397941c373a853": "Återställ den här prompten i miljön som tog emot dess filer.",
+  "6c87804065564ac9": "Återställ den här prompten när dess bilder har sparats.",
   "8c8ed1f4569eb83a": "Den återställda prompten kan dyka upp bland de undanlagda igen",
   "c809a3c353e67a28": "Webbläsarens lagring avvisade uppdateringen, så posten kan finnas kvar efter en omladdning.",
   "1a4bc01f0ca772c2": "{names} överskred storleksgränsen för undanlagda promptar när prompten sparades.",
