@@ -13,7 +13,8 @@ export const toolLabels = {
   diff: msg("Text diff"),
   password: msg("Password generator"),
 };
-export type Tool = keyof typeof toolLabels;
+type Tool = keyof typeof toolLabels;
+export type PanelTool = Exclude<Tool, "diff">;
 type InputKey =
   | Exclude<Tool, "password">
   | "revised"
@@ -32,7 +33,7 @@ type InputKey =
 
 export const useToolbox = create<{
   open: boolean;
-  tool: Tool;
+  tool: PanelTool;
   drafts: Partial<Record<InputKey, string>>;
 }>(() => ({
   open: false,
@@ -40,7 +41,7 @@ export const useToolbox = create<{
   drafts: { uuid: "1", cron: defaultCron, cronApplied: defaultCron },
 }));
 
-export function selectTool(tool: Tool) {
+export function selectTool(tool: PanelTool) {
   useToolbox.setState((state) => {
     if (tool !== "timestamp" || state.drafts.timestamp !== undefined) return { tool };
     const now = new Date();

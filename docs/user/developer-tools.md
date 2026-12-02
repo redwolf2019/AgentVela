@@ -10,7 +10,7 @@ Open **Tools** in the chat header to work with text alongside a thread. The butt
 | Unix timestamp     | Convert seconds or milliseconds to local time and UTC. To convert back, enter local time as YYYY/MM/DD HH:mm:ss or fill in the six date and time fields. |
 | UUID v7            | Generate 1–1,000 time-ordered identifiers at once. Copy the batch with one UUID per line.                                                                |
 | Cron expression    | Build a schedule by field or paste an expression and select **Parse expression**. The preview lists the next five runs in your chosen time zone.         |
-| Text diff          | Paste the original and revised texts, then select **Compare** to see added and removed lines. Indentation counts as a change.                            |
+| Text diff          | Open the comparison dialog, paste both texts and select **Compare**. Wide windows show changes side by side. Indentation counts as a change.             |
 | Password generator | Generate 8–128 characters using the selected groups. The default is 24 characters with uppercase letters, lowercase letters, digits, and symbols.        |
 
 The Unix clock updates every second. **Stop** freezes the display, **Refresh** reads the current time once, and **Start** resumes updates. Each converter keeps its own input and unit.

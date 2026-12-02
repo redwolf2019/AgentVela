@@ -1,3 +1,5 @@
+import "~/index.css";
+import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../../test/render";
 import { ToolboxButton } from "./ToolboxButton";
@@ -16,6 +18,7 @@ it("retains drafts across closes and discards passwords when leaving the tool", 
   );
   const toggle = screen.getByRole("button", { name: "Tools", exact: true });
   const choose = (name: string) => screen.getByRole("button", { name, exact: true }).click();
+  const copyButton = screen.getByRole("button", { name: "Copy", exact: true });
   await toggle.click();
   await screen.getByRole("textbox", { name: "Input" }).fill("工具");
   await screen.getByRole("button", { name: "Encode" }).click();
@@ -27,41 +30,49 @@ it("retains drafts across closes and discards passwords when leaving the tool", 
   const generate = screen.getByRole("button", { name: "Generate password" });
   await generate.click();
   using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-  await screen.getByRole("button", { name: "Copy", exact: true }).click();
+  await copyButton.click();
   await expect.element(screen.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(copy).toHaveBeenCalledTimes(1);
   await generate.click();
-  await expect.element(screen.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+  await expect.element(copyButton).toBeVisible();
   await choose("UUID v7");
   await screen.getByRole("button", { name: "Generate UUID v7" }).click();
   await vi.waitFor(() =>
     expect(screen.container.querySelector("pre")?.textContent).toMatch(uuidV7Pattern),
   );
   await choose("Password generator");
-  await expect
-    .element(screen.getByRole("button", { name: "Copy", exact: true }))
-    .not.toBeInTheDocument();
+  await expect.element(copyButton).not.toBeInTheDocument();
   await generate.click();
+  await choose("Text diff");
+  await page
+    .getByRole("dialog", { name: "Text diff" })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await expect.element(copyButton).not.toBeInTheDocument();
+  await generate.click();
+  await choose("Close tools");
   await toggle.click();
-  await toggle.click();
-  await expect
-    .element(screen.getByRole("button", { name: "Copy", exact: true }))
-    .not.toBeInTheDocument();
+  await expect.element(copyButton).not.toBeInTheDocument();
 });
 
 it("renders whitespace-only edits and clears the diff when either input changes", async () => {
-  useToolbox.setState({ ...useToolbox.getInitialState(), open: true, tool: "diff" });
+  useToolbox.setState({ ...useToolbox.getInitialState(), open: true });
   await using screen = await render(<ToolboxPanel overlay={false} />);
-  const before = screen.getByRole("textbox", { name: "Original text" });
-  const after = screen.getByRole("textbox", { name: "Revised text" });
-  const compare = screen.getByRole("button", { name: "Compare", exact: true });
+  const launch = screen.getByRole("button", { name: "Text diff" });
+  await screen.getByRole("textbox", { name: "Input" }).fill("test");
+  await screen.getByRole("button", { name: "Encode" }).click();
+  await launch.click();
+  const dialog = page.getByRole("dialog", { name: "Text diff" });
+  const before = dialog.getByRole("textbox", { name: "Original text" });
+  const after = dialog.getByRole("textbox", { name: "Revised text" });
+  const compare = dialog.getByRole("button", { name: "Compare", exact: true });
   await before.fill("  config: true\n");
   await after.fill("    config: true\n");
   await compare.click();
-  const viewer = screen.getByRole("region", { name: "Text diff" });
+  const viewer = dialog.getByRole("region", { name: "Text diff" });
   await expect.element(viewer.getByText("config: true", { exact: true }).last()).toBeVisible();
   await vi.waitFor(() => {
-    const diff = screen.container.querySelector("diffs-container")?.shadowRoot;
+    const diff = viewer.element().querySelector("diffs-container")?.shadowRoot;
     expect(
       diff?.querySelector('[data-line][data-line-type="change-deletion"]')?.textContent,
     ).toContain("  config: true");
@@ -70,8 +81,18 @@ it("renders whitespace-only edits and clears the diff when either input changes"
     ).toContain("    config: true");
   });
   await after.fill("  config: true\n");
+  await expect.element(viewer).not.toBeInTheDocument();
   await compare.click();
-  await expect.element(screen.getByRole("status")).toHaveTextContent("The texts are identical.");
+  await expect.element(dialog.getByRole("status")).toHaveTextContent("The texts are identical.");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(launch).toHaveFocus();
+  await expect.element(screen.getByText("dGVzdA==")).toBeVisible();
+  await launch.click();
+  await expect.element(before).toHaveValue("  config: true\n");
+  await expect.element(after).toHaveValue("  config: true\n");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect.element(launch).toHaveFocus();
 });
 
 it("keeps timestamp conversions independent across unit changes and reopening", async () => {
@@ -168,7 +189,6 @@ it("generates and copies a bounded batch of UUID v7 identifiers", async () => {
 });
 
 it("edits cron fields and previews the copied expression in the chosen time zone", async () => {
-  await import("~/index.css");
   useToolbox.setState({ ...useToolbox.getInitialState(), open: true, tool: "cron" });
   await using screen = await render(<ToolboxPanel overlay={false} />);
   const input = screen.getByRole("textbox", { name: "Cron expression" });
@@ -204,4 +224,43 @@ it("edits cron fields and previews the copied expression in the chosen time zone
   await expect.element(input).toHaveValue("0 */5 * * * ?");
   await screen.getByRole("button", { name: "Reset", exact: true }).click();
   await expect.element(input).toHaveValue("* * * * * ?");
+});
+
+it("fits long text in the comparison dialog at desktop and narrow window widths", async () => {
+  const originalSize = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1280, 850);
+    useToolbox.setState({ ...useToolbox.getInitialState(), open: true });
+    await using screen = await render(<ToolboxPanel overlay={false} />);
+    await screen.getByRole("button", { name: "Text diff" }).click();
+    const dialog = page.getByRole("dialog", { name: "Text diff" });
+    const before = dialog.getByRole("textbox", { name: "Original text" });
+    const after = dialog.getByRole("textbox", { name: "Revised text" });
+    const files = Array.from({ length: 1000 }, (_, i) => `src/module-${i}/index.ts`);
+    await before.fill(files.join("\n"));
+    await after.fill(
+      files.map((f, i) => (i % 7 === 2 ? f.replace("index", "main") : f)).join("\n"),
+    );
+    const rect = (element: Element) => element.getBoundingClientRect();
+    expect(rect(after.element()).left).toBeGreaterThanOrEqual(rect(before.element()).right);
+    expect(rect(dialog.element()).width).toBeGreaterThan(
+      rect(screen.getByRole("complementary", { includeHidden: true }).element()).width,
+    );
+    await dialog.getByRole("button", { name: "Compare" }).click();
+    const result = dialog.getByRole("region", { name: "Text diff" });
+    await expect
+      .element(result.getByText("src/module-2/main.ts", { exact: true }).first())
+      .toBeVisible();
+    expect(rect(result.element()).height).toBeGreaterThan(rect(before.element()).height);
+    await page.viewport(390, 700);
+    await vi.waitFor(() =>
+      expect(rect(after.element()).top).toBeGreaterThanOrEqual(rect(before.element()).bottom),
+    );
+    expect(rect(dialog.element()).width).toBeLessThanOrEqual(390);
+    await expect
+      .element(result.getByText("src/module-2/main.ts", { exact: true }).first())
+      .toBeVisible();
+  } finally {
+    await page.viewport(originalSize.width, originalSize.height);
+  }
 });

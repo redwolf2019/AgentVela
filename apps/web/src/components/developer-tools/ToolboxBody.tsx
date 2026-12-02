@@ -2,10 +2,9 @@ import { CodecTool, UuidTool } from "./ConversionTools";
 import { CronTool } from "./CronTool";
 import { PasswordTool } from "./PasswordTool";
 import { TimestampTool } from "./TimestampTool";
-import { TextDiffTool } from "./TextDiffTool";
-import type { Tool } from "./toolboxStore";
+import type { PanelTool } from "./toolboxStore";
 
-export default function ToolboxBody({ tool }: { tool: Tool }) {
+export default function ToolboxBody({ tool }: { tool: PanelTool }) {
   switch (tool) {
     case "base64":
     case "json":
@@ -17,8 +16,6 @@ export default function ToolboxBody({ tool }: { tool: Tool }) {
       return <CronTool />;
     case "uuid":
       return <UuidTool />;
-    case "diff":
-      return <TextDiffTool />;
     case "password":
       return <PasswordTool />;
   }

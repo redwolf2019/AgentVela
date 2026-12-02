@@ -1,9 +1,10 @@
 import { cn } from "~/lib/utils";
 import { useGT, useMessages } from "gt-react";
 import { XIcon } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
+import { Dialog, DialogHeader, DialogPopup, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { Button } from "../ui/button";
-import { selectTool, toolLabels, useToolbox, type Tool } from "./toolboxStore";
+import { selectTool, toolLabels, useToolbox } from "./toolboxStore";
 
 function closeTools() {
   document.querySelector<HTMLButtonElement>('[aria-controls="developer-toolbox"]')?.focus();
@@ -15,6 +16,8 @@ function focusSelectedTool(node: HTMLButtonElement | null) {
 }
 
 const Body = lazy(() => import("./ToolboxBody"));
+const DiffTool = lazy(() => import("./TextDiffTool"));
+
 export function ToolboxPanel({ overlay }: { overlay: boolean }) {
   const gt = useGT();
   const open = useToolbox((state) => state.open);
@@ -23,7 +26,11 @@ export function ToolboxPanel({ overlay }: { overlay: boolean }) {
     <aside
       id="developer-toolbox"
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (
+          event.key === "Escape" &&
+          event.target instanceof Node &&
+          event.currentTarget.contains(event.target)
+        ) {
           event.stopPropagation();
           closeTools();
         }
@@ -51,29 +58,54 @@ function ToolPicker() {
   const gt = useGT();
   const m = useMessages();
   const tool = useToolbox((state) => state.tool);
+  const [diffOpen, setDiffOpen] = useState(false);
   return (
-    <>
+    <Dialog open={diffOpen} onOpenChange={setDiffOpen}>
       <div
         role="group"
         aria-label={gt("Select tool")}
         className="flex flex-wrap gap-1.5 border-b pb-4"
       >
-        {(Object.keys(toolLabels) as Tool[]).map((key) => (
-          <Button
-            key={key}
-            ref={tool === key ? focusSelectedTool : undefined}
-            size="sm"
-            variant={tool === key ? "secondary" : "outline"}
-            aria-pressed={tool === key}
-            onClick={() => selectTool(key)}
-          >
-            {m(toolLabels[key])}
-          </Button>
-        ))}
+        {(Object.keys(toolLabels) as (keyof typeof toolLabels)[]).map((key) =>
+          key === "diff" ? (
+            <DialogTrigger key={key} render={<Button size="sm" variant="outline" />}>
+              {m(toolLabels.diff)}
+            </DialogTrigger>
+          ) : (
+            <Button
+              key={key}
+              ref={tool === key ? focusSelectedTool : undefined}
+              size="sm"
+              variant={tool === key ? "secondary" : "outline"}
+              aria-pressed={tool === key}
+              onClick={() => selectTool(key)}
+            >
+              {m(toolLabels[key])}
+            </Button>
+          ),
+        )}
       </div>
       <Suspense fallback={<span role="status">{gt("Loading…")}</span>}>
-        <Body key={tool} tool={tool} />
+        {(!diffOpen || tool !== "password") && <Body key={tool} tool={tool} />}
       </Suspense>
-    </>
+      <TextDiffPopup />
+    </Dialog>
+  );
+}
+
+function TextDiffPopup() {
+  const gt = useGT();
+  return (
+    <DialogPopup
+      bottomStickOnMobile={false}
+      className="h-[min(60rem,calc(100dvh-2rem))] max-w-[90rem] overflow-hidden"
+    >
+      <DialogHeader>
+        <DialogTitle>{gt("Text diff")}</DialogTitle>
+      </DialogHeader>
+      <Suspense fallback={<span role="status">{gt("Loading…")}</span>}>
+        <DiffTool />
+      </Suspense>
+    </DialogPopup>
   );
 }

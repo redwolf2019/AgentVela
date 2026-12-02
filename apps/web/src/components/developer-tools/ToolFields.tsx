@@ -10,12 +10,23 @@ export function TextField(props: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  fill?: boolean;
 }) {
   return (
-    <label className="grid min-w-0 gap-1 text-sm">
+    <label
+      className={
+        props.fill
+          ? "grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-1 text-sm"
+          : "grid min-w-0 gap-1 text-sm"
+      }
+    >
       {props.label}
       <Textarea
         rows={4}
+        {...(props.fill && {
+          className: "min-h-0",
+          style: { fieldSizing: "fixed", minHeight: 0, maxHeight: "none", resize: "none" },
+        })}
         spellCheck={false}
         autoComplete="off"
         value={props.value}
