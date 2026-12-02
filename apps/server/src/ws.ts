@@ -1839,8 +1839,7 @@ export const layerWsRpc = (
           threadFind: true,
           threadFindProgressive: true,
           secretProviderSettings: true,
-          chatTranslationAvailable:
-            serverSettings.managedPolicy?.limits?.providers?.allowedDrivers === undefined,
+          ...TextGenerators.translationCapabilities(serverSettings.managedPolicy),
           secretReferences: true,
           secretRequestReferences: true,
           featureFlags: {

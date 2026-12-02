@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { SettingsSecretValue } from "./settingsSecretValue.ts";
 import type { TextGeneratorConfig } from "./settings.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
@@ -14,7 +15,9 @@ const selection = Schema.NullOr(
   Schema.Struct({ instanceId: ProviderInstanceId, model: TrimmedNonEmptyString }),
 );
 const prompt = TrimmedNonEmptyString.check(Schema.isMaxLength(4_000));
-const TranslationSettings = Schema.Struct({
+export const TranslationSettings = Schema.Struct({
+  useGoogleCloud: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  googleApiKey: SettingsSecretValue.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   selection: selection.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   targetLanguage: language.pipe(Schema.withDecodingDefault(Effect.succeed("简体中文"))),
   prompt: prompt.pipe(
@@ -29,6 +32,8 @@ export const ChatTranslationSettings = TranslationSettings.pipe(
   Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(TranslationSettings)({}))),
 );
 export const ChatTranslationSettingsPatch = Schema.Struct({
+  useGoogleCloud: Schema.optionalKey(Schema.Boolean),
+  googleApiKey: Schema.optionalKey(SettingsSecretValue),
   selection: Schema.optionalKey(selection),
   targetLanguage: Schema.optionalKey(language),
   prompt: Schema.optionalKey(prompt),
@@ -40,10 +45,14 @@ export const TranslateChatTextInput = Schema.Struct({
 });
 export type TranslateChatTextInput = typeof TranslateChatTextInput.Type;
 
+export const GOOGLE_TRANSLATION_DESTINATION = "google-cloud-translation-v2";
+
 export function chatTranslationDestination(
-  selected: typeof selection.Type,
+  settings: typeof TranslationSettings.Type,
   config: TextGeneratorConfig | null | undefined,
 ) {
+  if (settings.useGoogleCloud) return settings.googleApiKey ? GOOGLE_TRANSLATION_DESTINATION : null;
+  const selected = settings.selection;
   return selected && config?.enabled
     ? JSON.stringify([selected.instanceId, selected.model, config.kind, config.baseUrl])
     : null;

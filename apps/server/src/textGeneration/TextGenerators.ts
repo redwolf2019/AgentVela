@@ -2,6 +2,7 @@ import {
   type TranslateChatTextInput,
   MAX_TRANSLATION_LENGTH,
   chatTranslationDestination,
+  type ManagedPolicySummary,
   type ListTextGeneratorModelsInput,
   type ListTextGeneratorModelsResult,
   type ProviderInstanceId,
@@ -20,6 +21,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import { FetchHttpClient, HttpClient } from "effect/http";
 
+import { translateGoogleCloud } from "./GoogleCloudTranslation.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -62,6 +64,11 @@ const generatorLabel = (config: TextGeneratorConfig) => {
   }
 };
 
+export function translationCapabilities(policy: ManagedPolicySummary | undefined) {
+  const available = policy?.limits?.providers?.allowedDrivers === undefined;
+  return { chatTranslationAvailable: available, googleCloudTranslationAvailable: available };
+}
+
 /** @public */
 export const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettings.ServerSettingsService;
@@ -69,8 +76,8 @@ export const make = Effect.gen(function* () {
   const http = yield* HttpClient.HttpClient;
   const modelCache = yield* Ref.make(new Map<ProviderInstanceId, CachedModels>());
   // Settings already drop saved generators under an allow-list; this stops unsaved ones too.
-  const allowListed =
-    settingsService.managedPolicy?.limits?.providers?.allowedDrivers !== undefined;
+  const allowListed = !translationCapabilities(settingsService.managedPolicy)
+    .chatTranslationAvailable;
 
   const readConfig = Effect.fn("TextGenerators.readConfig")(function* (id: ProviderInstanceId) {
     const settings = yield* settingsService.getSettings.pipe(
@@ -192,37 +199,18 @@ export const make = Effect.gen(function* () {
     Effect.mapError((error) => new TextGeneratorError({ detail: error.detail })),
   );
 
-  const translate = Effect.fn("TextGenerators.translate")(function* (
+  const translateWithModel = Effect.fn("TextGenerators.translateWithModel")(function* (
     input: TranslateChatTextInput,
+    config: TextGeneratorConfig,
+    model: string,
+    prompt: string,
   ) {
-    const settings = yield* settingsService.getSettings.pipe(
-      Effect.mapError(
-        () => new TextGeneratorError({ detail: "Could not load translation settings." }),
-      ),
-    );
-    const { selection, prompt } = settings.chatTranslation;
-    const config = selection && textGeneratorForSelection(settings, selection.instanceId);
-    if (allowListed || !selection || !config?.enabled) {
-      return yield* new TextGeneratorError({
-        detail: "Choose an enabled translation model in Settings → Providers.",
-      });
-    }
-    if (chatTranslationDestination(selection, config) !== input.destination) {
-      return yield* new TextGeneratorError({
-        detail: "The translation model changed. Reopen the translation to use it.",
-      });
-    }
     const instructions = prompt.includes("{targetLanguage}")
       ? prompt.replaceAll("{targetLanguage}", () => input.targetLanguage)
       : prompt + "\nTarget language: " + input.targetLanguage;
     const text = yield* connect(config).pipe(
       Effect.flatMap((connection) =>
-        TEXT_GENERATOR_DRIVERS[config.kind].generate(
-          connection,
-          selection.model,
-          input.text,
-          instructions,
-        ),
+        TEXT_GENERATOR_DRIVERS[config.kind].generate(connection, model, input.text, instructions),
       ),
       Effect.provideService(HttpClient.HttpClient, http),
       Effect.mapError(
@@ -238,6 +226,47 @@ export const make = Effect.gen(function* () {
       });
     }
     return text;
+  });
+  const translate = Effect.fn("TextGenerators.translate")(function* (
+    input: TranslateChatTextInput,
+  ) {
+    const settings = yield* settingsService.getSettings.pipe(
+      Effect.mapError(
+        () => new TextGeneratorError({ detail: "Could not load translation settings." }),
+      ),
+    );
+    const { selection, prompt } = settings.chatTranslation;
+    const config = selection && textGeneratorForSelection(settings, selection.instanceId);
+    const destination = chatTranslationDestination(settings.chatTranslation, config);
+    if (allowListed || !destination) {
+      return yield* new TextGeneratorError({
+        detail: settings.chatTranslation.useGoogleCloud
+          ? "Google Cloud Translation is unavailable. Check the environment policy and API key."
+          : "Choose an enabled translation model in Settings → Providers.",
+      });
+    }
+    if (destination !== input.destination) {
+      return yield* new TextGeneratorError({
+        detail: "The translation model changed. Reopen the translation to use it.",
+      });
+    }
+    if (settings.chatTranslation.useGoogleCloud) {
+      const key = yield* requireSettingsSecret(secrets, settings.chatTranslation.googleApiKey).pipe(
+        Effect.mapError(
+          () => new TextGeneratorError({ detail: "Could not read the Google Cloud API key." }),
+        ),
+      );
+      if (!key)
+        return yield* new TextGeneratorError({
+          detail: "Set the Google Cloud Translation API key.",
+        });
+      return yield* translateGoogleCloud(input, key).pipe(
+        Effect.provideService(HttpClient.HttpClient, http),
+      );
+    }
+    if (!config || !selection)
+      return yield* new TextGeneratorError({ detail: "Select a translation model." });
+    return yield* translateWithModel(input, config, selection.model, prompt);
   });
   return TextGenerators.of({ runner, listModels, translate });
 });

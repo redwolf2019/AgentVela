@@ -580,6 +580,10 @@
       "types": "./src/threadSearch.ts",
       "import": "./src/threadSearch.ts"
     },
+    "./markdownTranslation": {
+      "types": "./src/markdownTranslation.ts",
+      "import": "./src/markdownTranslation.ts"
+    },
     "./markdownLinks": {
       "types": "./src/markdownLinks.ts",
       "import": "./src/markdownLinks.ts"

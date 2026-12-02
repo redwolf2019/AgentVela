@@ -10,6 +10,7 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
+import { GoogleTranslationSettings } from "./GoogleTranslationSettings";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsSection, SettingsRow, SETTINGS_PICKER_TRIGGER_CLASSNAME } from "./settingsLayout";
 
@@ -21,12 +22,21 @@ export function ChatTranslationSettings(props: Props) {
     serverEnvironment.configValueAtom(props.environmentId),
     (config) => config?.chatTranslationAvailable === true,
   );
+  const googleAvailable = useAtomValue(
+    serverEnvironment.configValueAtom(props.environmentId),
+    (config) => config?.googleCloudTranslationAvailable === true,
+  );
+  const google = useEnvironmentSettings(
+    props.environmentId,
+    (settings) => settings.chatTranslation.useGoogleCloud,
+  );
   if (!available) return null;
   return (
     <SettingsSection {...setting("chat-translation")}>
-      <TranslationModelRow {...props} />
+      {googleAvailable && <GoogleTranslationSettings {...props} />}
+      {!google && <TranslationModelRow {...props} />}
       <TranslationField {...props} name="targetLanguage" />
-      <TranslationField {...props} name="prompt" />
+      {!google && <TranslationField {...props} name="prompt" />}
     </SettingsSection>
   );
 }

@@ -10,6 +10,7 @@ import {
   type SettingsSecretValue,
   SimlockDeviceHostConfig,
   TextGeneratorConfig,
+  TranslationSettings,
   isSecretReference,
   secretSettingsFields,
 } from "@t3tools/contracts";
@@ -48,6 +49,7 @@ const providerSecretFields = new Map([
   ),
 ]);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
+const translationSecretFields = secretSettingsFields(TranslationSettings);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
@@ -234,6 +236,11 @@ function mapSecretFieldGroups(
 
   return {
     ...settings,
+    chatTranslation: mapFields(
+      settings.chatTranslation,
+      translationSecretFields,
+      (field) => `chat-translation-${field}`,
+    ) as ServerSettings["chatTranslation"],
     cloudSpeechCredentials: mapFields(
       settings.cloudSpeechCredentials,
       voiceSecretFields,

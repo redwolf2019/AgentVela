@@ -67,22 +67,8 @@ const decodeServerSettingsPatch = Schema.decodeUnknownEffect(ServerSettingsPatch
 
 const layerServerSettings = (policy?: ManagedPolicyDocument) =>
   ServerSettingsModule.layer.pipe(
-    Layer.provide(ServerSecretStore.layer),
-    Layer.provide(ManagedPolicy.layerTest(policy)),
-    Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
-    Layer.provideMerge(
-      Layer.fresh(
-        ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3code-server-settings-test-",
-        }),
-      ),
-    ),
-  );
-
-const layerServerSettingsWithSecrets = () =>
-  ServerSettingsModule.layer.pipe(
     Layer.provideMerge(ServerSecretStore.layer),
-    Layer.provide(ManagedPolicy.layerTest()),
+    Layer.provide(ManagedPolicy.layerTest(policy)),
     Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
     Layer.provideMerge(
       Layer.fresh(
@@ -1406,7 +1392,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.isTrue(Option.isSome(yield* store.get(secretName)));
       yield* save([]);
       assert.isTrue(Option.isNone(yield* store.get(secretName)));
-    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+    }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect.each([true, false])(
@@ -1447,6 +1433,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const store = yield* ServerSecretStore.ServerSecretStore;
         const instanceId = ProviderInstanceId.make("antigravity_secrets");
         const saved = yield* service.updateSettings({
+          chatTranslation: { useGoogleCloud: true, googleApiKey: "google-translation-secret" },
           providerInstances: {
             [instanceId]: {
               driver: ProviderDriverKind.make("antigravity"),
@@ -1481,6 +1468,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           "bitbucket-secret",
           "gitcafe-secret",
           "expo-secret",
+          "google-translation-secret",
         ];
         const client = ServerSettingsModule.redactServerSettingsForClient(saved, {
           secretReferences: true,
@@ -1494,6 +1482,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.include(JSON.stringify(client), "https://example.test");
         assert.include(JSON.stringify(client), "me@example.test");
         const echoed = yield* service.updateSettings({
+          chatTranslation: client.chatTranslation,
           providerInstances: client.providerInstances,
           sourceControlHosts: client.sourceControlHosts,
           easDeviceHosts: client.easDeviceHosts,
@@ -1547,6 +1536,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             serverHost: null,
           }),
           sourceControlHostSecretName({ kind: "gitcafe", field: "token", serverHost: null }),
+          "chat-translation-googleApiKey",
         ];
         for (const name of secretNames) {
           assert.isTrue(Option.isSome(yield* store.get(name)), name);
@@ -1572,6 +1562,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           [{ name: "API_TOKEN", value: secret, sensitive: true }],
         );
         yield* service.updateSettings({
+          chatTranslation: { googleApiKey: "" },
           providerInstances: {},
           sourceControlHosts: {
             github: { tokens: {} },
@@ -1582,7 +1573,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         for (const name of secretNames) {
           assert.isTrue(Option.isNone(yield* store.get(name)));
         }
-      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+      }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("moves saved provider credentials to the secret store when settings load", () =>
@@ -1757,6 +1748,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const openCode = ProviderInstanceId.make("opencode");
         const router = ProviderInstanceId.make("openrouter");
         const withUsage = yield* serverSettings.updateSettings({
+          chatTranslation: { googleApiKey: usageReference },
           cloudSpeechCredentials: { openai: usageReference, xai: "literal-fixture" },
           textGenerators: {
             [router]: {
@@ -1810,6 +1802,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         });
         assert.equal(legacy.sourceControlHosts.bitbucket?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.textGenerators[router]?.apiKey, SECRET_REDACTED);
+        assert.equal(legacy.chatTranslation.googleApiKey, SECRET_REDACTED);
         assert.equal(legacy.easDeviceHosts[0]?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.simlockDeviceHosts[0]?.agentToken, SECRET_REDACTED);
         const configOf = (settings: ServerSettings, id: ProviderInstanceId) =>
@@ -1817,6 +1810,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.equal(configOf(legacy, antigravity)?.apiKey, SECRET_REDACTED);
         assert.equal(configOf(legacy, openCode)?.serverPassword, SECRET_REDACTED);
         const echoed = yield* serverSettings.updateSettings({
+          chatTranslation: legacy.chatTranslation,
           cloudSpeechCredentials: legacy.cloudSpeechCredentials,
           sourceControlHosts: legacy.sourceControlHosts,
           textGenerators: legacy.textGenerators,
@@ -1830,6 +1824,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           "ghe.acme.test": "ghp_ghe",
         });
         assert.deepEqual(echoed.textGenerators[router]?.apiKey, usageReference);
+        assert.deepEqual(echoed.chatTranslation.googleApiKey, usageReference);
         assert.deepEqual(echoed.cloudSpeechCredentials, {
           openai: usageReference,
           xai: "literal-fixture",
@@ -1858,7 +1853,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           (yield* moved("typed-token")).simlockDeviceHosts[0]?.agentToken,
           "typed-token",
         );
-      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+      }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("a kept secret is dropped when the address it is sent to changes", () =>
@@ -1971,7 +1966,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           );
         }
       }
-    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+    }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("removing a secret provider unsets every field that read from it", () =>
@@ -2035,7 +2030,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.deepEqual(removed.cloudSpeechCredentials, { openai: "", xai: work, openrouter: "" });
       assert.equal(removed.easDeviceHosts[0]?.accessToken, "");
       assert.deepEqual(Object.keys(removed.secretProviders), ["work"]);
-    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+    }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("knows every strictly decoded field that can hold a secret reference", () =>
@@ -2045,6 +2040,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.openai",
         "cloudSpeechCredentials.xai",
         "cloudSpeechCredentials.openrouter",
+        "chatTranslation.googleApiKey",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
         "textGenerators.*.apiKey",
@@ -2132,7 +2128,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           ["https://new.example/mcp", "new-token"],
         ]);
       }),
-    ).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+    ).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("keeps the retired keys for another load when a token cannot be copied", () => {
@@ -2205,7 +2201,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.notInclude(raw, '"bitbucket":{"email"');
       assert.include(raw, "sourceControlHosts");
       assert.isTrue(Option.isNone(yield* secrets.get("bitbucket-access-token")));
-    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+    }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect(
@@ -2227,7 +2223,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           yield* fileSystem.readFileString(serverConfig.settingsPath),
           "hand-edited-token",
         );
-      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+      }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("materializes provider secrets for terminal environment resolution", () =>

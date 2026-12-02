@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
+  GOOGLE_TRANSLATION_DESTINATION,
   MAX_TRANSLATION_LENGTH,
   chatTranslationDestination,
   textGeneratorForSelection,
@@ -19,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 
+import googleBadge from "~/assets/powered-by-google-translate.png";
 import { cachedTranslation, saveTranslation } from "~/lib/translationCache";
 import { formatEnvironmentQueryError } from "~/state/query";
 import { serverEnvironment, translateChatText } from "~/state/server";
@@ -29,7 +31,10 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-export const TranslateSelection = createContext<((text: string) => void) | null>(null);
+export const TranslateSelection = createContext<{
+  open: (text: string) => void;
+  google: boolean;
+} | null>(null);
 function useTranslationAccess(thread: ScopedThreadRef | null) {
   const id = thread?.environmentId ?? null;
   const allowed = useAtomValue(translateChatText.permissionAtom(id));
@@ -38,12 +43,12 @@ function useTranslationAccess(thread: ScopedThreadRef | null) {
     config?.chatTranslationAvailable ? config.settings : null,
   );
   const translation = settings?.chatTranslation;
-  const selection = translation?.selection;
   const destination =
-    selection && settings
+    translation && settings
       ? chatTranslationDestination(
-          selection,
-          textGeneratorForSelection(settings, selection.instanceId),
+          translation,
+          translation.selection &&
+            textGeneratorForSelection(settings, translation.selection.instanceId),
         )
       : null;
   const scope = JSON.stringify([
@@ -73,7 +78,9 @@ export function ChatTranslation({
   if (opened && (!available || opened.scope !== scope)) setOpened(null);
   const open = (source: string) => setOpened({ source, scope });
   return (
-    <TranslateSelection value={available ? open : null}>
+    <TranslateSelection
+      value={available ? { open, google: translation?.useGoogleCloud === true } : null}
+    >
       {children}
       {opened && opened.scope === scope && thread && translation && available && (
         <Dialog
@@ -89,6 +96,7 @@ export function ChatTranslation({
             source={opened.source}
             defaultLanguage={translation.targetLanguage}
             destination={destination}
+            google={translation.useGoogleCloud}
           />
         </Dialog>
       )}
@@ -100,7 +108,9 @@ export function TranslateMessageButton({ text }: { text: string }) {
   const translate = use(TranslateSelection);
   const gt = useGT();
   if (!translate || !text.trim()) return null;
-  const label = gt("Translate entire reply");
+  const label = translate.google
+    ? gt("Translate entire reply with Google")
+    : gt("Translate entire reply");
   return (
     <SharedTooltipTrigger
       label={label}
@@ -110,7 +120,7 @@ export function TranslateMessageButton({ text }: { text: string }) {
           size="xs"
           variant="ghost"
           aria-label={label}
-          onClick={() => translate(text)}
+          onClick={() => translate.open(text)}
         />
       }
     >
@@ -125,9 +135,17 @@ type PopupProps = {
   source: string;
   defaultLanguage: string;
   destination: string | null;
+  google: boolean;
 };
 
-function TranslationPopup({ scope, thread, source, defaultLanguage, destination }: PopupProps) {
+function TranslationPopup({
+  scope,
+  thread,
+  source,
+  defaultLanguage,
+  destination,
+  google,
+}: PopupProps) {
   const gt = useGT();
   const [target, setTarget] = useState(defaultLanguage);
   return (
@@ -138,7 +156,9 @@ function TranslationPopup({ scope, thread, source, defaultLanguage, destination 
       <DialogPanel>
         {!destination ? (
           <p>
-            {gt("Choose a translation model in Settings → Providers.")}{" "}
+            {google
+              ? gt("Set the Google Cloud API key in chat translation settings.")
+              : gt("Choose a translation model in Settings → Providers.")}{" "}
             <Link
               className="underline"
               to="/settings/providers"
@@ -152,7 +172,7 @@ function TranslationPopup({ scope, thread, source, defaultLanguage, destination 
           <p role="alert">{gt("Select a shorter passage to translate.")}</p>
         ) : (
           <>
-            <TargetLanguageField target={target} onChange={setTarget} />
+            <TargetLanguageField target={target} onChange={setTarget} google={google} />
             <TranslationResult
               key={target}
               scope={scope}
@@ -169,10 +189,12 @@ function TranslationPopup({ scope, thread, source, defaultLanguage, destination 
 }
 
 function TargetLanguageField({
+  google,
   target,
   onChange,
 }: {
   target: string;
+  google: boolean;
   onChange: (value: string) => void;
 }) {
   const gt = useGT();
@@ -195,7 +217,7 @@ function TargetLanguageField({
       </Label>
       {language.trim() !== target && (
         <Button type="submit" size="sm" disabled={!language.trim()}>
-          {gt("Translate")}
+          {google ? gt("Translate with Google") : gt("Translate")}
         </Button>
       )}
     </form>
@@ -266,6 +288,21 @@ function TranslationResult(props: ResultProps) {
           {text}
         </div>
       )}
+      {text && props.destination === GOOGLE_TRANSLATION_DESTINATION && (
+        <a
+          href="https://translate.google.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-block rounded bg-white p-1"
+        >
+          <img
+            src={googleBadge}
+            alt={gt("Powered by Google Translate")}
+            height={16}
+            className="h-4 w-auto"
+          />
+        </a>
+      )}
       {pending && <p role="status">{gt("Translating…")}</p>}
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -273,7 +310,9 @@ function TranslationResult(props: ResultProps) {
         </p>
       )}
       <Button size="sm" variant="outline" disabled={pending} onClick={() => void translate()}>
-        {gt("Retranslate")}
+        {props.destination === GOOGLE_TRANSLATION_DESTINATION
+          ? gt("Retranslate with Google")
+          : gt("Retranslate")}
       </Button>
     </>
   );

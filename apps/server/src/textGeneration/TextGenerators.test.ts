@@ -317,7 +317,7 @@ it.effect("sends only the selected text to the configured translation destinatio
       text: "  Keep `config.ts`.",
       targetLanguage: "简体中文",
       destination: chatTranslationDestination(
-        selection,
+        { ...DEFAULT_SERVER_SETTINGS.chatTranslation, selection },
         (yield* settings.getSettings).textGenerators[ID],
       )!,
     };
@@ -365,3 +365,58 @@ it("bounds translation inputs before a provider is called", () => {
   expect(accepts({ ...valid, text: "a".repeat(MAX_TRANSLATION_LENGTH + 1) })).toBe(false);
   expect(accepts({ ...valid, targetLanguage: "" })).toBe(false);
 });
+
+it.effect(
+  "switches Google translation on explicitly, preserves Markdown and rejects stale destinations",
+  () =>
+    Effect.gen(function* () {
+      const generators = yield* TextGenerators.TextGenerators;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const input = {
+        text: "# Hello\n\nSee [docs](https://private.test) and `name`.\n\n```js\nrun()\n```",
+        targetLanguage: "简体中文",
+        destination: "google-cloud-translation-v2",
+      };
+      const upstream = vi.fn<typeof fetch>(async (url, init) => {
+        expect(String(url)).toBe("https://translation.googleapis.com/language/translate/v2");
+        expect(init?.method).toBe("POST");
+        expect(init?.redirect).toBe("error");
+        expect(new Headers(init?.headers).get("x-goog-api-key")).toBe("google-test");
+        const body = JSON.parse(String(init?.body));
+        expect(body).toEqual({
+          q: ["Hello", "See", "docs", "and", "."],
+          target: "zh-CN",
+          format: "text",
+        });
+        return Response.json({
+          data: {
+            translations: ["你好", "见", "文档", "和", "。"].map((translatedText) => ({
+              translatedText,
+            })),
+          },
+        });
+      });
+      const translate = (destination = input.destination) =>
+        generators
+          .translate({ ...input, destination })
+          .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+      yield* settings.updateSettings({ chatTranslation: { useGoogleCloud: true } });
+      expect((yield* Effect.flip(translate())).detail).toContain("API key");
+      yield* settings.updateSettings({ chatTranslation: { googleApiKey: "google-test" } });
+      expect((yield* Effect.flip(translate("old-model"))).detail).toContain("model changed");
+      expect(upstream).not.toHaveBeenCalled();
+      expect(yield* translate()).toBe(
+        "# 你好\n\n见 [文档](https://private.test) 和 `name`。\n\n```js\nrun()\n```",
+      );
+      upstream.mockResolvedValueOnce(
+        Response.json({ error: { message: "google-test" } }, { status: 403 }),
+      );
+      const failure = yield* Effect.flip(translate());
+      expect(failure.detail).toContain("403");
+      expect(failure.detail).not.toContain("google-test");
+      expect(yield* translate()).toContain("你好");
+      yield* settings.updateSettings({ chatTranslation: { useGoogleCloud: false } });
+      expect((yield* Effect.flip(translate())).detail).toContain("Choose an enabled");
+      expect(upstream).toHaveBeenCalledTimes(3);
+    }).pipe(Effect.provide(layer({}))),
+);

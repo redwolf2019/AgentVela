@@ -36,6 +36,17 @@ vi.mock("~/state/server", async () => {
     },
   };
   const config = Atom.make({ settings, chatTranslationAvailable: true });
+  const googleConfig = Atom.make({
+    settings: {
+      ...settings,
+      chatTranslation: {
+        ...settings.chatTranslation,
+        useGoogleCloud: true,
+        googleApiKey: "••••••",
+      },
+    },
+    chatTranslationAvailable: true,
+  });
   const unavailable = Atom.make({ settings });
   const unconfigured = Atom.make({
     settings: DEFAULT_SERVER_SETTINGS,
@@ -45,7 +56,13 @@ vi.mock("~/state/server", async () => {
   return {
     serverEnvironment: {
       configValueAtom: (id: string) =>
-        id === "old-server" ? unavailable : id === "unconfigured" ? unconfigured : config,
+        id === "google"
+          ? googleConfig
+          : id === "old-server"
+            ? unavailable
+            : id === "unconfigured"
+              ? unconfigured
+              : config,
     },
     translateChatText: {
       permissionAtom: () => allowed,
@@ -134,4 +151,20 @@ it("explains a missing model, hides unsupported environments, and cancels outsta
   await expect.element(page.getByRole("status")).toHaveTextContent("Translating…");
   await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
   await vi.waitFor(() => expect(interrupted).toHaveBeenCalledOnce());
+});
+
+it("opens a Google translation from a reply and attributes cached results", async () => {
+  translate.mockReset().mockReturnValue(Effect.succeed("Google result"));
+  await using screen = await render(
+    <Fixture current={{ ...thread, environmentId: EnvironmentId.make("google") }} />,
+  );
+  const button = screen.getByRole("button", { name: "Translate entire reply with Google" });
+  await userEvent.click(button);
+  const credit = page.getByRole("link", { name: "Powered by Google Translate" });
+  await expect.element(credit).toHaveAttribute("href", "https://translate.google.com/");
+  expect(translate.mock.lastCall?.[0].destination).toBe("google-cloud-translation-v2");
+  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await userEvent.click(button);
+  await expect.element(credit).toBeVisible();
+  expect(translate).toHaveBeenCalledTimes(1);
 });

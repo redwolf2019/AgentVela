@@ -233,13 +233,13 @@ export function AssistantSelectionToolbar({
           size="xs"
           variant="glass"
           onClick={() => {
-            translate(selection.citation.text);
+            translate.open(selection.citation.text);
             window.getSelection()?.removeAllRanges();
             dismiss();
           }}
         >
           <LanguagesIcon aria-hidden="true" className="size-3.5" />
-          {gt("Translate")}
+          {translate.google ? gt("Translate with Google") : gt("Translate")}
         </Button>
       )}
     </div>,
