@@ -89,7 +89,7 @@ Quoted text and comments count toward the message length limit and are preserved
 
 ## Quick replies
 
-Open **Quick replies** above the composer in a conversation and select a saved reply to send it. The reply stays in the list. You can leave an unfinished draft and its attachments in the composer while you send it. During a turn, the conversation's follow-up setting controls delivery.
+Open **Quick replies** above the composer. Your saved replies appear above the button, and you can still use the composer while the list is open. Select a reply to send it and close the list. The reply stays in the list. You can leave an unfinished draft and its attachments in the composer while you send it. During a turn, the conversation's follow-up setting controls delivery.
 
 Choose **Add reply** to enter text, or **Save as quick reply** beside an earlier user message. Line breaks are preserved. Newly added replies appear first. Open **Reply options** to edit or delete one.
 

@@ -1582,8 +1582,8 @@ function ThreadDetailBody(
               }
             >
               <QuickRepliesButton
+                key={selectedThreadKey}
                 screen={props}
-                inFlow={questionInFlow}
                 hidden={isProviderSubagent || composerSlotHidden}
               />
               {/* Android clips accessibility bounds to the parent, so the floating control's

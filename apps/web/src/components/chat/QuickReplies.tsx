@@ -11,7 +11,7 @@ import { BookmarkPlusIcon, MessagesSquareIcon, MoreHorizontalIcon } from "lucide
 import { useState, useSyncExternalStore } from "react";
 import { quickReplies } from "~/state/quickReplies";
 import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 
@@ -68,24 +68,30 @@ export function QuickRepliesButton(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <div className="absolute end-2 bottom-full z-20 mb-1">
-      <Button
-        type="button"
-        size="icon-sm-pill"
-        variant="outline"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={gt("Quick replies")}
-        title={gt("Quick replies")}
-        onClick={() => setOpen(true)}
-      >
-        <MessagesSquareIcon />
-      </Button>
-      {open && <ReplyDialog {...props} close={() => setOpen(false)} />}
+      <Popover modal={false} open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              size="icon-sm-pill"
+              variant="outline"
+              aria-label={gt("Quick replies")}
+              title={gt("Quick replies")}
+            />
+          }
+        >
+          <MessagesSquareIcon />
+        </PopoverTrigger>
+        <PopoverPopup side="top" align="end" width="md">
+          <PopoverTitle>{gt("Quick replies")}</PopoverTitle>
+          {open && <ReplyContent {...props} close={() => setOpen(false)} />}
+        </PopoverPopup>
+      </Popover>
     </div>
   );
 }
 
-function ReplyDialog(props: Props & { close(): void }) {
+function ReplyContent(props: Props & { close(): void }) {
   const gt = useGT(),
     m = useMessages();
   const canWrite = useAtomValue(quickReplies.permissionAtom(props.environmentId));
@@ -93,44 +99,30 @@ function ReplyDialog(props: Props & { close(): void }) {
   const view = useSyncExternalStore(panel.subscribe, panel.snapshot);
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) props.close();
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{gt("Quick replies")}</DialogTitle>
-        </DialogHeader>
-        <DialogPanel>
-          <div className="grid gap-3">
-            {view.description(m) && (
-              <p className="line-clamp-3 whitespace-pre-wrap text-sm">{view.description(m)}</p>
-            )}
-            {view.code && <output className="select-all font-mono">{view.code}</output>}
-            <ReplyRows {...props} panel={panel} view={view} canWrite={canWrite} />
-            <ReplyForm panel={panel} view={view} />
-            <div role="status" className="text-sm">
-              {view.busy ? gt("Loading…") : view.notice}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {view.controls(m, canWrite).map((c) => (
-                <Button
-                  key={c.label}
-                  size="sm"
-                  variant="outline"
-                  disabled={view.busy || c.disabled}
-                  onClick={c.activate}
-                >
-                  {c.label}
-                </Button>
-              ))}
-            </div>
-          </div>
-        </DialogPanel>
-      </DialogContent>
-    </Dialog>
+    <div className="mt-3 grid gap-3">
+      {view.description(m) && (
+        <p className="line-clamp-3 whitespace-pre-wrap text-sm">{view.description(m)}</p>
+      )}
+      {view.code && <output className="select-all font-mono">{view.code}</output>}
+      <ReplyRows {...props} panel={panel} view={view} canWrite={canWrite} />
+      <ReplyForm panel={panel} view={view} />
+      <div role="status" className="text-sm">
+        {view.busy ? gt("Loading…") : view.notice}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {view.controls(m, canWrite).map((c) => (
+          <Button
+            key={c.label}
+            size="sm"
+            variant="outline"
+            disabled={view.busy || c.disabled}
+            onClick={c.activate}
+          >
+            {c.label}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -146,7 +138,9 @@ function ReplyRows(props: Props & PanelProps & { close(): void; canWrite: boolea
     <>
       {view.page === "list" && (
         <>
-          <p className="text-xs text-muted-foreground">{props.disabledReason}</p>
+          {props.disabledReason && (
+            <p className="text-xs text-muted-foreground">{props.disabledReason}</p>
+          )}
           {view.list?.replies.map((reply) => (
             <div key={reply.id} className="flex items-center gap-1">
               <button

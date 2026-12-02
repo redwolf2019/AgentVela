@@ -28,6 +28,7 @@ type Frame = {
 type PopoverProps = {
   readonly anchor: ViewInstance;
   readonly title: string;
+  readonly modal?: boolean;
   readonly onClose: () => void;
   readonly children: ReactNode;
 };
@@ -90,7 +91,12 @@ function PopoverContent(props: Omit<PopoverProps, "anchor">) {
           onPress={props.onClose}
         />
       </View>
-      <View ref={contentRef} accessible onLayout={focusContent} className="gap-3 px-4 pb-4">
+      <View
+        ref={contentRef}
+        accessible={props.modal}
+        onLayout={props.modal ? focusContent : undefined}
+        className="gap-3 px-4 pb-4"
+      >
         {props.children}
       </View>
     </ScrollView>
@@ -123,7 +129,7 @@ function PositionedPopover(
         className="absolute overflow-hidden rounded-2xl bg-card shadow-md"
         style={placement.panel}
       >
-        <PopoverContent title={props.title} onClose={props.onClose}>
+        <PopoverContent modal={props.modal} title={props.title} onClose={props.onClose}>
           {props.children}
         </PopoverContent>
       </View>
@@ -132,6 +138,7 @@ function PositionedPopover(
 }
 
 export function AnchoredPopover(props: PopoverProps) {
+  const modal = props.modal ?? true;
   const hinge = use(WindowHingeContext);
   const { width, height, fontScale } = useWindowDimensions();
   const layout = `${width}:${height}:${fontScale}`;
@@ -145,20 +152,22 @@ export function AnchoredPopover(props: PopoverProps) {
     return true;
   });
   return (
-    <OverlayPortal modal>
+    <OverlayPortal modal={modal}>
       <View
         key={layout}
         ref={overlayRef}
         collapsable={false}
         className="absolute inset-0"
         onLayout={measure}
-        accessibilityViewIsModal
+        pointerEvents="box-none"
+        accessibilityViewIsModal={modal}
         onAccessibilityEscape={dismiss}
       >
-        <Pressable accessible={false} className="absolute inset-0" onPress={dismiss} />
+        {modal && <Pressable accessible={false} className="absolute inset-0" onPress={dismiss} />}
         {frame?.layout === layout ? (
           <PositionedPopover
             {...props}
+            modal={modal}
             frame={frame}
             onClose={dismiss}
             onLayout={measure}

@@ -1,4 +1,5 @@
 import { useStableCallback } from "../../lib/useStableCallback";
+import { useIsFocused } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type QuickReplyPanel,
@@ -8,10 +9,10 @@ import {
 import { QUICK_REPLY_LENGTH, type EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, useSyncExternalStore } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View, type ViewInstance } from "react-native";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { Sheet } from "../../components/ui/Sheet";
+import { AnchoredPopover } from "../../components/ui/AnchoredPopover";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { quickReplies } from "../../state/quickReplies";
@@ -67,15 +68,14 @@ export function SaveQuickReply({
 }
 export function QuickRepliesButton({
   screen,
-  inFlow,
   hidden,
 }: {
   screen: ThreadDetailScreenProps;
   hidden: boolean;
-  inFlow: boolean;
 }) {
   const gt = useGT();
-  if (screen.draftMode || hidden) return null;
+  const focused = useIsFocused();
+  if (!focused || screen.draftMode || hidden) return null;
   const disabledReason = !screen.canOperateThread
     ? gt("This connection cannot change threads.")
     : screen.connectionStateLabel !== "connected"
@@ -87,32 +87,37 @@ export function QuickRepliesButton({
     (await screen.onSendMessage(undefined, undefined, undefined, text)) !== null;
   return (
     <QuickReplyLauncher
-      inFlow={inFlow}
       environmentId={screen.environmentId}
       disabledReason={disabledReason}
       send={send}
     />
   );
 }
-function QuickReplyLauncher(props: Props & { inFlow: boolean }) {
+function QuickReplyLauncher(props: Props) {
   const gt = useGT();
+  const [anchor, setAnchor] = useState<ViewInstance | null>(null);
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <View
+      pointerEvents="box-none"
+      className="absolute inset-0 z-[21]"
+      onLayout={() => setOpen(false)}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={gt("Quick replies")}
-        onPress={() => setOpen(true)}
-        style={props.inFlow ? undefined : { position: "absolute", top: 0, right: 8, zIndex: 21 }}
-        className="self-end size-11 items-center justify-center rounded-full border border-border bg-sheet"
+        ref={setAnchor}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((current) => !current)}
+        className="absolute top-0 right-2 size-11 items-center justify-center rounded-full border border-border bg-sheet"
       >
         <SymbolView name="text.bubble" size={18} tintColorClassName="accent-foreground" />
       </Pressable>
-      {open && <ReplySheet {...props} close={() => setOpen(false)} />}
-    </>
+      {open && anchor && <ReplyPopover {...props} anchor={anchor} close={() => setOpen(false)} />}
+    </View>
   );
 }
-function ReplySheet(props: Props & { close(): void }) {
+function ReplyPopover(props: Props & { anchor: ViewInstance; close(): void }) {
   const gt = useGT(),
     m = useMessages();
   const canWrite = useAtomValue(quickReplies.permissionAtom(props.environmentId));
@@ -120,36 +125,35 @@ function ReplySheet(props: Props & { close(): void }) {
   const view = useSyncExternalStore(panel.subscribe, panel.snapshot);
 
   return (
-    <Sheet title={gt("Quick replies")} onClose={props.close}>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-3 p-4 pb-10"
-      >
-        {view.description(m) ? <Text>{view.description(m)}</Text> : null}
-        {view.code ? (
-          <Text selectable className="font-mono text-lg">
-            {view.code}
-          </Text>
-        ) : null}
-        <ReplyRows {...props} panel={panel} view={view} canWrite={canWrite} />
-        <ReplyForm panel={panel} view={view} />
-        {view.notice || view.busy ? (
-          <Text accessibilityLiveRegion="polite">{view.busy ? gt("Loading…") : view.notice}</Text>
-        ) : null}
-        <View className="flex-row flex-wrap gap-2">
-          {view.controls(m, canWrite).map((c) => (
-            <Button
-              key={c.label}
-              label={c.label}
-              size="compact"
-              disabled={view.busy || c.disabled === true}
-              onPress={c.activate}
-            />
-          ))}
-        </View>
-      </ScrollView>
-    </Sheet>
+    <AnchoredPopover
+      modal={false}
+      anchor={props.anchor}
+      title={gt("Quick replies")}
+      onClose={props.close}
+    >
+      {view.description(m) ? <Text>{view.description(m)}</Text> : null}
+      {view.code ? (
+        <Text selectable className="font-mono text-lg">
+          {view.code}
+        </Text>
+      ) : null}
+      <ReplyRows {...props} panel={panel} view={view} canWrite={canWrite} />
+      <ReplyForm panel={panel} view={view} />
+      {view.notice || view.busy ? (
+        <Text accessibilityLiveRegion="polite">{view.busy ? gt("Loading…") : view.notice}</Text>
+      ) : null}
+      <View className="flex-row flex-wrap gap-2">
+        {view.controls(m, canWrite).map((c) => (
+          <Button
+            key={c.label}
+            label={c.label}
+            size="compact"
+            disabled={view.busy || c.disabled === true}
+            onPress={c.activate}
+          />
+        ))}
+      </View>
+    </AnchoredPopover>
   );
 }
 

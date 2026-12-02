@@ -5,7 +5,7 @@ import {
   deriveContextWindowDisplay,
   deriveLatestContextWindowSnapshot,
 } from "@t3tools/client-runtime/state/context-window";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 
 const state = vi.hoisted(() => ({
   keyboard: { isVisible: true, height: 300 },
@@ -81,6 +81,24 @@ vi.mock("../../components/ComposerSurface", () => ({
 vi.mock("../../components/ui/AppText", () => ({
   AppText: (props: NativeProps) => <span>{props.children}</span>,
 }));
+vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
+vi.mock("../../components/ui/Button", () => ({
+  Button: ({ label }: { label: string }) => <button type="button">{label}</button>,
+}));
+vi.mock("../../state/quickReplies", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const readOnly = Atom.make(false);
+  return {
+    quickReplies: {
+      permissionAtom: () => readOnly,
+      list: async () => ({
+        replies: [{ id: "one", revision: "1", text: "Saved reply" }],
+        devices: [],
+      }),
+    },
+  };
+});
 vi.mock("../../components/ui/IconButton", () => ({
   IconButton: (props: NativeProps) => (
     <button type="button" aria-label={props.accessibilityLabel} onClick={props.onPress}>
@@ -108,6 +126,8 @@ vi.mock("../../lib/backHandler", () => ({
 vi.mock(import("@t3tools/client-runtime/state/context-window"), { spy: true });
 
 import { OverlayPortalHost } from "../../components/ui/OverlayPortal";
+import { QuickRepliesButton } from "./QuickReplies";
+import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
 import { ComposerContextUsage } from "./ComposerContextUsage";
 
 function readyUsage() {
@@ -134,7 +154,7 @@ const initialProps = {
   },
 };
 
-function setup() {
+function setup(content?: ReactNode) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   state.focused = true;
   state.keyboard = { isVisible: true, height: 300 };
@@ -148,9 +168,7 @@ function setup() {
   const render = () =>
     act(() =>
       root.render(
-        <OverlayPortalHost>
-          <ComposerContextUsage {...props} />
-        </OverlayPortalHost>,
+        <OverlayPortalHost>{content ?? <ComposerContextUsage {...props} />}</OverlayPortalHost>,
       ),
     );
   render();
@@ -174,6 +192,25 @@ function setup() {
     },
   };
 }
+
+it("opens quick replies without a backdrop and closes them from the same button", async () => {
+  const screen = {
+    environmentId: EnvironmentId.make("local"),
+    canOperateThread: true,
+    connectionStateLabel: "connected",
+  } as ThreadDetailScreenProps;
+  using fixture = setup(<QuickRepliesButton screen={screen} hidden={false} />);
+  const trigger = fixture.container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Quick replies"]',
+  )!;
+  await act(async () => trigger.click());
+  expect(fixture.container.textContent).toContain("Saved reply");
+  expect(fixture.container.querySelector("[data-backdrop]")).toBeNull();
+  expect(fixture.container.querySelector('[data-accessibility="auto"]')).not.toBeNull();
+  expect(fixture.container.querySelector('[data-hidden="true"]')).toBeNull();
+  act(() => trigger.click());
+  expect(fixture.container.textContent).not.toContain("Saved reply");
+});
 
 it("opens an in-window detail panel and restores suggestions after dismissing it", () => {
   using fixture = setup();
