@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 import { ToolboxButton } from "./ToolboxButton";
 import { ToolboxPanel } from "./ToolboxPanel";
 import { useToolbox } from "./toolboxStore";
@@ -72,4 +72,71 @@ it("renders whitespace-only edits and clears the diff when either input changes"
   await after.fill("  config: true\n");
   await compare.click();
   await expect.element(screen.getByRole("status")).toHaveTextContent("The texts are identical.");
+});
+
+it("keeps timestamp conversions independent across unit changes and reopening", async () => {
+  useToolbox.setState({ ...useToolbox.getInitialState(), open: true });
+  await using screen = await render(
+    <>
+      <ToolboxButton />
+      <ToolboxPanel overlay={false} />
+    </>,
+  );
+  await screen.getByRole("button", { name: "Unix timestamp" }).click();
+  const forward = screen.getByRole("form", { name: "Unix timestamp", exact: true });
+  const reverse = screen.getByRole("form", { name: "Local date and time" });
+  const parts = screen.getByRole("form", { name: "Date and time fields" });
+  const stamp = forward.getByRole("textbox");
+  await expect.element(stamp).not.toHaveValue("");
+  await stamp.fill("0");
+  await forward.getByRole("button", { name: "Convert", exact: true }).click();
+  await expect
+    .element(forward.getByText("1970-01-01T00:00:00.000Z", { exact: false }))
+    .toBeVisible();
+  await reverse.getByRole("textbox").fill("2024/2/29 13:14:15");
+  const convert = reverse.getByRole("button", { name: "Convert to Unix timestamp" });
+  await convert.click();
+  const ms = new Date(2024, 1, 29, 13, 14, 15).getTime();
+  await expect.element(reverse.getByLabelText("Result")).toHaveTextContent(String(ms / 1000));
+  await reverse.getByRole("combobox").click();
+  await screen.getByRole("option", { name: "Milliseconds" }).click();
+  await convert.click();
+  await expect.element(reverse.getByLabelText("Result")).toHaveTextContent(String(ms));
+  await parts.getByRole("button", { name: "Convert to Unix timestamp" }).click();
+  await expect.element(parts.getByRole("alert")).toBeVisible();
+  const fields = { Year: "2024", Month: "2", Day: "29", Hour: "13", Minute: "14", Second: "15" };
+  for (const [name, value] of Object.entries(fields)) {
+    await parts.getByRole("textbox", { name, exact: true }).fill(value);
+  }
+  await parts.getByRole("button", { name: "Convert to Unix timestamp" }).click();
+  await expect.element(parts.getByLabelText("Result")).toHaveTextContent(String(ms / 1000));
+  await expect.element(stamp).toHaveValue("0");
+  await screen.getByRole("button", { name: "Close tools" }).click();
+  await screen.getByRole("button", { name: "Tools", exact: true }).click();
+  await expect.element(reverse.getByRole("combobox")).toHaveTextContent("Milliseconds");
+  await expect.element(reverse.getByRole("textbox")).toHaveValue("2024/2/29 13:14:15");
+});
+
+it("ticks only while running and refreshes once while stopped", async () => {
+  useToolbox.setState({ ...useToolbox.getInitialState(), open: true });
+  await using screen = await render(<ToolboxPanel overlay={false} />);
+  using _clock = fakeTimers();
+  vi.setSystemTime(2000000000000);
+  await screen.getByRole("button", { name: "Unix timestamp" }).click();
+  const clock = (value: string) => screen.getByText(value, { exact: true });
+  const tick = () => act(() => vi.advanceTimersByTimeAsync(1000));
+  await tick();
+  await expect.element(clock("2000000001")).toBeVisible();
+  await screen.getByRole("button", { name: "Stop", exact: true }).click();
+  await tick();
+  await expect.element(clock("2000000001")).toBeVisible();
+  await screen.getByRole("button", { name: "Refresh", exact: true }).click();
+  await tick();
+  await expect.element(clock("2000000002")).toBeVisible();
+  await screen.getByRole("button", { name: "Start", exact: true }).click();
+  await tick();
+  await expect.element(clock("2000000004")).toBeVisible();
+  await expect
+    .element(screen.getByRole("textbox", { name: "Unix timestamp" }))
+    .toHaveValue("2000000000");
 });

@@ -46,12 +46,32 @@ export function formatJson(text: string) {
   return parts.join("") + text.slice(offset);
 }
 
-export function timestampDate(input: string, unit: "seconds" | "milliseconds") {
+export type TimestampUnit = "seconds" | "milliseconds";
+
+export function timestampDate(input: string, unit: TimestampUnit) {
   const value = input.trim();
   if (!/^-?\d+$/.test(value)) throw new RangeError("Expected an integer");
   const date = new Date(Number(value) * (unit === "seconds" ? 1000 : 1));
   if (!Number.isFinite(date.getTime())) throw new RangeError("Invalid timestamp");
   return date;
+}
+
+export function localTimestamp(input: string, unit: TimestampUnit) {
+  const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2}) (\d{1,2}):(\d{1,2}):(\d{1,2})$/.exec(input.trim());
+  if (!match) throw new RangeError("Invalid local date format");
+  const [year, month, day, hour, minute, second] = match
+    .slice(1)
+    .map((part) => part.padStart(2, "0"));
+  const date = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
+  if (
+    date.getDate() !== Number(day) ||
+    date.getHours() !== Number(hour) ||
+    date.getMinutes() !== Number(minute) ||
+    date.getSeconds() !== Number(second)
+  ) {
+    throw new RangeError("Invalid local date");
+  }
+  return unit === "milliseconds" ? date.getTime() : date.getTime() / 1000;
 }
 
 export function nextCronDates(input: string, zone: string, now: Date) {

@@ -1,5 +1,12 @@
 import { expect, it } from "vite-plus/test";
-import { base64Text, formatJson, nextCronDates, password, timestampDate } from "./tools.logic";
+import {
+  base64Text,
+  formatJson,
+  localTimestamp,
+  nextCronDates,
+  password,
+  timestampDate,
+} from "./tools.logic";
 
 it("round trips UTF-8 including a leading BOM and rejects binary input", () => {
   const text = "\uFEFF工具 🧰";
@@ -21,6 +28,15 @@ it("handles negative and zero timestamps with an explicit unit", () => {
   expect(timestampDate("0", "milliseconds").getTime()).toBe(0);
   for (const input of ["", "1e2", "8640000000000001"]) {
     expect(() => timestampDate(input, "milliseconds")).toThrow();
+  }
+});
+
+it("converts a local calendar time in either unit and rejects normalized or incomplete dates", () => {
+  const leapDay = new Date(2024, 1, 29, 1, 2, 3).getTime();
+  expect(localTimestamp("2024/2/29 1:02:03", "seconds")).toBe(leapDay / 1000);
+  expect(localTimestamp("2024/02/29 01:02:03", "milliseconds")).toBe(leapDay);
+  for (const input of ["2023/2/29 0:0:0", "2024/2/29 24:0:0", "2024/0/1 0:0:0", "2024/2/29", ""]) {
+    expect(() => localTimestamp(input, "seconds")).toThrow();
   }
 });
 

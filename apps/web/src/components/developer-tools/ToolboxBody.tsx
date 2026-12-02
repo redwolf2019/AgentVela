@@ -1,5 +1,6 @@
-import { CodecTool, TimeTool, UuidTool } from "./ConversionTools";
+import { CodecTool, CronTool, UuidTool } from "./ConversionTools";
 import { PasswordTool } from "./PasswordTool";
+import { TimestampTool } from "./TimestampTool";
 import { TextDiffTool } from "./TextDiffTool";
 import type { Tool } from "./toolboxStore";
 
@@ -10,8 +11,9 @@ export default function ToolboxBody({ tool }: { tool: Tool }) {
     case "url":
       return <CodecTool tool={tool} />;
     case "timestamp":
+      return <TimestampTool />;
     case "cron":
-      return <TimeTool tool={tool} />;
+      return <CronTool />;
     case "uuid":
       return <UuidTool />;
     case "diff":

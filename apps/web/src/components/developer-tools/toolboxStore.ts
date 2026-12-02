@@ -12,13 +12,41 @@ export const toolLabels = {
   password: msg("Password generator"),
 };
 export type Tool = keyof typeof toolLabels;
-type InputKey = Exclude<Tool, "password" | "uuid"> | "revised" | "zone" | "unit";
+type InputKey =
+  | Exclude<Tool, "password" | "uuid">
+  | "revised"
+  | "zone"
+  | "unit"
+  | "localDate"
+  | "dateUnit"
+  | "partsUnit"
+  | "year"
+  | "month"
+  | "day"
+  | "hour"
+  | "minute"
+  | "second";
 
 export const useToolbox = create<{
   open: boolean;
   tool: Tool;
   drafts: Partial<Record<InputKey, string>>;
 }>(() => ({ open: false, tool: "base64", drafts: {} }));
+
+export function selectTool(tool: Tool) {
+  useToolbox.setState((state) => {
+    if (tool !== "timestamp" || state.drafts.timestamp !== undefined) return { tool };
+    const now = new Date();
+    return {
+      tool,
+      drafts: {
+        ...state.drafts,
+        timestamp: String(Math.floor(now.getTime() / 1000)),
+        year: String(now.getFullYear()),
+      },
+    };
+  });
+}
 
 export function useToolInput(key: InputKey) {
   const value = useToolbox((state) => state.drafts[key] ?? "");

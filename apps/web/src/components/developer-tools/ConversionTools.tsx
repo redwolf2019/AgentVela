@@ -10,7 +10,6 @@ import {
   JsonPositionError,
   JsonDepthError,
   nextCronDates,
-  timestampDate,
 } from "./tools.logic";
 import { useToolInput } from "./toolboxStore";
 
@@ -68,12 +67,7 @@ export function CodecTool({ tool }: { tool: "base64" | "url" | "json" }) {
 
 const cronExample = "0 9 * * MON-FRI";
 
-function convertTime(input: string, cron: boolean, alternate: boolean, local: string) {
-  if (!cron) {
-    const date = timestampDate(input, alternate ? "milliseconds" : "seconds");
-    return date.toLocaleString(undefined, { timeZoneName: "short" }) + "\n" + date.toISOString();
-  }
-  const zone = alternate ? "UTC" : local;
+function previewCron(input: string, zone: string) {
   const fmt = new Intl.DateTimeFormat(undefined, {
     timeZone: zone,
     year: "numeric",
@@ -89,29 +83,22 @@ function convertTime(input: string, cron: boolean, alternate: boolean, local: st
     .join("\n");
 }
 
-export function TimeTool({ tool }: { tool: "cron" | "timestamp" }) {
+export function CronTool() {
   const gt = useGT();
-  const cron = tool === "cron";
-  const [input, setInput] = useToolInput(tool);
-  const [option, setOption] = useToolInput(cron ? "zone" : "unit");
+  const [input, setInput] = useToolInput("cron");
+  const [option, setOption] = useToolInput("zone");
   const result = useToolResult();
-  const alternate = option === "on";
   const local = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const run = () =>
     result.run(
-      () => {
-        return convertTime(input, cron, alternate, local);
-      },
-      () =>
-        cron
-          ? gt("Enter a five-field cron expression with a future match.")
-          : gt("Enter a valid integer timestamp in the selected unit."),
+      () => previewCron(input, option === "on" ? "UTC" : local),
+      () => gt("Enter a five-field cron expression with a future match."),
     );
   return (
     <>
       <TextField
-        label={cron ? gt("Minute · Hour · Day · Month · Weekday") : gt("Unix timestamp")}
-        placeholder={cron ? cronExample : alternate ? "1700000000000" : "1700000000"}
+        label={gt("Minute · Hour · Day · Month · Weekday")}
+        placeholder={cronExample}
         value={input}
         onChange={(value) => {
           setInput(value);
@@ -120,19 +107,17 @@ export function TimeTool({ tool }: { tool: "cron" | "timestamp" }) {
       />
       <label className="flex items-center gap-2 text-sm">
         <Checkbox
-          checked={alternate}
+          checked={option === "on"}
           onCheckedChange={(checked) => {
             setOption(checked ? "on" : "");
             result.clear();
           }}
         />
-        {cron
-          ? gt("Use UTC (local zone: {zone})", { zone: local })
-          : gt("Input is in milliseconds")}
+        {gt("Use UTC (local zone: {zone})", { zone: local })}
       </label>
       <div>
         <Button size="sm" onClick={run}>
-          {cron ? gt("Preview next five runs") : gt("Convert")}
+          {gt("Preview next five runs")}
         </Button>
       </div>
       {result.output}

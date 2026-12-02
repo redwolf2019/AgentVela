@@ -3,7 +3,7 @@ import { useGT, useMessages } from "gt-react";
 import { XIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Button } from "../ui/button";
-import { toolLabels, useToolbox, type Tool } from "./toolboxStore";
+import { selectTool, toolLabels, useToolbox, type Tool } from "./toolboxStore";
 
 function closeTools() {
   document.querySelector<HTMLButtonElement>('[aria-controls="developer-toolbox"]')?.focus();
@@ -65,7 +65,7 @@ function ToolPicker() {
             size="sm"
             variant={tool === key ? "secondary" : "outline"}
             aria-pressed={tool === key}
-            onClick={() => useToolbox.setState({ tool: key })}
+            onClick={() => selectTool(key)}
           >
             {m(toolLabels[key])}
           </Button>
