@@ -1,7 +1,7 @@
 import "../../index.css";
 import { EnvironmentId } from "@t3tools/contracts";
 import { createPortal } from "react-dom";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 import { act, render } from "../../../test/render";
 
@@ -79,7 +79,7 @@ function otherDocument() {
   child.documentElement.style.cssText = document.documentElement.style.cssText;
   for (const style of document.head.querySelectorAll('style, link[rel="stylesheet"]'))
     child.head.append(style.cloneNode(true));
-  return { child, [Symbol.dispose]: () => frame.remove() };
+  return { child, element: frame, [Symbol.dispose]: () => frame.remove() };
 }
 
 it.each(["light", "dark"] as const)(
@@ -124,7 +124,11 @@ it.each(["light", "dark"] as const)(
     const file = Array.from(frame.child.querySelectorAll("button")).find((button) =>
       button.textContent?.includes("hello.txt"),
     );
-    await act(() => file!.click());
+    file!.scrollIntoView({ block: "center" });
+    const bounds = file!.getBoundingClientRect();
+    await userEvent.click(frame.element, {
+      position: { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+    });
     await vi.waitFor(() => expectRenderedDiff(frame.child, appearance));
     await screen.unmount();
     expect(frame.child.body.childElementCount).toBe(0);

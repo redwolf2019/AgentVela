@@ -154,7 +154,7 @@ function CommitFiles({
       />
     );
   return (
-    <div className="max-h-44 overflow-auto border-b">
+    <div className="max-h-44 shrink-0 overflow-auto border-b">
       {detail.truncated ? (
         <HistoryNotice
           message={gt("The changed-file list is incomplete because it exceeds the preview limit.")}
