@@ -1,15 +1,14 @@
 import type { RootContent } from "mdast";
-import remarkGfm from "remark-gfm";
-import remarkParse from "remark-parse";
-import { unified } from "unified";
+import { parseMarkdownWithMath } from "./markdownMath.ts";
 
-const parser = unified().use(remarkParse).use(remarkGfm);
 export function markdownTranslationRanges(source: string) {
+  const sourceOffset = source.startsWith("\uFEFF") ? 1 : 0;
   const ranges: Array<{ start: number; end: number; text: string }> = [];
   function read(node: RootContent) {
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (start === undefined || end === undefined) return;
+    const position = node.position;
+    if (position?.start.offset === undefined || position.end.offset === undefined) return;
+    const start = position.start.offset + sourceOffset;
+    const end = position.end.offset + sourceOffset;
     if (node.type === "text") {
       for (const match of source.slice(start, end).matchAll(/[^\r\n]+/g)) {
         const text = match[0].trimEnd().replace(/^[\s>]+/, "");
@@ -23,6 +22,6 @@ export function markdownTranslationRanges(source: string) {
       node.children.forEach(read);
     }
   }
-  parser.parse(source).children.forEach(read);
+  parseMarkdownWithMath(source).children.forEach(read);
   return ranges;
 }

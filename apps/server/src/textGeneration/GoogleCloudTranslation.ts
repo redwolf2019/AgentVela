@@ -60,7 +60,10 @@ const translateBatch = Effect.fn("GoogleCloudTranslation.request")(function* (
     Effect.flatMap(Schema.decodeUnknownEffect(reply)),
     Effect.mapError(() => failure("Google Cloud Translation returned an unreadable response.")),
   );
-  if (parsed.data.translations.length !== q.length)
+  if (
+    parsed.data.translations.length !== q.length ||
+    parsed.data.translations.some(({ translatedText }) => !translatedText.trim())
+  )
     return yield* failure("Google Cloud Translation returned an incomplete translation.");
   return parsed.data.translations;
 }, Effect.scoped);

@@ -12,7 +12,7 @@ import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { CheckIcon, MoreVertical, PlusIcon, ServerIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type SubmitEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -261,7 +261,15 @@ export function TextGeneratorWizard({
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const formId = useId();
-  const existing = typeof editing === "string" ? null : editing.config;
+  const pending = useRef<AbortController | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dismiss the mounted wizard's pending connection check on unmount
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  const close = () => {
+    pending.current?.abort();
+    onClose();
+  };
+  const saved = typeof editing === "string" ? null : editing;
+  const existing = saved?.config ?? null;
   const [step, setStep] = useState(0);
   const [preset, setPreset] = useState(TEXT_GENERATOR_PRESETS[0]!);
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? preset.baseUrl);
@@ -274,12 +282,8 @@ export function TextGeneratorWizard({
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [modelCount, setModelCount] = useState(0);
-  // Fixed once saved, so editing the form again after Back updates the same generator.
-  const [savedId, setSavedId] = useState<ProviderInstanceId | null>(
-    typeof editing === "string" ? null : editing.id,
-  );
+  const [savedId, setSavedId] = useState(saved?.id);
 
-  // A saved literal key arrives redacted; sending the marker back keeps it.
   const storedKey = typeof existing?.apiKey === "string" ? existing.apiKey : "";
   const apiKey = typeof keyDraft === "string" ? keyDraft.trim() || storedKey : keyDraft;
   const kind = existing?.kind ?? preset.kind;
@@ -291,23 +295,25 @@ export function TextGeneratorWizard({
     enabled: existing?.enabled ?? true,
   });
   const keyRequired = existing === null && preset.id !== "custom";
-  // Presets know their URL; only a custom endpoint, or one already saved as such, asks for it.
-  const showBaseUrl =
-    existing === null
-      ? preset.id === "custom"
-      : !["openai", "anthropic", "openrouter"].includes(textGeneratorBrand(existing));
+  const showBaseUrl = existing
+    ? !["openai", "anthropic", "openrouter"].includes(textGeneratorBrand(existing))
+    : preset.id === "custom";
   const canConnect = keyValid && Option.isSome(config) && (!keyRequired || apiKey !== "");
   const name = Option.isSome(config)
     ? textGeneratorDisplayName(config.value, messages)
     : messages(preset.label);
 
-  const connect = async () => {
+  const connect = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!canConnect || checking) return;
     const id = savedId ?? nextTextGeneratorId(preset.id, settings, providers);
     setChecking(true);
     setCheckError(null);
-    // The form is disabled while this runs, so the checked config is the one saved below.
-    const result = await checkTextGeneratorConfig(environmentId, id, config.value);
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
+    const result = await checkTextGeneratorConfig(environmentId, id, config.value, signal);
+    if (signal.aborted) return;
     if ("error" in result) {
       setChecking(false);
       setCheckError(result.error);
@@ -318,8 +324,9 @@ export function TextGeneratorWizard({
       {
         onFailed: () => setChecking(false),
         onSaved: () => {
-          setChecking(false);
           rereadTextGeneratorModels(environmentId, id);
+          if (signal.aborted) return;
+          setChecking(false);
           if (editing === "translation") return onClose();
           setSavedId(id);
           setModelCount(result.models.length);
@@ -333,7 +340,7 @@ export function TextGeneratorWizard({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) close();
       }}
     >
       <WizardPopup>
@@ -364,14 +371,7 @@ export function TextGeneratorWizard({
         </WizardHeader>
         <WizardPanel>
           {step === 0 ? (
-            <form
-              id={formId}
-              className="grid gap-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void connect();
-              }}
-            >
+            <form id={formId} className="grid gap-4" onSubmit={connect}>
               <fieldset disabled={checking} className="contents">
                 {existing === null ? (
                   <div className="grid gap-1.5">
@@ -513,7 +513,7 @@ export function TextGeneratorWizard({
         >
           {step === 0 ? (
             <>
-              <Button variant="outline" onClick={onClose}>
+              <Button variant="outline" onClick={close}>
                 <T>Cancel</T>
               </Button>
               <Button type="submit" form={formId} disabled={!canConnect || checking}>

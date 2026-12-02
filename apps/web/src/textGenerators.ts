@@ -184,12 +184,13 @@ export async function checkTextGeneratorConfig(
   environmentId: EnvironmentId,
   id: ProviderInstanceId,
   config: TextGeneratorConfig,
+  signal: AbortSignal,
 ): Promise<{ readonly models: ReadonlyArray<TextGeneratorModel> } | { readonly error: string }> {
   const result = await runAtomCommand(
     appAtomRegistry,
     serverEnvironment.listTextGeneratorModels,
     { environmentId, input: { id, config } },
-    { reportFailure: false },
+    { signal, reportFailure: false },
   );
   return result._tag === "Success"
     ? { models: result.value.models }

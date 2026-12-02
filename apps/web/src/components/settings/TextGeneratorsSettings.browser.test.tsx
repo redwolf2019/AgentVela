@@ -5,8 +5,11 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { act, render } from "../../../test/render";
-import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
+import { TextGeneratorsSettings, TextGeneratorWizard } from "./TextGeneratorsSettings";
 
+const save = vi.hoisted(() =>
+  vi.fn((_patch: unknown, options?: { onSaved?: () => void }) => options?.onSaved?.()),
+);
 const checkTextGeneratorConfig = vi.hoisted(() =>
   vi.fn<typeof import("../../textGenerators").checkTextGeneratorConfig>(async () => ({
     models: [{ id: "demo-model", name: "Demo model" }],
@@ -26,8 +29,7 @@ vi.mock("../../hooks/useSettings", async (importOriginal) => ({
       },
     },
   }),
-  useUpdateEnvironmentSettings: () => (_patch: unknown, options?: { onSaved?: () => void }) =>
-    options?.onSaved?.(),
+  useUpdateEnvironmentSettings: () => save,
 }));
 
 vi.mock("../../textGenerators", async (importOriginal) => ({
@@ -109,3 +111,39 @@ it("submits step 1 of the text generator wizard on Enter when Connect is enabled
     .element(page.getByText(/localhost:11434 is connected and lists 1 model\./))
     .toBeVisible();
 });
+
+it.each(["checking", "saving"] as const)(
+  "cancelling while %s does not affect the next wizard",
+  async (phase) => {
+    const probe = Promise.withResolvers<{ models: [] }>();
+    checkTextGeneratorConfig.mockImplementationOnce(() => probe.promise);
+    save.mockClear();
+    if (phase === "saving") save.mockImplementationOnce(() => {});
+    const close = vi.fn();
+    const wizard = (key: string) => (
+      <TextGeneratorWizard
+        key={key}
+        environmentId={EnvironmentId.make("local")}
+        providers={[]}
+        editing="translation"
+        onClose={close}
+      />
+    );
+    await using screen = await render(wizard("first"));
+    await userEvent.click(page.getByRole("radio", { name: "Custom" }));
+    await userEvent.type(page.getByLabelText("Base URL"), "https://model.test/v1{Enter}");
+    await expect.element(page.getByRole("button", { name: /Connecting/ })).toBeDisabled();
+    if (phase === "saving") await act(async () => probe.resolve({ models: [] }));
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    expect(checkTextGeneratorConfig.mock.lastCall?.[3].aborted).toBe(true);
+    await screen.rerender(wizard("second"));
+    await act(async () => {
+      if (phase === "checking") probe.resolve({ models: [] });
+      else save.mock.lastCall?.[1]?.onSaved?.();
+      await probe.promise;
+    });
+    expect(save).toHaveBeenCalledTimes(phase === "checking" ? 0 : 1);
+    expect(close).toHaveBeenCalledOnce();
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+  },
+);

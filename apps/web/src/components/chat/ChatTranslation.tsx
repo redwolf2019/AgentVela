@@ -36,12 +36,14 @@ import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { HiddenThreadContext } from "./backgroundThread";
 
 export const TranslateSelection = createContext<{
   open: (text: string) => void;
   google: boolean;
 } | null>(null);
 function useTranslationAccess(thread: ScopedThreadRef | null) {
+  const hidden = use(HiddenThreadContext);
   const source = thread?.environmentId ?? null;
   const host = useAtomValue(localEnvironmentIdAtom);
   const sourceSession = useAtomValue(translationSessionAtom(source));
@@ -72,7 +74,7 @@ function useTranslationAccess(thread: ScopedThreadRef | null) {
     translation?.targetLanguage,
   ]);
   return {
-    available: sourceSession !== null,
+    available: !hidden && sourceSession !== null,
     route,
     translation,
     scope,

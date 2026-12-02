@@ -15,6 +15,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import { ChatTranslation, TranslateMessageButton } from "./ChatTranslation";
+import { HiddenThreadContext } from "./backgroundThread";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import "~/index.css";
 
@@ -132,20 +133,23 @@ const thread = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.ma
 function Fixture({
   current = thread,
   host = "desktop",
-}: { current?: typeof thread; host?: string | null } = {}) {
+  hidden = false,
+}: { current?: typeof thread; host?: string | null; hidden?: boolean } = {}) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   return (
     <RegistryProvider
       key={host}
       initialValues={[[localEnvironmentIdAtom, host ? EnvironmentId.make(host) : null]]}
     >
-      <ChatTranslation thread={current}>
-        <div ref={setViewport}>
-          <p data-assistant-citation-source="message-1">Before selected after</p>
-          <TranslateMessageButton text="Before selected after" />
-          <AssistantSelectionToolbar viewport={viewport} threadRef={current} onCite={undefined} />
-        </div>
-      </ChatTranslation>
+      <HiddenThreadContext value={hidden}>
+        <ChatTranslation thread={current}>
+          <div ref={setViewport}>
+            <p data-assistant-citation-source="message-1">Before selected after</p>
+            <TranslateMessageButton text="Before selected after" />
+            <AssistantSelectionToolbar viewport={viewport} threadRef={current} onCite={undefined} />
+          </div>
+        </ChatTranslation>
+      </HiddenThreadContext>
     </RegistryProvider>
   );
 }
@@ -238,6 +242,13 @@ it("explains a missing model, hides unsupported environments, and cancels outsta
   await expect.element(page.getByRole("status")).toHaveTextContent("Translating…");
   await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
   await vi.waitFor(() => expect(interrupted).toHaveBeenCalledOnce());
+  await userEvent.click(button);
+  await expect.element(page.getByRole("status")).toHaveTextContent("Translating…");
+  await screen.rerender(<Fixture current={current("env")} hidden />);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await screen.rerender(<Fixture current={current("env")} />);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(interrupted).toHaveBeenCalledTimes(2);
 });
 
 it("opens a Google translation from a reply and attributes cached results", async () => {

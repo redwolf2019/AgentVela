@@ -44,6 +44,37 @@ it.effect("leaves a fenced reply local and rejects invalid languages or incomple
     );
     expect(upstream).not.toHaveBeenCalled();
     expect((yield* Effect.flip(translate("Hello", upstream))).detail).toContain("incomplete");
+    upstream.mockResolvedValueOnce(
+      Response.json({
+        data: { translations: [{ translatedText: "Bonjour" }, { translatedText: "   " }] },
+      }),
+    );
+    expect((yield* Effect.flip(translate("Hello *world*", upstream))).detail).toContain(
+      "incomplete",
+    );
+  }),
+);
+
+it.effect("keeps link syntax and formulas intact after a byte-order mark", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        data: {
+          translations: ["Voir", "documentation", "pour", "."].map((translatedText) => ({
+            translatedText,
+          })),
+        },
+      }),
+    );
+    const source = "\uFEFFRead [docs](https://example.test) for $distance / time$.";
+    const result = yield* translate(source, upstream, "fr");
+    expect(JSON.parse(String(upstream.mock.calls[0]?.[1]?.body)).q).toEqual([
+      "Read",
+      "docs",
+      "for",
+      ".",
+    ]);
+    expect(result).toBe("\uFEFFVoir [documentation](https://example.test) pour $distance / time$.");
   }),
 );
 
