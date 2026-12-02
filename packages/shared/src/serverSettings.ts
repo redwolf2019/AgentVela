@@ -237,8 +237,9 @@ function mergeModelSelectionOptionsById(input: {
 
 function mergeSettingsEntries<Value>(
   current: Readonly<Record<string, Value>>,
-  patch: Readonly<Record<string, Value | null>>,
-): Record<string, Value> {
+  patch: Readonly<Record<string, Value | null>> | undefined,
+): Readonly<Record<string, Value>> {
+  if (!patch) return current;
   const next = new Map(Object.entries(current));
   for (const [id, config] of Object.entries(patch)) {
     if (config === null) {
@@ -498,6 +499,9 @@ export function applyServerSettingsPatch(
     };
   }
   const next = deepMerge(current, patchForMerge);
+  const selectedGenerator = next.chatTranslation.selection?.instanceId;
+  if (selectedGenerator && textGeneratorsPatch?.[selectedGenerator] === null)
+    Object.assign(next, { chatTranslation: { ...next.chatTranslation, selection: null } });
   const nextWithReplacementsBase = {
     ...next,
     favorites,
@@ -605,12 +609,8 @@ export function applyServerSettingsPatch(
     ...(patch.defaultProjectScripts !== undefined
       ? { defaultProjectScripts: patch.defaultProjectScripts }
       : {}),
-    ...(textGeneratorsPatch !== undefined
-      ? { textGenerators: mergeSettingsEntries(current.textGenerators, textGeneratorsPatch) }
-      : {}),
-    ...(secretProvidersPatch !== undefined
-      ? { secretProviders: mergeSettingsEntries(current.secretProviders, secretProvidersPatch) }
-      : {}),
+    textGenerators: mergeSettingsEntries(current.textGenerators, textGeneratorsPatch),
+    secretProviders: mergeSettingsEntries(current.secretProviders, secretProvidersPatch),
     ...(patch.sourceControlWriterModelSelection !== undefined
       ? { sourceControlWriterModelSelection: patch.sourceControlWriterModelSelection }
       : {}),

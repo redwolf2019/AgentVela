@@ -410,6 +410,7 @@ import {
   ResourceTelemetryRetryResult,
   ResourceTelemetrySnapshot,
 } from "./resourceTelemetry.ts";
+import { TEXT_GENERATOR_METHODS, TextGeneratorRpcGroup } from "./textGeneratorRpc.ts";
 import { HostResourcesInput, HostResourcesSnapshot } from "./hostMetrics.ts";
 import {
   StorageCleanupReport,
@@ -418,9 +419,6 @@ import {
   ServerSettings,
   ServerSettingsError,
   ClientServerSettingsPatch,
-  ListTextGeneratorModelsInput,
-  ListTextGeneratorModelsResult,
-  TextGeneratorError,
 } from "./settings.ts";
 import {
   WorkflowAnswerInput,
@@ -632,7 +630,7 @@ export const WS_METHODS = {
   serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
-  serverListTextGeneratorModels: "server.listTextGeneratorModels",
+  ...TEXT_GENERATOR_METHODS,
   serverPrepareTriage: "server.prepareTriage",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
@@ -1166,12 +1164,6 @@ const WsServerCheckOtlpEndpointRpc = Rpc.make(WS_METHODS.serverCheckOtlpEndpoint
   payload: OtlpEndpointCheckInput,
   success: OtlpEndpointCheckResult,
   error: EnvironmentAuthorizationError,
-});
-
-const WsServerListTextGeneratorModelsRpc = Rpc.make(WS_METHODS.serverListTextGeneratorModels, {
-  payload: ListTextGeneratorModelsInput,
-  success: ListTextGeneratorModelsResult,
-  error: Schema.Union([TextGeneratorError, EnvironmentAuthorizationError]),
 });
 
 const WsServerPrepareTriageRpc = Rpc.make(WS_METHODS.serverPrepareTriage, {
@@ -2537,7 +2529,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,
   WsServerCheckOtlpEndpointRpc,
-  WsServerListTextGeneratorModelsRpc,
   WsServerPrepareTriageRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
@@ -2717,5 +2708,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 )
-  .merge(LocalUsageRpcGroup, GitHistoryRpcGroup, QuickRepliesRpcGroup)
+  .merge(LocalUsageRpcGroup, GitHistoryRpcGroup, QuickRepliesRpcGroup, TextGeneratorRpcGroup)
   .middleware(RpcScopeAuthorization);

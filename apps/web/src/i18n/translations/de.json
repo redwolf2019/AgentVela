@@ -3489,6 +3489,13 @@
   "cf29d70fe35f9529": "Auch Repositorys zurücksetzen",
   "95021203628e2378": "Auch Dateien zurücksetzen",
   "c1c9ebabaa960f8c": "Zurücksetzen und Änderungen behalten",
+  "a00bd492912c824f": "Gesamte Antwort übersetzen",
+  "cfbbfd6b71053d80": "Chatübersetzung",
+  "5c4423c269863bf6": "Wähle unter Einstellungen → Anbieter ein Übersetzungsmodell aus.",
+  "839634644519ddec": "Wähle einen kürzeren Text zum Übersetzen aus.",
+  "1fc42d3504ed9717": "Zielsprache",
+  "454a1408431e9ed8": "Wird übersetzt…",
+  "f34f5dcd3a54b433": "Erneut übersetzen",
   "359e36da660f2c59": "Genehmigung von {title}",
   "8d9617edf6eee5b9": "Die Genehmigungsentscheidung konnte nicht übermittelt werden.",
   "160ead9e70889628": [
@@ -8182,6 +8189,11 @@
       "v": "v"
     }
   ],
+  "618cbfbb837626b4": "Übersetzungsmodell",
+  "5010a715b561606d": "Übersetzungs-API verbinden",
+  "a3150f6855b48ad9": "Standard-Zielsprache",
+  "de584fd2acb22189": "Übersetzungsanweisung",
+  "e881bfa459bc3564": "Verwende {variable} für die Zielsprache.",
   "8630fd3286b5cc90": "agentvela konnte nicht installiert werden",
   "e5291571441a1e61": "agentvela konnte nicht entfernt werden",
   "c51d38aae281c6fc": "agentvela konnte nicht zu PATH hinzugefügt werden",
@@ -11531,14 +11543,14 @@
     " ",
     "entfernen?"
   ],
-  "25cda5585875c18a": [
+  "7030b5dc9cd00fb3": [
     "Dadurch wird der auf ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " gespeicherte API-Schlüssel gelöscht. Alles, was diesen Generator verwendet, greift auf das Modell für Textgenerierung zurück."
+    " gespeicherte API-Schlüssel gelöscht."
   ],
   "2e487089c231536b": "Dienst",
   "c732b08a5fa8c3d7": "Basis-URL",

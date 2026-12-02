@@ -3488,6 +3488,13 @@
   "cf29d70fe35f9529": "Revert repositories too",
   "95021203628e2378": "Revert files too",
   "c1c9ebabaa960f8c": "Revert and keep changes",
+  "a00bd492912c824f": "Translate entire reply",
+  "cfbbfd6b71053d80": "Chat translation",
+  "5c4423c269863bf6": "Choose a translation model in Settings → Providers.",
+  "839634644519ddec": "Select a shorter passage to translate.",
+  "1fc42d3504ed9717": "Target language",
+  "454a1408431e9ed8": "Translating…",
+  "f34f5dcd3a54b433": "Retranslate",
   "359e36da660f2c59": "Approval from {title}",
   "8d9617edf6eee5b9": "Failed to submit approval decision.",
   "160ead9e70889628": [
@@ -8189,6 +8196,11 @@
       "v": "v"
     }
   ],
+  "618cbfbb837626b4": "Translation model",
+  "5010a715b561606d": "Connect translation API",
+  "a3150f6855b48ad9": "Default target language",
+  "de584fd2acb22189": "Translation prompt",
+  "e881bfa459bc3564": "Use {variable} for the target language.",
   "8630fd3286b5cc90": "Could not install agentvela",
   "e5291571441a1e61": "Could not remove agentvela",
   "c51d38aae281c6fc": "Could not add agentvela to PATH",
@@ -11541,14 +11553,14 @@
     },
     "?"
   ],
-  "25cda5585875c18a": [
+  "7030b5dc9cd00fb3": [
     "This deletes the API key stored on ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ". Anything set to use this generator falls back to the text generation model."
+    "."
   ],
   "2e487089c231536b": "Service",
   "c732b08a5fa8c3d7": "Base URL",

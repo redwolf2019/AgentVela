@@ -1,5 +1,9 @@
 import { it } from "@effect/vitest";
 import {
+  chatTranslationDestination,
+  DEFAULT_SERVER_SETTINGS,
+  MAX_TRANSLATION_LENGTH,
+  TranslateChatTextInput,
   type ManagedPolicySummary,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -303,3 +307,61 @@ it.effect.each([
       }
     }),
 );
+
+it.effect("sends only the selected text to the configured translation destination", () =>
+  Effect.gen(function* () {
+    const generators = yield* TextGenerators.TextGenerators;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const selection = { instanceId: ID, model: "translator" };
+    const input = {
+      text: "  Keep `config.ts`.",
+      targetLanguage: "简体中文",
+      destination: chatTranslationDestination(
+        selection,
+        (yield* settings.getSettings).textGenerators[ID],
+      )!,
+    };
+    const upstream = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        model: "translator",
+        messages: [
+          { role: "system", content: "Translate to 简体中文." },
+          { role: "user", content: input.text },
+        ],
+      });
+      return Response.json({ choices: [{ message: { content: "保留 `config.ts`。" } }] });
+    });
+    const translate = (destination = input.destination) =>
+      generators
+        .translate({ ...input, destination })
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect((yield* Effect.flip(translate())).detail).toContain("Choose an enabled");
+    yield* settings.updateSettings({
+      chatTranslation: { selection, prompt: "Translate to {targetLanguage}." },
+    });
+    expect((yield* Effect.flip(translate("previous endpoint"))).detail).toContain("model changed");
+    expect(upstream).not.toHaveBeenCalled();
+    expect(yield* translate()).toBe("保留 `config.ts`。");
+    upstream.mockResolvedValueOnce(
+      Response.json({ error: { message: input.text } }, { status: 500 }),
+    );
+    expect((yield* Effect.flip(translate())).detail).not.toContain(input.text);
+    yield* settings.updateSettings({ textGenerators: { [ID]: null } });
+    expect((yield* settings.getSettings).chatTranslation.selection).toBeNull();
+    expect((yield* Effect.flip(translate())).detail).toContain("Choose an enabled");
+    expect(upstream).toHaveBeenCalledTimes(2);
+  }).pipe(Effect.provide(layer({}))),
+);
+
+it("bounds translation inputs before a provider is called", () => {
+  const valid = {
+    text: "hello",
+    targetLanguage: DEFAULT_SERVER_SETTINGS.chatTranslation.targetLanguage,
+    destination: "configured",
+  };
+  const accepts = Schema.is(TranslateChatTextInput);
+  expect(accepts(valid)).toBe(true);
+  expect(accepts({ ...valid, text: "  " })).toBe(false);
+  expect(accepts({ ...valid, text: "a".repeat(MAX_TRANSLATION_LENGTH + 1) })).toBe(false);
+  expect(accepts({ ...valid, targetLanguage: "" })).toBe(false);
+});

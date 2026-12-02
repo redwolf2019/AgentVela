@@ -60,6 +60,7 @@ import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
+import { ChatTranslationSettings } from "./ChatTranslationSettings";
 import { useSearchableSetting } from "./settingsSearch";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -68,7 +69,6 @@ const decodeTextGenerator = Schema.decodeUnknownOption(TextGeneratorConfig);
 type Saved = { readonly id: ProviderInstanceId; readonly config: TextGeneratorConfig };
 type Editing = Saved | "new";
 
-/** Rows that list, add, edit, and remove one environment's text generators. */
 export function TextGeneratorsSettings({
   environmentId,
   environmentLabel,
@@ -86,6 +86,7 @@ export function TextGeneratorsSettings({
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const addGenerator = () => setEditing("new");
   const [removing, setRemoving] = useState<ProviderInstanceId | null>(null);
   const [viewing, setViewing] = useState<Saved | null>(null);
   const generators = Object.entries(settings.textGenerators) as Array<
@@ -99,7 +100,7 @@ export function TextGeneratorsSettings({
         {...setting("text-generators")}
         headerAction={
           !readOnly ? (
-            <Button size="xs" variant="outline" onClick={() => setEditing("new")}>
+            <Button size="xs" variant="outline" onClick={addGenerator}>
               <PlusIcon className="size-3" aria-hidden />
               <T>Add generator</T>
             </Button>
@@ -180,6 +181,11 @@ export function TextGeneratorsSettings({
           );
         })}
       </SettingsSection>
+      <ChatTranslationSettings
+        environmentId={environmentId}
+        readOnly={readOnly}
+        addGenerator={addGenerator}
+      />
       {editing !== null ? (
         <TextGeneratorWizard
           environmentId={environmentId}
@@ -213,16 +219,12 @@ export function TextGeneratorsSettings({
             <AlertDialogTitle>
               <T>
                 Remove{" "}
-                <Var>
-                  {removingConfig ? textGeneratorDisplayName(removingConfig, messages) : ""}
-                </Var>
-                ?
+                <Var>{removingConfig && textGeneratorDisplayName(removingConfig, messages)}</Var>?
               </T>
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>
-                This deletes the API key stored on <Var>{environmentLabel}</Var>. Anything set to
-                use this generator falls back to the text generation model.
+                This deletes the API key stored on <Var>{environmentLabel}</Var>.
               </T>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -258,11 +260,7 @@ const TASKS = [
   { key: "speechPostProcessingModelSelection", label: msg("Voice transcript cleanup") },
 ] as const;
 
-/**
- * Connect checks the settings by listing the service's models and saves the generator; Use it then
- * shows each text task's model picker, so any of them can switch to it. The key goes once to the
- * environment's secret storage; settings keep only a redaction marker.
- */
+/** The connection step saves the key before model selection uses the redacted settings. */
 function TextGeneratorWizard({
   environmentId,
   editing,

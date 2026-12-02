@@ -12,7 +12,15 @@ Open **Settings → Providers → Text generators → Add generator** (stored pe
 - **OpenRouter**: Enter an OpenRouter API key to use any model it serves.
 - **Custom (OpenAI-compatible)**: Enter a base URL (e.g. Ollama at `http://localhost:11434/v1` or LM Studio—`localhost` resolves on the environment's server).
 
-Click **Test** beside a model picker to verify the key works, or **Show models** to refresh the catalog. Disabling or removing a generator falls back to the environment's default text generation model.
+Click **Test** beside a model picker to verify the key works, or **Show models** to refresh the catalog. Thread titles and writing tasks fall back to the environment's default text generation model if you disable or remove their generator.
+
+## Translate a chat reply
+
+On web or desktop, open **Settings → Providers → Chat translation**. Choose a model from an enabled text generator, or select **Connect translation API** to add one. For DeepSeek, choose **Custom (OpenAI-compatible)** and enter your API base URL and key. The default prompt translates English to Simplified Chinese. Edit the prompt or default language here. The prompt can use `{targetLanguage}` for the language chosen in the popup.
+
+Select text in an assistant reply and click **Translate**, even while the reply is streaming. To translate a completed reply, click **Translate entire reply** beneath it. Only the selected passage or that reply's body goes to the configured model. The original stays in the chat. Shared guest links have no translation controls.
+
+In the popup, enter another target language and click **Translate** to use it once. Reopening the same passage in the same thread can reuse the translation for up to 30 minutes. **Retranslate** requests a fresh result and keeps the previous one visible if the request fails. Refreshing the page clears the cache.
 
 ## Limitations
 

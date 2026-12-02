@@ -3488,6 +3488,13 @@
   "cf29d70fe35f9529": "Revertir también los repositorios",
   "95021203628e2378": "Revertir también los archivos",
   "c1c9ebabaa960f8c": "Revertir y conservar los cambios",
+  "a00bd492912c824f": "Traducir toda la respuesta",
+  "cfbbfd6b71053d80": "Traducción del chat",
+  "5c4423c269863bf6": "Elige un modelo de traducción en Ajustes → Proveedores.",
+  "839634644519ddec": "Selecciona un fragmento más corto para traducir.",
+  "1fc42d3504ed9717": "Idioma de destino",
+  "454a1408431e9ed8": "Traduciendo…",
+  "f34f5dcd3a54b433": "Volver a traducir",
   "359e36da660f2c59": "Aprobación de {title}",
   "8d9617edf6eee5b9": "No se pudo enviar la decisión de aprobación.",
   "160ead9e70889628": [
@@ -8181,6 +8188,11 @@
       "v": "v"
     }
   ],
+  "618cbfbb837626b4": "Modelo de traducción",
+  "5010a715b561606d": "Conectar API de traducción",
+  "a3150f6855b48ad9": "Idioma de destino predeterminado",
+  "de584fd2acb22189": "Instrucciones de traducción",
+  "e881bfa459bc3564": "Usa {variable} para indicar el idioma de destino.",
   "8630fd3286b5cc90": "No se pudo instalar agentvela",
   "e5291571441a1e61": "No se pudo quitar agentvela",
   "c51d38aae281c6fc": "No se pudo añadir agentvela al PATH",
@@ -11526,14 +11538,14 @@
     },
     "?"
   ],
-  "25cda5585875c18a": [
+  "7030b5dc9cd00fb3": [
     "Esto elimina la clave de API guardada en ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ". Todo lo configurado para usar este generador vuelve al modelo de generación de texto."
+    "."
   ],
   "2e487089c231536b": "Servicio",
   "c732b08a5fa8c3d7": "URL base",

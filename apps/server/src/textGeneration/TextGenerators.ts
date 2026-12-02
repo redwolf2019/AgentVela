@@ -1,4 +1,7 @@
 import {
+  type TranslateChatTextInput,
+  MAX_TRANSLATION_LENGTH,
+  chatTranslationDestination,
   type ListTextGeneratorModelsInput,
   type ListTextGeneratorModelsResult,
   type ProviderInstanceId,
@@ -35,6 +38,9 @@ export class TextGenerators extends Context.Service<
     readonly runner: (
       id: ProviderInstanceId,
     ) => Effect.Effect<TextGenerationOperations.Runner | undefined>;
+    readonly translate: (
+      input: TranslateChatTextInput,
+    ) => Effect.Effect<string, TextGeneratorError>;
     readonly listModels: (
       input: ListTextGeneratorModelsInput,
     ) => Effect.Effect<ListTextGeneratorModelsResult, TextGeneratorError>;
@@ -186,7 +192,54 @@ export const make = Effect.gen(function* () {
     Effect.mapError((error) => new TextGeneratorError({ detail: error.detail })),
   );
 
-  return TextGenerators.of({ runner, listModels });
+  const translate = Effect.fn("TextGenerators.translate")(function* (
+    input: TranslateChatTextInput,
+  ) {
+    const settings = yield* settingsService.getSettings.pipe(
+      Effect.mapError(
+        () => new TextGeneratorError({ detail: "Could not load translation settings." }),
+      ),
+    );
+    const { selection, prompt } = settings.chatTranslation;
+    const config = selection && textGeneratorForSelection(settings, selection.instanceId);
+    if (allowListed || !selection || !config?.enabled) {
+      return yield* new TextGeneratorError({
+        detail: "Choose an enabled translation model in Settings → Providers.",
+      });
+    }
+    if (chatTranslationDestination(selection, config) !== input.destination) {
+      return yield* new TextGeneratorError({
+        detail: "The translation model changed. Reopen the translation to use it.",
+      });
+    }
+    const instructions = prompt.includes("{targetLanguage}")
+      ? prompt.replaceAll("{targetLanguage}", () => input.targetLanguage)
+      : prompt + "\nTarget language: " + input.targetLanguage;
+    const text = yield* connect(config).pipe(
+      Effect.flatMap((connection) =>
+        TEXT_GENERATOR_DRIVERS[config.kind].generate(
+          connection,
+          selection.model,
+          input.text,
+          instructions,
+        ),
+      ),
+      Effect.provideService(HttpClient.HttpClient, http),
+      Effect.mapError(
+        () =>
+          new TextGeneratorError({
+            detail: "Translation failed. Check the model settings or try again.",
+          }),
+      ),
+    );
+    if (text.length > MAX_TRANSLATION_LENGTH) {
+      return yield* new TextGeneratorError({
+        detail: "Translation is too long. Select a shorter passage.",
+      });
+    }
+    return text;
+  });
+  return TextGenerators.of({ runner, listModels, translate });
 });
 
 export const layer = Layer.effect(TextGenerators, make).pipe(

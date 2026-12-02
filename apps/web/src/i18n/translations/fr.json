@@ -3488,6 +3488,13 @@
   "cf29d70fe35f9529": "Annuler aussi les dépôts",
   "95021203628e2378": "Annuler aussi les fichiers",
   "c1c9ebabaa960f8c": "Revenir en arrière en gardant les modifications",
+  "a00bd492912c824f": "Traduire toute la réponse",
+  "cfbbfd6b71053d80": "Traduction du chat",
+  "5c4423c269863bf6": "Choisissez un modèle de traduction dans Paramètres → Fournisseurs.",
+  "839634644519ddec": "Sélectionnez un passage plus court à traduire.",
+  "1fc42d3504ed9717": "Langue cible",
+  "454a1408431e9ed8": "Traduction en cours…",
+  "f34f5dcd3a54b433": "Retraduire",
   "359e36da660f2c59": "Approbation de {title}",
   "8d9617edf6eee5b9": "Échec de l’envoi de la décision d’approbation.",
   "160ead9e70889628": [
@@ -8182,6 +8189,11 @@
       "v": "v"
     }
   ],
+  "618cbfbb837626b4": "Modèle de traduction",
+  "5010a715b561606d": "Connecter une API de traduction",
+  "a3150f6855b48ad9": "Langue cible par défaut",
+  "de584fd2acb22189": "Consigne de traduction",
+  "e881bfa459bc3564": "Utilisez {variable} pour indiquer la langue cible.",
   "8630fd3286b5cc90": "Impossible d’installer agentvela",
   "e5291571441a1e61": "Impossible de supprimer agentvela",
   "c51d38aae281c6fc": "Impossible d’ajouter agentvela au PATH",
@@ -11531,14 +11543,14 @@
     },
     " ?"
   ],
-  "25cda5585875c18a": [
+  "7030b5dc9cd00fb3": [
     "Cela supprime la clé d’API stockée sur ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ". Tout ce qui utilise ce générateur se rabat sur le modèle de génération de texte."
+    "."
   ],
   "2e487089c231536b": "Service",
   "c732b08a5fa8c3d7": "URL de base",

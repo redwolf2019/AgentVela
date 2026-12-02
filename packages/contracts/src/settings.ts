@@ -1,3 +1,4 @@
+import { ChatTranslationSettings, ChatTranslationSettingsPatch } from "./chatTranslation.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
   AuthOrchestrationOperateScope,
@@ -986,10 +987,7 @@ export type TextGeneratorModel = typeof TextGeneratorModel.Type;
 
 export const ListTextGeneratorModelsInput = Schema.Struct({
   id: ProviderInstanceId,
-  /**
-   * Unsaved settings to check before saving, such as from the add dialog. A redacted key keeps
-   * the one saved under `id`.
-   */
+  /** A redacted key reuses the saved credential only at its saved endpoint. */
   config: Schema.optional(TextGeneratorConfig),
   /** Skip the server's cached list and ask the API again. */
   refresh: Schema.optional(Schema.Boolean),
@@ -1002,7 +1000,6 @@ export type ListTextGeneratorModelsInput = typeof ListTextGeneratorModelsInput.T
 
 export const ListTextGeneratorModelsResult = Schema.Struct({
   models: Schema.Array(TextGeneratorModel),
-  /** The model that answered, when `test` was set. */
   testedModel: Schema.optional(TrimmedNonEmptyString),
 });
 export type ListTextGeneratorModelsResult = typeof ListTextGeneratorModelsResult.Type;
@@ -1441,6 +1438,7 @@ export const ServerSettings = Schema.Struct({
   ),
   // Vocabulary shared by everyone who dictates in a project; it lives with the project's environment.
   speechProjectCustomWords: SpeechCustomWords.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  chatTranslation: ChatTranslationSettings,
   // Null follows textGenerationModelSelection; a selection pins transcript cleanup to its own model.
   speechPostProcessingModelSelection: Schema.NullOr(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -1888,6 +1886,7 @@ export const ServerSettingsPatch = Schema.Struct({
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
+  chatTranslation: Schema.optionalKey(ChatTranslationSettingsPatch),
   speechPostProcessingModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   projectAgentBrowserAccessOverrides: Schema.optionalKey(
     Schema.Record(ProjectId, Schema.NullOr(Schema.Boolean)),
@@ -2029,6 +2028,7 @@ export function requiredScopesForServerSettingsPatch(
       key === "providers" ||
       key === "providerInstances" ||
       key === "textGenerators" ||
+      key === "chatTranslation" ||
       key === "secretProviders"
     ) {
       changesProviders = true;
