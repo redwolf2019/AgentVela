@@ -16,6 +16,7 @@ import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
+import { GitHistoryButton } from "../git-history/GitHistoryButton";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T, useGT } from "gt-react";
@@ -129,6 +130,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     serverConfig !== undefined &&
     project !== null &&
     !isScratchProject(project, serverConfig.scratchWorkspaceRoot);
+  const gitHistory =
+    isElectron && offersGit ? (
+      <GitHistoryButton
+        threadRef={activeThreadRef}
+        project={project}
+        isServerThread={props.isServerThread}
+      />
+    ) : null;
   const branchToolbarProps = {
     showGitControls: folderIsRepo,
     environmentId: props.environmentId,
@@ -256,7 +265,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 </ThreadDetailsSection>
               ) : null}
 
-              {show.branch || show.pullRequests || show.git || show.repositories ? (
+              {show.branch || gitHistory || show.pullRequests || show.git || show.repositories ? (
                 <ThreadDetailsSection
                   headingId="thread-details-version-control-heading"
                   title={gt("Version Control")}
@@ -265,8 +274,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 >
                   <div className="flex flex-col">
                     {show.branch ? (
-                      <BranchToolbar layout="panel" panelSection="branch" {...branchToolbarProps} />
-                    ) : null}
+                      <BranchToolbar
+                        layout="panel"
+                        panelSection="branch"
+                        trailing={gitHistory}
+                        {...branchToolbarProps}
+                      />
+                    ) : (
+                      gitHistory
+                    )}
                     {show.pullRequests ? (
                       <ThreadDetailsThreadPrRows
                         threadRef={activeThreadRef}

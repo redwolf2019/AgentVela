@@ -1,6 +1,7 @@
 # Git history on Desktop
 
-Click **Git history** in a Desktop thread's header to browse its repository in a separate window.
+In the Desktop thread details card, click **Git history** to open a separate window. The button
+appears to the right of the branch selector, or on its own when the selector is hidden.
 If the thread reaches several repositories, choose one first. The window stays on that environment
 and checkout when you switch threads; opening the same checkout again focuses its existing window.
 Closing the main window closes its Git windows.

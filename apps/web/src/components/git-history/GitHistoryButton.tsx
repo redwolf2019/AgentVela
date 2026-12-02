@@ -4,14 +4,14 @@ import {
 } from "@t3tools/client-runtime/state/thread-repositories";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { GitBranchIcon } from "lucide-react";
+import { HistoryIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
 import { filesystemEnvironment, useFilesystemReadAccess } from "~/state/filesystem";
 import { useEnvironmentQuery } from "~/state/query";
 import { vcsEnvironment } from "~/state/vcs";
 import { useThreadRepositoryPins } from "~/threadRepositoryPinsStore";
-import { Button } from "../ui/button";
+import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { openGitHistoryWindow, type HistoryTarget } from "./windows";
@@ -79,27 +79,27 @@ export function GitHistoryButton({ threadRef, project, isServerThread }: GitHist
   if (targets.length === 0) return null;
   if (targets.length === 1)
     return (
-      <Button
-        size="sm"
-        variant="ghost"
+      <ThreadDetailsControl
+        part="meta"
+        className="ms-auto"
         disabled={pending || error !== null}
         aria-label={error ?? gt("Open Git history in a separate window")}
         onClick={() => {
           if (targets[0]) open(targets[0]);
         }}
       >
-        <GitBranchIcon size={15} aria-hidden />
+        <HistoryIcon size={15} aria-hidden />
         {gt("Git history")}
-      </Button>
+      </ThreadDetailsControl>
     );
   return (
     <Menu>
       <MenuTrigger
-        render={<Button size="sm" variant="ghost" />}
+        render={<ThreadDetailsControl part="meta" className="ms-auto" />}
         disabled={pending || error !== null}
         aria-label={error ?? gt("Git history")}
       >
-        <GitBranchIcon size={15} aria-hidden />
+        <HistoryIcon size={15} aria-hidden />
         {gt("Git history")}
       </MenuTrigger>
       <MenuPopup align="end">

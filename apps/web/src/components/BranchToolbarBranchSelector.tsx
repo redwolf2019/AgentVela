@@ -26,6 +26,7 @@ import {
   useState,
   useTransition,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
   type Ref,
 } from "react";
 
@@ -86,6 +87,7 @@ interface BranchToolbarBranchSelectorProps {
   forceNewWorktree?: boolean;
   ref?: Ref<BranchToolbarBranchSelectorHandle>;
   className?: string;
+  trailing?: ReactNode;
   displayMode?: "toolbar" | "panel";
   environmentId: EnvironmentId;
   threadId: ThreadId;
@@ -115,6 +117,7 @@ export function BranchToolbarBranchSelector({
   forceNewWorktree = false,
   ref,
   className,
+  trailing,
   displayMode = "toolbar",
   environmentId,
   threadId,
@@ -131,6 +134,7 @@ export function BranchToolbarBranchSelector({
   const gt = useGT();
   const messages = useMessages();
   const composerFloatingLayerProps = useComposerMenuProps();
+  const branchRow = useRef<HTMLDivElement>(null);
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const stopThreadSession = useAtomCommand(threadEnvironment.stopSession, "thread session stop");
@@ -861,6 +865,7 @@ export function BranchToolbarBranchSelector({
     );
   }
 
+  const panel = displayMode === "panel";
   return (
     <BranchPicker
       items={branchPickerItems}
@@ -894,20 +899,17 @@ export function BranchToolbarBranchSelector({
           : undefined
       }
       popupProps={{
-        align: displayMode === "panel" ? "start" : "end",
-        side: displayMode === "panel" ? "bottom" : "top",
-        className: cn("flex flex-col", displayMode === "panel" ? "w-(--anchor-width)" : "w-80"),
-        ...(displayMode === "toolbar" ? composerFloatingLayerProps : {}),
+        align: panel ? "start" : "end",
+        side: panel ? "bottom" : "top",
+        className: cn("flex flex-col", panel ? "w-(--anchor-width)" : "w-80"),
+        ...(panel ? { anchor: branchRow } : composerFloatingLayerProps),
       }}
     >
       <div
-        className={cn(
-          "flex min-w-0",
-          displayMode === "panel" ? "w-full flex-col items-stretch" : "items-center gap-1",
-          className,
-        )}
+        ref={branchRow}
+        className={cn("flex min-w-0 items-center", panel ? "w-full" : "gap-1", className)}
       >
-        {displayMode !== "panel" ? (
+        {!panel ? (
           <ThreadPullRequestBadgeControl
             render={<ComposerControl size="xs" />}
             badge={prBadge}
@@ -922,7 +924,7 @@ export function BranchToolbarBranchSelector({
           />
         ) : null}
         <span
-          className="flex min-w-0"
+          className={cn("flex min-w-0", panel && "flex-1")}
           onMouseDownCapture={(event) => {
             if (event.button !== 0 || event.ctrlKey) {
               event.stopPropagation();
@@ -931,23 +933,14 @@ export function BranchToolbarBranchSelector({
           onContextMenu={(event) => handleBranchContextMenu(event, resolvedActiveBranch)}
         >
           <ComboboxTrigger
-            render={
-              displayMode === "panel" ? (
-                <ThreadDetailsControl part="select" />
-              ) : (
-                <ComposerControl size="xs" />
-              )
-            }
+            render={panel ? <ThreadDetailsControl part="select" /> : <ComposerControl size="xs" />}
             className="min-w-0 max-w-full active:scale-100"
             disabled={isInitialBranchesLoadPending || isBranchActionPending}
             // NVDA browse mode re-reads a combobox when its attributes change, not when its text does.
             aria-label={gt("Branch: {branch}", { branch: triggerLabel })}
           >
             <GitBranchIcon
-              className={cn(
-                "size-3 shrink-0",
-                displayMode === "panel" && THREAD_DETAILS_PANEL_ICON_CLASS,
-              )}
+              className={cn("size-3 shrink-0", panel && THREAD_DETAILS_PANEL_ICON_CLASS)}
             />
             <ComposerContextLabel displayMode={displayMode}>
               <MiddleTruncate
@@ -959,7 +952,10 @@ export function BranchToolbarBranchSelector({
             </ComposerContextLabel>
           </ComboboxTrigger>
         </span>
-        {displayMode === "panel" ? (
+        {trailing}
+      </div>
+      {panel ? (
+        <>
           <ThreadDetailsThreadPrRows
             threadRef={threadRef}
             project={activeProject}
@@ -967,11 +963,9 @@ export function BranchToolbarBranchSelector({
             branchSourceControlProvider={branchStatusQuery.data?.sourceControlProvider}
             onActed={() => branchStatusQuery.refresh()}
           />
-        ) : null}
-        {displayMode === "panel" ? (
           <ThreadDetailsIssueRows links={linkedIssues} threadRef={threadRef} />
-        ) : null}
-      </div>
+        </>
+      ) : null}
     </BranchPicker>
   );
 }

@@ -1,3 +1,4 @@
+import "~/index.css";
 import {
   EnvironmentId,
   ProjectId,
@@ -16,6 +17,18 @@ const state = vi.hoisted(() => ({
   folder: "",
   pullRequests: [] as unknown[],
   configLoaded: true,
+  canReadFiles: false,
+}));
+
+vi.mock(import("~/env"), () => ({ isElectron: true }));
+
+vi.mock(import("~/state/filesystem"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useFilesystemReadAccess: () => ({
+    canReadFiles: state.canReadFiles,
+    isPending: false,
+    error: null,
+  }),
 }));
 
 // The read of t3.json is a cache: a re-read is the only way to see what is on disk now.
@@ -123,6 +136,7 @@ vi.mock(import("~/state/vcs"), async (importOriginal) => {
 });
 
 import { render } from "../../../test/render";
+import { useThreadRepositoryPinsStore } from "../../threadRepositoryPinsStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { PopoverCreateHandle } from "../ui/popover";
 import { ChatCanvasContext } from "./ChatCanvasContext";
@@ -151,7 +165,9 @@ function setup(input: {
   folder: string;
   pullRequests?: ThreadPullRequestLink[];
   configLoaded?: boolean;
+  canReadFiles?: boolean;
 }) {
+  state.canReadFiles = input.canReadFiles ?? false;
   state.configLoaded = input.configLoaded ?? true;
   state.workspaceRoot = input.workspaceRoot;
   state.folder = input.folder;
@@ -179,12 +195,14 @@ function Panel({
   draftEnvMode,
   onMachines = false,
   withScripts = false,
+  isGitRepo = false,
 }: {
   fixture: ReturnType<typeof setup>;
   /** Renders an unsent draft in this mode instead of a started thread. */
   draftEnvMode?: "local" | "worktree";
   onMachines?: boolean;
   withScripts?: boolean;
+  isGitRepo?: boolean;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -220,7 +238,7 @@ function Panel({
         openInShortcutEnabled={false}
         gitCwd={state.folder}
         workspaceMutationId={null}
-        isGitRepo={false}
+        isGitRepo={isGitRepo}
         offersWorkspaceModes={false}
         envLocked={draftEnvMode === undefined}
         availableEnvironments={onMachines ? machines : []}
@@ -315,4 +333,42 @@ it("lists the t3.json actions on disk when the actions menu opens again after th
 
   await chooser.click();
   await expect.element(page.getByRole("menuitem", { name: /Dev 4200/ })).toBeVisible();
+});
+
+it("opens repository history with and without a branch selector", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/plain",
+    folder: "/work/plain",
+    canReadFiles: true,
+  });
+  const pins = useThreadRepositoryPinsStore.getState();
+  const repositoryPath = "/work/plain/nested";
+  const secondPath = "/work/plain/second";
+  pins.pin(threadRef, { repositoryPath, name: "nested" });
+  try {
+    await using screen = await render(<Panel fixture={fixture} draftEnvMode="local" />);
+    const history = page.getByRole("button", { name: "Open Git history in a separate window" });
+    await expect.element(history).toBeVisible();
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    await history.click();
+    expect(open.mock.calls[0]?.[1]).toContain(encodeURIComponent(repositoryPath));
+
+    await screen.rerender(<Panel fixture={fixture} draftEnvMode="local" isGitRepo />);
+    const branch = page.getByRole("combobox", { name: /^Branch:/ });
+    await expect.element(branch).toBeVisible();
+    const branchBounds = branch.element().getBoundingClientRect();
+    const historyBounds = history.element().getBoundingClientRect();
+    expect(historyBounds.left).toBeGreaterThanOrEqual(branchBounds.right - 1);
+    expect(historyBounds.top).toBeLessThan(branchBounds.bottom);
+    expect(historyBounds.bottom).toBeGreaterThan(branchBounds.top);
+
+    pins.pin(threadRef, { repositoryPath: secondPath, name: "second" });
+    await page.getByRole("button", { name: "Git history", exact: true }).click();
+    await expect.element(branch).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("menuitem", { name: /second/ }).click();
+    expect(open.mock.calls.at(-1)?.[1]).toContain(encodeURIComponent(secondPath));
+  } finally {
+    pins.unpin(threadRef, repositoryPath);
+    pins.unpin(threadRef, secondPath);
+  }
 });
