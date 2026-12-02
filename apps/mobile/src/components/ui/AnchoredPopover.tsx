@@ -1,4 +1,4 @@
-import { use, useRef, useState, type ReactNode } from "react";
+import { use, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   AccessibilityInfo,
   findNodeHandle,
@@ -27,6 +27,7 @@ type Frame = {
 };
 type PopoverProps = {
   readonly anchor: ViewInstance;
+  readonly remeasureRef?: Ref<() => void>;
   readonly title: string;
   readonly modal?: boolean;
   readonly onClose: () => void;
@@ -143,6 +144,7 @@ export function AnchoredPopover(props: PopoverProps) {
   const { width, height, fontScale } = useWindowDimensions();
   const layout = `${width}:${height}:${fontScale}`;
   const { overlayRef, frame, measure } = useAnchorFrame(props.anchor, layout);
+  useImperativeHandle(props.remeasureRef, () => measure, [measure]);
   const dismiss = () => {
     props.onClose();
     focusAccessibility(props.anchor);

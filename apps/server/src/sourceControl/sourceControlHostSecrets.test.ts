@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { DeviceHostId, SecretProviderId } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, DeviceHostId, SecretProviderId } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 
@@ -149,6 +149,7 @@ it.effect("reads a collected reference again once it is invalidated", () =>
         maxLeaseMinutes: 60,
       },
     ];
+    cache.set("translation#key", "stale");
     cache.set("voice#key", "stale");
     cache.set("expo#token", "stale");
     cache.set("simlock#token", "stale");
@@ -161,12 +162,17 @@ it.effect("reads a collected reference again once it is invalidated", () =>
       resolver,
       Effect.succeed({
         sourceControlHosts: hosts,
+        chatTranslation: {
+          ...DEFAULT_SERVER_SETTINGS.chatTranslation,
+          googleApiKey: source("translation#key"),
+        },
         cloudSpeechCredentials: { openai: source("voice#key"), xai: "", openrouter: "" },
         textGenerators: {},
         easDeviceHosts,
         simlockDeviceHosts,
       }),
     );
+    assert.isFalse(cache.has("translation#key"));
     assert.isFalse(cache.has("voice#key"));
     assert.isFalse(cache.has("expo#token"));
     assert.isFalse(cache.has("simlock#token"));

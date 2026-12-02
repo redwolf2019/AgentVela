@@ -41,7 +41,7 @@ const translateBatch = Effect.fn("GoogleCloudTranslation.request")(function* (
   target: string,
   q: string[],
 ) {
-  const http = yield* HttpClient.HttpClient;
+  const http = HttpClient.withScope(yield* HttpClient.HttpClient);
   const request = HttpClientRequest.post(endpoint).pipe(
     HttpClientRequest.setHeader("X-Goog-Api-Key", apiKey),
     HttpClientRequest.bodyJsonUnsafe({ q, target, format: "text" }),
@@ -63,7 +63,7 @@ const translateBatch = Effect.fn("GoogleCloudTranslation.request")(function* (
   if (parsed.data.translations.length !== q.length)
     return yield* failure("Google Cloud Translation returned an incomplete translation.");
   return parsed.data.translations;
-});
+}, Effect.scoped);
 
 type Range = ReturnType<typeof markdownTranslationRanges>[number];
 

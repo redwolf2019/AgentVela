@@ -153,8 +153,8 @@ function Fixture({
 it("translates the highlighted passage, reuses it, and keeps a previous result on retry failure", async () => {
   translate.mockReset().mockReturnValue(Effect.succeed("译文"));
   await using screen = await render(<Fixture />);
-  const select = async () => {
-    await act(() => {
+  const highlight = () =>
+    act(() => {
       const node = screen.getByText("Before selected after", { exact: true }).element().firstChild!;
       const range = document.createRange();
       range.setStart(node, 7);
@@ -165,6 +165,8 @@ it("translates the highlighted passage, reuses it, and keeps a previous result o
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
       document.dispatchEvent(new Event("selectionchange"));
     });
+  const select = async () => {
+    await highlight();
     await userEvent.click(page.getByRole("button", { name: "Translate", exact: true }));
     await expect.element(page.getByText("译文", { exact: true })).toBeVisible();
   };
@@ -194,6 +196,14 @@ it("translates the highlighted passage, reuses it, and keeps a previous result o
   await userEvent.click(screen.getByRole("button", { name: "Translate entire reply" }));
   await expect.element(page.getByText("English result")).toBeVisible();
   expect(translate.mock.lastCall?.[0].text).toBe("Before selected after");
+  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await highlight();
+  const selectionAction = page.getByRole("button", { name: "Translate", exact: true });
+  await expect.element(selectionAction).toBeVisible();
+  await screen.rerender(
+    <Fixture current={{ ...thread, environmentId: EnvironmentId.make("other") }} />,
+  );
+  expect(selectionAction.query()).toBeNull();
 });
 
 it("explains a missing model, hides unsupported environments, and cancels outstanding requests", async () => {

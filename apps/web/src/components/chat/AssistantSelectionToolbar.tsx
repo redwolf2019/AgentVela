@@ -4,9 +4,10 @@ import {
   type AssistantCitation,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useGT } from "gt-react";
 import { LanguagesIcon, QuoteIcon } from "lucide-react";
-import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ContextType, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   captureAssistantTextSelection,
@@ -22,24 +23,33 @@ import { Button } from "../ui/button";
 import { TranslateSelection } from "./ChatTranslation";
 import { BackgroundThreadContext } from "./backgroundThread";
 
-export function AssistantSelectionToolbar({
-  viewport,
-  threadRef,
-  onCite,
-}: {
+type SelectionToolbarProps = {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
   onCite:
     | ((citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean)
     | undefined;
-}) {
+};
+
+export function AssistantSelectionToolbar(props: SelectionToolbarProps) {
+  const translate = use(TranslateSelection);
+  return props.onCite || translate ? (
+    <SelectionToolbar key={scopedThreadKey(props.threadRef)} {...props} translate={translate} />
+  ) : null;
+}
+
+function SelectionToolbar({
+  viewport,
+  threadRef,
+  onCite,
+  translate,
+}: SelectionToolbarProps & { translate: ContextType<typeof TranslateSelection> }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
     position: SelectionActionPoint;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const translate = use(TranslateSelection);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
   const gt = useGT();
@@ -184,7 +194,7 @@ export function AssistantSelectionToolbar({
     };
   }, [backgroundThread, threadRef, viewport]);
 
-  if (!selection || (!onCite && !translate)) return null;
+  if (!selection) return null;
   const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   const dismiss = () => {
     actionsRef.current?.cancel();

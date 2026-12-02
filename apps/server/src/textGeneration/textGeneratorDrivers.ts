@@ -136,6 +136,24 @@ const readModel = (entry: { readonly id: string; readonly name?: string | undefi
   return id ? { id, name: entry.name?.trim() || id } : undefined;
 };
 
+function completedText(
+  label: string,
+  text: string | null | undefined,
+  reason: string | null | undefined,
+) {
+  if (reason === "length" || reason === "max_tokens" || reason === "model_context_window_exceeded")
+    return Effect.fail(
+      new TextGeneratorRequestError({ detail: `${label} reached its output limit.` }),
+    );
+  if (reason === "content_filter" || reason === "refusal")
+    return Effect.fail(
+      new TextGeneratorRequestError({ detail: `${label} declined to complete the response.` }),
+    );
+  return text?.trim()
+    ? Effect.succeed(text)
+    : Effect.fail(new TextGeneratorRequestError({ detail: `${label} returned no text.` }));
+}
+
 const ChatCompletion = Schema.Struct({
   choices: Schema.Array(
     Schema.Struct({
@@ -165,15 +183,7 @@ const openAICompatible: TextGeneratorDriver = {
     return sendJson(label, request, ChatCompletion).pipe(
       Effect.flatMap((completion) => {
         const choice = completion.choices[0];
-        const text = choice?.message.content?.trim();
-        if (choice?.finish_reason === "length") {
-          return Effect.fail(
-            new TextGeneratorRequestError({ detail: `${label} reached its output limit.` }),
-          );
-        }
-        return text
-          ? Effect.succeed(text)
-          : Effect.fail(new TextGeneratorRequestError({ detail: `${label} returned no text.` }));
+        return completedText(label, choice?.message.content, choice?.finish_reason);
       }),
       withTimeout(label, GENERATE_TIMEOUT),
     );
@@ -227,18 +237,10 @@ const anthropic: TextGeneratorDriver = {
     );
     return sendJson(label, request, AnthropicMessage).pipe(
       Effect.flatMap((message) => {
-        if (message.stop_reason === "max_tokens") {
-          return Effect.fail(
-            new TextGeneratorRequestError({ detail: `${label} reached its output limit.` }),
-          );
-        }
         const text = message.content
           .flatMap((block) => (block.type === "text" && block.text ? [block.text] : []))
-          .join("")
-          .trim();
-        return text
-          ? Effect.succeed(text)
-          : Effect.fail(new TextGeneratorRequestError({ detail: `${label} returned no text.` }));
+          .join("");
+        return completedText(label, text, message.stop_reason);
       }),
       withTimeout(label, GENERATE_TIMEOUT),
     );

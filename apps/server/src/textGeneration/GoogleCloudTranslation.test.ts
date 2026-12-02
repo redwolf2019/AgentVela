@@ -46,3 +46,14 @@ it.effect("leaves a fenced reply local and rejects invalid languages or incomple
     expect((yield* Effect.flip(translate("Hello", upstream))).detail).toContain("incomplete");
   }),
 );
+
+it.effect("releases a rejected response without waiting for its body to end", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(
+      async () => new Response(new ReadableStream(), { status: 429 }),
+    );
+    const error = yield* Effect.flip(translate("hello", upstream));
+    expect(error.detail).toContain("429");
+    expect(upstream.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  }),
+);

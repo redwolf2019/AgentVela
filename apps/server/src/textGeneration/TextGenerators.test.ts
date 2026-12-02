@@ -93,6 +93,52 @@ it.effect.each([
   }),
 );
 
+it.effect.each(["openaiCompatible", "anthropic"] as const)(
+  "%s preserves Markdown indentation and trailing newlines in translations",
+  (kind) =>
+    Effect.gen(function* () {
+      const text = "    const answer = 42;\n";
+      const connection = { baseUrl: "https://api.test", label: "test", apiKey: "" };
+      const reply =
+        kind === "anthropic"
+          ? { content: [{ type: "text", text }] }
+          : { choices: [{ message: { content: text } }] };
+      const result = yield* TEXT_GENERATOR_DRIVERS[kind]
+        .generate(connection, "translator", "source", "Translate to English.")
+        .pipe(
+          Effect.provide(FetchHttpClient.layer),
+          Effect.provideService(FetchHttpClient.Fetch, async () => Response.json(reply)),
+        );
+      expect(result).toBe(text);
+    }),
+);
+
+it.effect.each([
+  { kind: "anthropic", reason: "model_context_window_exceeded", error: "limit" },
+  { kind: "anthropic", reason: "refusal", error: "complete" },
+  { kind: "openaiCompatible", reason: "content_filter", error: "complete" },
+] as const)("$kind rejects partial output after $reason", ({ kind, reason, error }) =>
+  Effect.gen(function* () {
+    const reply =
+      kind === "anthropic"
+        ? { stop_reason: reason, content: [{ type: "text", text: "partial" }] }
+        : { choices: [{ finish_reason: reason, message: { content: "partial" } }] };
+    const result = yield* TEXT_GENERATOR_DRIVERS[kind]
+      .generate(
+        { baseUrl: "https://api.test", label: "test", apiKey: "" },
+        "translator",
+        "text",
+        "Translate.",
+      )
+      .pipe(
+        Effect.provide(FetchHttpClient.layer),
+        Effect.provideService(FetchHttpClient.Fetch, async () => Response.json(reply)),
+        Effect.flip,
+      );
+    expect(result.detail).toContain(error);
+  }),
+);
+
 it.effect("HTTP error detail does not split an emoji at the cutoff", () =>
   Effect.gen(function* () {
     const prefix = "a".repeat(299);

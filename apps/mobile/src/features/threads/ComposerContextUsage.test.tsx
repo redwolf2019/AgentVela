@@ -28,6 +28,7 @@ type NativeProps = {
   accessibilityElementsHidden?: boolean;
   style?: { paddingHorizontal?: number };
 };
+const layoutHandlers = new WeakMap<Element, () => void>();
 const node = {
   measureInWindow: (visit: (x: number, y: number, width: number, height: number) => void) =>
     visit(0, 0, 400, 800),
@@ -41,6 +42,9 @@ vi.mock("react-native", () => ({
     }, []);
     return (
       <div
+        ref={(element) => {
+          if (element && props.onLayout) layoutHandlers.set(element, props.onLayout);
+        }}
         data-accessibility={props.importantForAccessibility}
         data-hidden={props.accessibilityElementsHidden || undefined}
       >
@@ -208,6 +212,10 @@ it("opens quick replies without a backdrop and closes them from the same button"
   expect(fixture.container.querySelector("[data-backdrop]")).toBeNull();
   expect(fixture.container.querySelector('[data-accessibility="auto"]')).not.toBeNull();
   expect(fixture.container.querySelector('[data-hidden="true"]')).toBeNull();
+  using measure = vi.spyOn(node, "measureInWindow");
+  act(() => layoutHandlers.get(trigger.parentElement!)!());
+  expect(fixture.container.textContent).toContain("Saved reply");
+  expect(measure).toHaveBeenCalled();
   act(() => trigger.click());
   expect(fixture.container.textContent).not.toContain("Saved reply");
 });

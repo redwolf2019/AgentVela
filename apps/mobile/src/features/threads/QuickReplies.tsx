@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/quick-replies";
 import { QUICK_REPLY_LENGTH, type EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { Pressable, View, type ViewInstance } from "react-native";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -97,11 +97,12 @@ function QuickReplyLauncher(props: Props) {
   const gt = useGT();
   const [anchor, setAnchor] = useState<ViewInstance | null>(null);
   const [open, setOpen] = useState(false);
+  const remeasure = useRef<() => void>(null);
   return (
     <View
       pointerEvents="box-none"
       className="absolute inset-0 z-[21]"
-      onLayout={() => setOpen(false)}
+      onLayout={() => remeasure.current?.()}
     >
       <Pressable
         accessibilityRole="button"
@@ -113,11 +114,20 @@ function QuickReplyLauncher(props: Props) {
       >
         <SymbolView name="text.bubble" size={18} tintColorClassName="accent-foreground" />
       </Pressable>
-      {open && anchor && <ReplyPopover {...props} anchor={anchor} close={() => setOpen(false)} />}
+      {open && anchor && (
+        <ReplyPopover
+          {...props}
+          anchor={anchor}
+          remeasureRef={remeasure}
+          close={() => setOpen(false)}
+        />
+      )}
     </View>
   );
 }
-function ReplyPopover(props: Props & { anchor: ViewInstance; close(): void }) {
+function ReplyPopover(
+  props: Props & { anchor: ViewInstance; remeasureRef: Ref<() => void>; close(): void },
+) {
   const gt = useGT(),
     m = useMessages();
   const canWrite = useAtomValue(quickReplies.permissionAtom(props.environmentId));
@@ -128,6 +138,7 @@ function ReplyPopover(props: Props & { anchor: ViewInstance; close(): void }) {
     <AnchoredPopover
       modal={false}
       anchor={props.anchor}
+      remeasureRef={props.remeasureRef}
       title={gt("Quick replies")}
       onClose={props.close}
     >
