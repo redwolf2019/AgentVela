@@ -38,18 +38,29 @@ export function completeUsageDays(rows: readonly DailyUsage[], dates: readonly s
   return byDay.size ? Effect.fail(invalid()) : Effect.succeed(days);
 }
 
-export const makeDailyUsage = Effect.fn("LocalUsage.makeDailyUsage")(function* (stateDir: string) {
-  const runner = yield* ProcessRunner;
+const ccusageEnvironment = Effect.fn("LocalUsage.ccusageEnvironment")(function* (stateDir: string) {
   const path = yield* Path.Path;
-  // ccusage drops its default Antigravity roots when ANTIGRAVITY_DATA_DIR is set.
-  const antigravityRoots = [
+  const roots = [
     ...antigravityUsageRoots(
       yield* HostProcess.Environment,
       yield* HostProcess.HomeDirectory,
       path,
     ),
     path.join(stateDir, "providers", "antigravity"),
-  ].join(",");
+  ];
+  // ccusage splits ANTIGRAVITY_DATA_DIR on commas and drops its own default roots when it is set.
+  if (!roots.some((root) => root.includes(","))) {
+    return { DO_NOT_TRACK: "1", ANTIGRAVITY_DATA_DIR: roots.join(",") };
+  }
+  yield* Effect.logWarning(
+    "Usage reports omit Antigravity sessions started in AgentVela because a data path contains a comma.",
+  );
+  return { DO_NOT_TRACK: "1" };
+});
+
+export const makeDailyUsage = Effect.fn("LocalUsage.makeDailyUsage")(function* (stateDir: string) {
+  const runner = yield* ProcessRunner;
+  const env = yield* ccusageEnvironment(stateDir);
   const lock = yield* Semaphore.make(1);
   const read = Effect.gen(function* () {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -70,7 +81,7 @@ export const makeDailyUsage = Effect.fn("LocalUsage.makeDailyUsage")(function* (
           zone,
         ],
         cwd: stateDir,
-        env: { DO_NOT_TRACK: "1", ANTIGRAVITY_DATA_DIR: antigravityRoots },
+        env,
         timeout: "2 minutes",
         maxOutputBytes: 4 * 1024 * 1024,
       })

@@ -123,10 +123,11 @@ it.effect("cancels an in-flight command and releases the host for the next reade
   }),
 );
 
-it.effect("adds AgentVela Antigravity profiles to the default or configured history roots", () =>
+it.effect("adds AgentVela Antigravity profiles unless ccusage would split a path", () =>
   Effect.gen(function* () {
     const cases = [
       {
+        home: "/home/test",
         env: {},
         roots: [
           "/home/test/.gemini/antigravity",
@@ -139,11 +140,13 @@ it.effect("adds AgentVela Antigravity profiles to the default or configured hist
         ],
       },
       {
+        home: "/home/test",
         env: { ANTIGRAVITY_DATA_DIR: "/custom, ~/other" },
         roots: ["/custom", "/home/test/other", "/state/providers/antigravity"],
       },
+      { home: "/home/a,b", env: {}, roots: undefined },
     ];
-    for (const { env, roots } of cases) {
+    for (const { home, env, roots } of cases) {
       let received: ProcessRunInput["env"];
       const reader = yield* makeDailyUsage("/state").pipe(
         Effect.provideService(ProcessRunner, {
@@ -153,12 +156,11 @@ it.effect("adds AgentVela Antigravity profiles to the default or configured hist
           },
         }),
         Effect.provideService(HostProcess.Environment, env),
+        Effect.provideService(HostProcess.HomeDirectory, home),
       );
       yield* Stream.runCollect(reader);
+      expect(received?.DO_NOT_TRACK).toBe("1");
       expect(received?.ANTIGRAVITY_DATA_DIR?.split(",")).toEqual(roots);
     }
-  }).pipe(
-    Effect.provide(NodePath.layerPosix),
-    Effect.provideService(HostProcess.HomeDirectory, "/home/test"),
-  ),
+  }).pipe(Effect.provide(NodePath.layerPosix)),
 );
