@@ -43,9 +43,6 @@ function UsageTotals({ view }: { readonly view: UsageView }) {
             ? amount
             : gt("N/A")}
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          <T>USD estimate from ccusage.</T>
-        </p>
       </div>
     </section>
   );
@@ -131,9 +128,7 @@ export function UsageDialog({ onClose }: { readonly onClose: () => void }) {
             <T>Usage</T>
           </DialogTitle>
           <DialogDescription>
-            <T>
-              Daily ccusage totals from the selected environments, using each host’s local dates.
-            </T>
+            <T>Daily totals from the selected environments, using each host’s local dates.</T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>

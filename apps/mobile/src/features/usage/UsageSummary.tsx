@@ -29,9 +29,6 @@ export function UsageSummary({ view }: { readonly view: UsageView }) {
         <Text className="text-[34px] font-t3-semibold tabular-nums">
           {knownCost ? cost : gt("N/A")}
         </Text>
-        <Text textRole="caption" className="mt-1 text-foreground-muted">
-          <T>USD estimate from ccusage.</T>
-        </Text>
       </View>
     </View>
   );

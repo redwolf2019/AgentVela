@@ -27,7 +27,7 @@ function UsageBody() {
     <ScreenScrollView contentContainerStyle={{ paddingBottom: workspace?.bottomClearance ?? 0 }}>
       <View className="w-full max-w-5xl self-center gap-6 px-4 py-5">
         <Text textRole="footnote" className="text-foreground-muted">
-          <T>Daily ccusage totals from the selected environments, using each host’s local dates.</T>
+          <T>Daily totals from the selected environments, using each host’s local dates.</T>
         </Text>
         <UsageControls view={view} />
         <UsageEnvironments view={view} />
