@@ -75,18 +75,24 @@ function rootsFor(
         : path.join(home, ".local", "share");
     return configured.length ? configured : [path.join(data, "opencode")];
   }
-  if (provider === "antigravity") {
-    const configured = configuredRoots(env.ANTIGRAVITY_DATA_DIR, home, path);
-    return configured.length
-      ? configured
-      : [
-          ...["antigravity", "antigravity-cli", "antigravity-ide", "antigravity-backup"].map(
-            (name) => path.join(home, ".gemini", name),
-          ),
-          path.join(home, ".config", "antigravity"),
-        ];
-  }
+  if (provider === "antigravity") return antigravityUsageRoots(env, home, path);
   return [];
+}
+
+export function antigravityUsageRoots(env: NodeJS.ProcessEnv, home: string, path: Path.Path) {
+  const configured = configuredRoots(env.ANTIGRAVITY_DATA_DIR, home, path);
+  return configured.length
+    ? configured
+    : [
+        ...[
+          "antigravity",
+          "antigravity-cli",
+          "antigravity-ide",
+          "antigravity-backup",
+          "antigravity-acp",
+        ].map((name) => path.join(home, ".gemini", name)),
+        path.join(home, ".config", "antigravity"),
+      ];
 }
 
 const PATH_VARIABLES: Readonly<Record<string, readonly string[]>> = {

@@ -11,6 +11,8 @@ flowchart LR
   Summary --> View
 ```
 
+AgentVela runs each Antigravity instance with a profile under `<stateDir>/providers/antigravity`, which ccusage does not search by default. The server sets `ANTIGRAVITY_DATA_DIR` to that directory plus the server's own `ANTIGRAVITY_DATA_DIR` roots, or plus ccusage's default Antigravity roots when the variable is unset, because setting the variable replaces those defaults. Keep the default list in `antigravityUsageRoots` in step with ccusage.
+
 The server bounds command output, validates daily rows, and fills inactive dates in the 30-day report. Each environment uses its own time zone. The client selects the last 1, 7, or 30 dates from each report before adding totals by date. Equal histories from different environments count once per environment. The client takes the daily total directly from ccusage because the token categories can omit an unattributed remainder.
 
 Only successful current reports contribute to fresh totals. A cached preview carries its timestamp while fresh data loads. Clients connecting to a server without the daily RPC show a read failure for that host.

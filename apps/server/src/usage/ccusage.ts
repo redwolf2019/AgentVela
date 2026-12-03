@@ -1,12 +1,15 @@
 import { DailyUsage, LocalUsageError } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { usagePeriodKey } from "@t3tools/shared/localUsageTime";
 import * as DateTime from "effect/DateTime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { ProcessRunner } from "../processRunner.ts";
+import { antigravityUsageRoots } from "./localUsageSources.ts";
 
 const decode = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -35,8 +38,18 @@ export function completeUsageDays(rows: readonly DailyUsage[], dates: readonly s
   return byDay.size ? Effect.fail(invalid()) : Effect.succeed(days);
 }
 
-export const makeDailyUsage = Effect.fn("LocalUsage.makeDailyUsage")(function* (cwd: string) {
+export const makeDailyUsage = Effect.fn("LocalUsage.makeDailyUsage")(function* (stateDir: string) {
   const runner = yield* ProcessRunner;
+  const path = yield* Path.Path;
+  // ccusage drops its default Antigravity roots when ANTIGRAVITY_DATA_DIR is set.
+  const antigravityRoots = [
+    ...antigravityUsageRoots(
+      yield* HostProcess.Environment,
+      yield* HostProcess.HomeDirectory,
+      path,
+    ),
+    path.join(stateDir, "providers", "antigravity"),
+  ].join(",");
   const lock = yield* Semaphore.make(1);
   const read = Effect.gen(function* () {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -56,8 +69,8 @@ export const makeDailyUsage = Effect.fn("LocalUsage.makeDailyUsage")(function* (
           "--timezone",
           zone,
         ],
-        cwd,
-        env: { DO_NOT_TRACK: "1" },
+        cwd: stateDir,
+        env: { DO_NOT_TRACK: "1", ANTIGRAVITY_DATA_DIR: antigravityRoots },
         timeout: "2 minutes",
         maxOutputBytes: 4 * 1024 * 1024,
       })

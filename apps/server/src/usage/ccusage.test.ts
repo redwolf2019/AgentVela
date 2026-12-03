@@ -1,3 +1,5 @@
+import * as NodePath from "@effect/platform-node/NodePath";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -65,6 +67,7 @@ it.effect(
       };
       const reader = yield* makeDailyUsage("/tmp").pipe(
         Effect.provideService(ProcessRunner, ProcessRunner.of({ run })),
+        Effect.provide(NodePath.layerPosix),
       );
       const days = yield* Stream.runCollect(reader);
       expect(args.slice(0, 2)).toEqual(["--yes", "ccusage@latest"]);
@@ -84,6 +87,7 @@ it.effect("discards partial output and lets the next request retry", () =>
       Effect.provideService(ProcessRunner, {
         run: () => Effect.succeed(outputs.shift()!),
       }),
+      Effect.provide(NodePath.layerPosix),
     );
     for (let i = 0; i < 2; i++) {
       expect(yield* Stream.runCollect(reader).pipe(Effect.flip)).toMatchObject({
@@ -109,6 +113,7 @@ it.effect("cancels an in-flight command and releases the host for the next reade
               )
             : Effect.succeed(output('{"daily":[]}')),
       }),
+      Effect.provide(NodePath.layerPosix),
     );
     const fiber = yield* Stream.runCollect(reader).pipe(Effect.forkChild);
     yield* Deferred.await(started);
@@ -116,4 +121,44 @@ it.effect("cancels an in-flight command and releases the host for the next reade
     expect(yield* Deferred.isDone(stopped)).toBe(true);
     expect(yield* Stream.runCollect(reader)).toHaveLength(30);
   }),
+);
+
+it.effect("adds AgentVela Antigravity profiles to the default or configured history roots", () =>
+  Effect.gen(function* () {
+    const cases = [
+      {
+        env: {},
+        roots: [
+          "/home/test/.gemini/antigravity",
+          "/home/test/.gemini/antigravity-cli",
+          "/home/test/.gemini/antigravity-ide",
+          "/home/test/.gemini/antigravity-backup",
+          "/home/test/.gemini/antigravity-acp",
+          "/home/test/.config/antigravity",
+          "/state/providers/antigravity",
+        ],
+      },
+      {
+        env: { ANTIGRAVITY_DATA_DIR: "/custom, ~/other" },
+        roots: ["/custom", "/home/test/other", "/state/providers/antigravity"],
+      },
+    ];
+    for (const { env, roots } of cases) {
+      let received: ProcessRunInput["env"];
+      const reader = yield* makeDailyUsage("/state").pipe(
+        Effect.provideService(ProcessRunner, {
+          run: (input) => {
+            received = input.env;
+            return Effect.succeed(output('{"daily":[]}'));
+          },
+        }),
+        Effect.provideService(HostProcess.Environment, env),
+      );
+      yield* Stream.runCollect(reader);
+      expect(received?.ANTIGRAVITY_DATA_DIR?.split(",")).toEqual(roots);
+    }
+  }).pipe(
+    Effect.provide(NodePath.layerPosix),
+    Effect.provideService(HostProcess.HomeDirectory, "/home/test"),
+  ),
 );
