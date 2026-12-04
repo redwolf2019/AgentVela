@@ -175,6 +175,7 @@ function codexAccountAuthLabel(account: CodexSchema.V2GetAccountResponse["accoun
   if (!account) return undefined;
   if (account.type === "apiKey") return "OpenAI API Key";
   if (account.type === "amazonBedrock") return "Amazon Bedrock";
+  if (account.type === "gcp") return "Google Cloud Vertex AI";
   if (account.type !== "chatgpt") return undefined;
   return codexPlanLabel(account.planType);
 }
