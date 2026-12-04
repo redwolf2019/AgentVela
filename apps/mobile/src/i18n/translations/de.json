@@ -1714,6 +1714,7 @@
   "bf83acfba3fad1f7": "Die Nachricht konnte nicht gesendet werden.",
   "1d128057483bd6a3": "Ein Anhang konnte nicht hochgeladen werden.",
   "5a7ed42a083e47bc": "{term, select, mr {Der MR-Worktree hat lokale Änderungen und konnte nicht auf den MR-Head aktualisiert werden. Löse sie, bevor du es erneut versuchst.} cr {Der Änderungsanfrage-Worktree hat lokale Änderungen und konnte nicht auf den Änderungsanfrage-Head aktualisiert werden. Löse sie, bevor du es erneut versuchst.} other {Der PR-Worktree hat lokale Änderungen und konnte nicht auf den PR-Head aktualisiert werden. Löse sie, bevor du es erneut versuchst.}}",
+  "6c831f2cb9e20911": "Archivierte Threads können keine Nachrichten empfangen. Hole den Thread aus dem Archiv, um dies zu senden.",
   "7e7c4e761ddf9c39": "Einige eingereihte Nachrichten konnten nicht geladen werden",
   "0e09f6dab5f38271": "Unlesbare Einträge und Anhangsdateien bleiben gespeichert. Andere Nachrichten können weiterhin gesendet werden.",
   "5bbf199afe39d5e1": "Verwerfen",

@@ -1714,6 +1714,7 @@
   "bf83acfba3fad1f7": "The message could not be sent.",
   "1d128057483bd6a3": "An attachment could not upload.",
   "5a7ed42a083e47bc": "{term, select, mr {The MR worktree has local changes and could not update to the MR head. Resolve them before trying again.} cr {The change request worktree has local changes and could not update to the change request head. Resolve them before trying again.} other {The PR worktree has local changes and could not update to the PR head. Resolve them before trying again.}}",
+  "6c831f2cb9e20911": "Archived threads can't receive messages. Unarchive the thread to send this.",
   "7e7c4e761ddf9c39": "Some queued messages could not be loaded",
   "0e09f6dab5f38271": "Unreadable records and attachment files are still saved. Other messages can still be sent.",
   "5bbf199afe39d5e1": "Dismiss",

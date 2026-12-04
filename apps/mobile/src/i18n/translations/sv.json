@@ -1714,6 +1714,7 @@
   "bf83acfba3fad1f7": "Meddelandet kunde inte skickas.",
   "1d128057483bd6a3": "En bilaga kunde inte laddas upp.",
   "5a7ed42a083e47bc": "{term, select, mr {MR-worktreen har lokala ändringar och kunde inte uppdateras till MR:ens head. Lös dem innan du försöker igen.} cr {Worktreen för ändringsbegäran har lokala ändringar och kunde inte uppdateras till ändringsbegärans head. Lös dem innan du försöker igen.} other {PR-worktreen har lokala ändringar och kunde inte uppdateras till PR:ens head. Lös dem innan du försöker igen.}}",
+  "6c831f2cb9e20911": "Arkiverade trådar kan inte ta emot meddelanden. Avarkivera tråden för att skicka detta.",
   "7e7c4e761ddf9c39": "Vissa köade meddelanden kunde inte läsas in",
   "0e09f6dab5f38271": "Oläsbara poster och bilagefiler är fortfarande sparade. Andra meddelanden kan fortfarande skickas.",
   "5bbf199afe39d5e1": "Stäng",

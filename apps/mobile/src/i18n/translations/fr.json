@@ -1714,6 +1714,7 @@
   "bf83acfba3fad1f7": "Le message n’a pas pu être envoyé.",
   "1d128057483bd6a3": "Une pièce jointe n’a pas pu être envoyée.",
   "5a7ed42a083e47bc": "{term, select, mr {Le worktree de la MR a des modifications locales et n’a pas pu se mettre à jour sur la tête de la MR. Résolvez-les avant de réessayer.} cr {Le worktree de la demande de modification a des modifications locales et n’a pas pu se mettre à jour sur la tête de la demande de modification. Résolvez-les avant de réessayer.} other {Le worktree de la PR a des modifications locales et n’a pas pu se mettre à jour sur la tête de la PR. Résolvez-les avant de réessayer.}}",
+  "6c831f2cb9e20911": "Les fils archivés ne peuvent pas recevoir de messages. Désarchivez le fil pour envoyer ceci.",
   "7e7c4e761ddf9c39": "Certains messages en file d’attente n’ont pas pu être chargés",
   "0e09f6dab5f38271": "Les enregistrements illisibles et les fichiers joints sont toujours sauvegardés. Les autres messages peuvent encore être envoyés.",
   "5bbf199afe39d5e1": "Ignorer",

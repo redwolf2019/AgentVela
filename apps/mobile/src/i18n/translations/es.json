@@ -1714,6 +1714,7 @@
   "bf83acfba3fad1f7": "No se pudo enviar el mensaje.",
   "1d128057483bd6a3": "No se pudo subir un adjunto.",
   "5a7ed42a083e47bc": "{term, select, mr {El worktree de la MR tiene cambios locales y no se pudo actualizar al head de la MR. Resuélvelos antes de volver a intentarlo.} cr {El worktree de la solicitud de cambios tiene cambios locales y no se pudo actualizar al head de la solicitud de cambios. Resuélvelos antes de volver a intentarlo.} other {El worktree de la PR tiene cambios locales y no se pudo actualizar al head de la PR. Resuélvelos antes de volver a intentarlo.}}",
+  "6c831f2cb9e20911": "Los hilos archivados no pueden recibir mensajes. Desarchiva el hilo para enviar esto.",
   "7e7c4e761ddf9c39": "No se pudieron cargar algunos mensajes en cola",
   "0e09f6dab5f38271": "Los registros ilegibles y los archivos adjuntos siguen guardados. Los demás mensajes se pueden seguir enviando.",
   "5bbf199afe39d5e1": "Descartar",
