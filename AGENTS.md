@@ -1,6 +1,6 @@
 # AgentVela
 
-AgentVela is an independently maintained, self-hosted-first open-source project (occasionally syncing selected upstream changes as needed). A Node WebSocket server wraps coding agent CLIs (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, and ACP agents) across Web, Desktop (Electron), and Mobile (React Native).
+AgentVela is an independently maintained, self-hosted-first open-source project (occasionally syncing selected upstream changes as needed). A Node WebSocket server wraps coding agent CLIs (Codex, Claude Code, Cursor, DeepSeek Harness, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, and ACP agents) across Web, Desktop (Electron), and Mobile (React Native).
 
 ## Core Pillars & Precedence
 

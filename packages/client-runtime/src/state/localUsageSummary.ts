@@ -28,6 +28,7 @@ export function usageProviderColors(
     antigravity: "#8c7bd1",
     pi: "#4d9f8a",
     muse: "#0866ff",
+    dsh: "#4d6bfe",
   });
 }
 export const PROVIDER_COLORS = usageProviderColors("currentColor", "#71717a");
@@ -36,6 +37,7 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   claude: "Claude Code",
   grok: "Grok Build",
   cursor: "Cursor",
+  dsh: "DeepSeek Harness",
   opencode: "OpenCode",
   antigravity: "Antigravity",
   pi: "Pi",

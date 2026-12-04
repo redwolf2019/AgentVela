@@ -36,6 +36,7 @@ COPY packages/provider-acp/package.json packages/provider-acp/package.json
 COPY packages/provider-acp-registry/package.json packages/provider-acp-registry/package.json
 COPY packages/provider-core/package.json packages/provider-core/package.json
 COPY packages/provider-cursor/package.json packages/provider-cursor/package.json
+COPY packages/provider-dsh/package.json packages/provider-dsh/package.json
 COPY packages/provider-fx/package.json packages/provider-fx/package.json
 COPY packages/provider-grok/package.json packages/provider-grok/package.json
 COPY packages/provider-kiro/package.json packages/provider-kiro/package.json
