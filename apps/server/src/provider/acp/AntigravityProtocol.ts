@@ -962,8 +962,17 @@ export function normalizeAntigravityToolCall(
             !isEmptyRecord(toolCall.data.rawInput)
           ? undefined
           : previousApprovalCommand;
+  // agy reports run_command as completed even when the shell exits non-zero.
+  const status =
+    kind === "execute" &&
+    toolCall.status === "completed" &&
+    exitCode !== undefined &&
+    exitCode !== 0
+      ? "failed"
+      : toolCall.status;
   const normalized: AcpToolCallState = {
     ...baseToolCall,
+    ...(status !== undefined ? { status } : {}),
     ...(kind !== undefined ? { kind } : {}),
     ...(command !== undefined ? { command } : {}),
     ...(approvalCommand !== undefined ? { approvalCommand } : {}),
