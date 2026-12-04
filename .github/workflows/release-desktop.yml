@@ -123,6 +123,13 @@ jobs:
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git -c checkout.workers=0 checkout --detach FETCH_HEAD
 
+      - name: Select Xcode 26
+        if: inputs.platform == 'mac'
+        shell: bash
+        run: |
+          test -d /Applications/Xcode_26.3.app
+          echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
+
       - name: Download dependency verification
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

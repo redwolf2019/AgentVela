@@ -1,6 +1,6 @@
 # Release Runbook
 
-AgentVela publishes unified stable releases from `redwolf2019/AgentVela` using `.github/workflows/release.yml` on standard GitHub Actions runners (`ubuntu-24.04`, `macos-26`, `windows-2025`). Every release produces a single canonical version (`vX.Y.Z`) across macOS arm64, Linux x64, Windows x64, and Android (`arm64-v8a`), backed by a unified `release-manifest.json` (schema v1) and `SHA256SUMS`.
+AgentVela publishes unified stable releases from `redwolf2019/AgentVela` using `.github/workflows/release.yml` on standard GitHub Actions runners (`ubuntu-24.04`, `macos-15`, `windows-2025`). Every release produces a single canonical version (`vX.Y.Z`) across macOS arm64, Linux x64, Windows x64, and Android (`arm64-v8a`), backed by a unified `release-manifest.json` (schema v1) and `SHA256SUMS`.
 
 ## Triggers and version alignment
 
@@ -24,7 +24,7 @@ Clients read `<base>/latest/download/release-manifest.json` without using GitHub
 ## Platform build invariants
 
 - **Standalone CLI archives & Node pin:** `engines.node` in root `package.json` must stay exact because Node single-executable builds reject mismatches. Linux arm64 Desktop/CLI packages are not published to GitHub Releases; `desktop_linux_x64` builds the published Linux x64 Desktop/CLI assets on `ubuntu-24.04`, and `desktop_win_x64` builds `AgentVela-${version}-linux-x64.tar.gz` independently on `ubuntu-24.04` for its embedded Windows WSL runtime so both jobs run in parallel (`scripts/build-desktop-artifact.ts`).
-- **macOS 26 SDK requirement:** `desktop_mac_arm64` runs on `macos-26` (Xcode 26+ SDK) because the Apple Speech helper (`apps/desktop/scripts/build-apple-speech.mjs`) targets `arm64-apple-macos26.0`.
+- **macOS 26 SDK requirement:** `desktop_mac_arm64` runs on `macos-15` and selects Xcode 26.3 through `DEVELOPER_DIR` (the image defaults to Xcode 16.4) because the Apple Speech helper (`apps/desktop/scripts/build-apple-speech.mjs`) targets `arm64-apple-macos26.0`.
 - **Smoke fixture:** `scripts/fixtures/desktop-launch` stays pinned to an older SQLite snapshot so packaged launch checks verify forward migrations.
 - **Standard runners only:** All workflow jobs run on GitHub-hosted standard runners; do not reintroduce `blacksmith-*` runner labels or `setup-apt-mirrors`.
 - **Self-hosted relay:** `agent-vela-relay` builds from [`apps/relay/`](../../apps/relay/) (see [Self-Hosted Relay Setup](./02_connect-setup.md)).

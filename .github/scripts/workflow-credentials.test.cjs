@@ -141,7 +141,7 @@ test("release workflows use standard GitHub runners, target redwolf2019/AgentVel
   );
   assert.equal(androidSecretSteps.length, 1);
   assert.match(releaseJobs.release, /scripts\/generate-release-manifest\.ts[\s\S]*--require-all/);
-  assert.match(releaseJobs.desktop_mac_arm64, /^\s+runner:\s*macos-26$/m);
+  assert.match(releaseJobs.desktop_mac_arm64, /^\s+runner:\s*macos-15$/m);
   assert.match(releaseJobs.desktop_linux_x64, /^\s+runner:\s*ubuntu-24\.04$/m);
   assert.match(releaseJobs.desktop_linux_x64, /^\s+platform:\s*linux$/m);
   assert.match(releaseJobs.desktop_linux_x64, /^\s+arch:\s*x64$/m);
