@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { AGENTVELA_CONNECT_NAME, type EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
@@ -56,9 +56,9 @@ export function HostRelayLinkRow({
   if (!canReadRelay) {
     return (
       <SettingsRow
-        title={gt("Self-hosted Relay")}
+        title={AGENTVELA_CONNECT_NAME}
         description={gt(
-          "To edit these settings, pair this connection with both View relay and Manage relay permissions.",
+          "To edit these settings, pair this connection with both View AgentVela Connect and Manage AgentVela Connect permissions.",
         )}
       />
     );
@@ -78,13 +78,15 @@ export function HostRelayLinkRow({
     if (res._tag === "Success") {
       toastManager.add({
         type: "success",
-        title: enabled ? gt("Host linked to Relay") : gt("Host unlinked from Relay"),
+        title: enabled
+          ? gt("Host linked to AgentVela Connect")
+          : gt("Host unlinked from AgentVela Connect"),
       });
     } else {
       toastManager.add({
         type: "error",
         title: enabled ? gt("Could not link host") : gt("Could not unlink host"),
-        description: formatAtomFailure(res, gt("Relay update failed."), resolve),
+        description: formatAtomFailure(res, gt("AgentVela Connect update failed."), resolve),
       });
     }
   };
@@ -95,7 +97,7 @@ export function HostRelayLinkRow({
     hostStatus.refresh();
     setBusy(false);
     if (res._tag === "Success") {
-      toastManager.add({ type: "success", title: gt("Relay tunnel reconnecting") });
+      toastManager.add({ type: "success", title: gt("Tunnel reconnecting") });
     } else {
       toastManager.add({
         type: "error",
@@ -146,14 +148,14 @@ export function HostRelayLinkRow({
     <>
       <SettingsRow
         id="t3-connect"
-        title={gt("Self-hosted Relay")}
+        title={AGENTVELA_CONNECT_NAME}
         description={
           !urlState.relayUrl
-            ? gt("Configure a relay URL and sign in to expose this environment.")
+            ? gt("Set your AgentVela Connect server URL and sign in to expose this environment.")
             : !isSignedIn && !linked
-              ? gt("Sign in to your Relay server to link this environment.")
+              ? gt("Sign in to your AgentVela Connect server to link this environment.")
               : linked
-                ? gt("Outbound tunnel from this host to your Relay server.")
+                ? gt("Outbound tunnel from this host to your AgentVela Connect server.")
                 : gt("Link this host to accept remote Web, Desktop, and Mobile connections.")
         }
         status={tunnelStatusLine}
@@ -176,7 +178,7 @@ export function HostRelayLinkRow({
                 </Button>
               ) : null}
               <Switch
-                aria-label={gt("Enable self-hosted Relay")}
+                aria-label={gt("Turn on AgentVela Connect")}
                 checked={linked}
                 disabled={busy || !canToggleLink || hostStatus.isPending}
                 onCheckedChange={(checked) => void handleToggleLink(Boolean(checked))}
@@ -190,7 +192,7 @@ export function HostRelayLinkRow({
           id="connect-device-approval"
           title={gt("Require approval for new devices")}
           description={gt(
-            "Devices that sign in to your Relay account wait until someone already connected here approves them.",
+            "Devices that sign in to your AgentVela Connect account wait until someone already connected here approves them.",
           )}
           control={
             <Switch

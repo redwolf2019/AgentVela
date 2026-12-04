@@ -4,7 +4,11 @@ import {
   connectionRouteLabelText,
   connectionRoutes,
 } from "@t3tools/client-runtime/connection";
-import type { DesktopSshEnvironmentTarget, EnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  AGENTVELA_CONNECT_NAME,
+  type DesktopSshEnvironmentTarget,
+  type EnvironmentMachineKind,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { msg, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -15,8 +19,6 @@ import { usePreparedConnection } from "~/state/session";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { m, type MessageResolver } from "../../i18n/messages";
-
-const T3_CONNECT_NAME = "T3 Connect";
 
 export function formatDesktopSshTarget(target: DesktopSshEnvironmentTarget): string {
   const host =
@@ -44,7 +46,7 @@ export function environmentTransportLabel(
       ? connectionRouteLabelText(routes[0]!, resolve)
       : resolve(msg("via {route}", { route: connectionRouteLabelText(active, resolve) }));
   }
-  if (environment.relayManaged) return T3_CONNECT_NAME;
+  if (environment.relayManaged) return AGENTVELA_CONNECT_NAME;
   if (isDesktopLocalConnectionTarget(entry.target)) return "WSL";
   if (
     entry.target._tag === "SshConnectionTarget" &&

@@ -86,7 +86,9 @@ describe("presentConnectionDiagnosis", () => {
         cause: new TypeError("Failed to fetch"),
       }),
     );
-    expect(diagnose(backoff(failure))?.headline).toBe("This device can't reach T3 Connect");
+    expect(diagnose(backoff(failure))?.headline).toBe(
+      "This device can't reach the AgentVela Connect server",
+    );
     expect(results(backoff(failure))).toEqual([
       "device:ok",
       "relay:failed",
@@ -104,7 +106,7 @@ describe("presentConnectionDiagnosis", () => {
       }),
     );
     const diagnosis = diagnose(backoff(failure));
-    expect(diagnosis?.headline).toBe("T3 Connect returned an error");
+    expect(diagnosis?.headline).toBe("The AgentVela Connect server returned an error");
     expect(diagnosis?.steps.join(" ")).not.toContain("this device");
   });
 

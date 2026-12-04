@@ -456,7 +456,7 @@ function GateScreen({
         <GateMessage
           title={cannotCheckTitle}
           lines={[
-            gt("This device needs the View relay permission on {environment}.", {
+            gt("This device needs the View AgentVela Connect permission on {environment}.", {
               environment: name,
             }),
           ]}

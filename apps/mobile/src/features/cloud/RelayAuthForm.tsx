@@ -50,7 +50,10 @@ export function RelayAuthForm() {
     const health = await checkHealthCmd();
     if (health._tag !== "Success") {
       setError(
-        failureText(squashAtomCommandFailure(health), gt("Could not reach the relay server.")),
+        failureText(
+          squashAtomCommandFailure(health),
+          gt("Could not reach the AgentVela Connect server."),
+        ),
       );
       return false;
     }
@@ -80,7 +83,9 @@ export function RelayAuthForm() {
     const saved = await setRelayUrlCmd(urlInput.trim() || null);
     if (saved._tag !== "Success") {
       setBusy(false);
-      setError(failureText(squashAtomCommandFailure(saved), gt("Invalid relay server URL.")));
+      setError(
+        failureText(squashAtomCommandFailure(saved), gt("Invalid AgentVela Connect server URL.")),
+      );
       return;
     }
     if (saved.value.relayUrl !== null) {
@@ -120,7 +125,9 @@ export function RelayAuthForm() {
       const saved = await setRelayUrlCmd(urlInput.trim());
       if (saved._tag !== "Success") {
         setBusy(false);
-        setError(failureText(squashAtomCommandFailure(saved), gt("Invalid relay server URL.")));
+        setError(
+          failureText(squashAtomCommandFailure(saved), gt("Invalid AgentVela Connect server URL.")),
+        );
         return;
       }
     }
@@ -162,15 +169,17 @@ export function RelayAuthForm() {
       }}
     >
       <ListSection
-        title={gt("Relay server")}
+        title={gt("Server")}
         footer={
           serverNote ??
-          gt("Enter the HTTP or HTTPS URL of your self-hosted agent-vela-relay instance.")
+          gt(
+            "Enter the HTTP or HTTPS URL of your self-hosted AgentVela Connect server (agent-vela-relay).",
+          )
         }
       >
         <View collapsable={false} className="gap-3 p-4">
           <AppTextInput
-            accessibilityLabel={gt("Relay server URL")}
+            accessibilityLabel={gt("Server URL")}
             autoCapitalize="none"
             autoCorrect={false}
             editable={!busy}

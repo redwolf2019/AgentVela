@@ -39,7 +39,6 @@ function refreshAdminAtoms(): void {
 }
 
 export function RelayAdminPanel() {
-  const gt = useGT();
   const resolve = useMessages();
   const session = useSelfHostedRelaySession();
   const [tab, setTab] = useState<AdminTab>("tunnels");
@@ -53,7 +52,6 @@ export function RelayAdminPanel() {
       currentUserId={session.user.userId}
       tab={tab}
       onTabChange={setTab}
-      gt={gt}
       resolve={resolve}
     />
   );
@@ -63,15 +61,14 @@ function RelayAdminPanelContent({
   currentUserId,
   tab,
   onTabChange,
-  gt,
   resolve,
 }: {
   readonly currentUserId: RelayUserId;
   readonly tab: AdminTab;
   readonly onTabChange: (tab: AdminTab) => void;
-  readonly gt: ReturnType<typeof useGT>;
   readonly resolve: ReturnType<typeof useMessages>;
 }) {
+  const gt = useGT();
   const tunnelsResult = useAtomValue(adminTunnelsAtom);
   const usersResult = useAtomValue(adminUsersAtom);
   const invitesResult = useAtomValue(adminInvitesAtom);
@@ -90,7 +87,7 @@ function RelayAdminPanelContent({
           const cause = Cause.squash(failedResult.cause);
           return (
             (cause instanceof Error ? thrownErrorMessage(cause, resolve) : null) ??
-            gt("Could not load Relay admin data.")
+            gt("Could not load AgentVela Connect admin data.")
           );
         })()
       : null;
@@ -98,7 +95,7 @@ function RelayAdminPanelContent({
   return (
     <SettingsSection
       id="relay-admin"
-      title={gt("Relay administration")}
+      title={gt("Administration", { $context: "AgentVela Connect settings section title" })}
       headerAction={
         <Button size="sm" variant="outline" disabled={loading} onClick={refreshAdminAtoms}>
           <RefreshCwIcon className="size-3.5" />

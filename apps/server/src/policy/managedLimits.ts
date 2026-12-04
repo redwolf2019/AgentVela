@@ -4,10 +4,11 @@
  *
  * @module managedLimits
  */
-import type {
-  ManagedPolicyClient,
-  ManagedPolicyDocument,
-  ServerAuthPolicy,
+import {
+  AGENTVELA_CONNECT_NAME,
+  type ManagedPolicyClient,
+  type ManagedPolicyDocument,
+  type ServerAuthPolicy,
 } from "@t3tools/contracts";
 import {
   disableTailscaleServe,
@@ -32,7 +33,7 @@ export class ManagedPolicyRefusedError extends Schema.TaggedError<ManagedPolicyR
   "ManagedPolicyRefusedError",
   {
     organization: Schema.String,
-    /** What the policy does not allow, for example "T3 Connect". */
+    /** What the policy does not allow, for example "AgentVela Connect". */
     action: Schema.String,
     /** What that means for this request, for example "so the server cannot listen on 0.0.0.0". */
     detail: Schema.optionalKey(Schema.String),
@@ -83,7 +84,7 @@ const refuse = (policy: PolicyDocument, action: string, detail?: string) =>
     ...(detail === undefined ? {} : { detail }),
   });
 
-export const refuseConnect = (policy: PolicyDocument) => refuse(policy, "T3 Connect");
+export const refuseConnect = (policy: PolicyDocument) => refuse(policy, AGENTVELA_CONNECT_NAME);
 
 // Node throws ENOTDIR, outside the spawner's error mapping, when PATH ends in a file.
 const isMissingCli = (cause: unknown) =>

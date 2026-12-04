@@ -2,6 +2,7 @@ import { msg } from "gt-react-native";
 import { unseenConnectDevices } from "@t3tools/client-runtime/connect-device-notices";
 import {
   AuthAccessWriteScope,
+  AGENTVELA_CONNECT_NAME,
   type AuthConnectDevice,
   type AuthPairingLink,
   type EnvironmentId,
@@ -103,13 +104,13 @@ const newDeviceNotices = createApprovalPromptQueue<NewDeviceNotice>((notice, ans
         ? m(
             msg(
               "{device} connected through {product}. If this was not you, remove it in Settings → Access in AgentVela on that computer.",
-              { device: firstDevice, product: "T3 Connect" },
+              { device: firstDevice, product: AGENTVELA_CONNECT_NAME },
             ),
           )
         : m(
             msg(
               "{count, plural, one {{count} device} other {{count} devices}} connected through {product}. If this was not you, remove them in Settings → Access in AgentVela on that computer.",
-              { count: unseen.length, product: "T3 Connect" },
+              { count: unseen.length, product: AGENTVELA_CONNECT_NAME },
             ),
           ),
       [

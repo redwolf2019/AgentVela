@@ -1,4 +1,4 @@
-import { TrimmedNonEmptyString } from "@t3tools/contracts";
+import { AGENTVELA_CONNECT_NAME, TrimmedNonEmptyString } from "@t3tools/contracts";
 import type { RelayAuthConfigResponse } from "@t3tools/contracts/agentVelaRelay";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -78,7 +78,13 @@ function RelayAuthDialog({
   const probeRelayServer = async () => {
     const healthResult = await checkHealthCmd();
     if (healthResult._tag !== "Success") {
-      setError(formatAtomFailure(healthResult, gt("Could not reach the relay server."), resolve));
+      setError(
+        formatAtomFailure(
+          healthResult,
+          gt("Could not reach the AgentVela Connect server."),
+          resolve,
+        ),
+      );
       return false;
     }
     const configResult = await getAuthConfigCmd();
@@ -108,7 +114,7 @@ function RelayAuthDialog({
     const saved = await setRelayUrlCmd(urlInput.trim() || null);
     if (saved._tag !== "Success") {
       setBusy(false);
-      setError(formatAtomFailure(saved, gt("Invalid relay server URL."), resolve));
+      setError(formatAtomFailure(saved, gt("Invalid AgentVela Connect server URL."), resolve));
       return;
     }
     if (saved.value.relayUrl !== null) {
@@ -150,7 +156,7 @@ function RelayAuthDialog({
       const saved = await setRelayUrlCmd(urlInput.trim());
       if (saved._tag !== "Success") {
         setBusy(false);
-        setError(formatAtomFailure(saved, gt("Invalid relay server URL."), resolve));
+        setError(formatAtomFailure(saved, gt("Invalid AgentVela Connect server URL."), resolve));
         return;
       }
     }
@@ -183,7 +189,10 @@ function RelayAuthDialog({
 
     toastManager.add({
       type: "success",
-      title: mode === "signin" ? gt("Signed in to Relay") : gt("Relay account created"),
+      title:
+        mode === "signin"
+          ? gt("Signed in to AgentVela Connect")
+          : gt("AgentVela Connect account created"),
       description: gt("Signed in as {username}.", { username: result.value.username }),
     });
     closeRelayAuthDialog();
@@ -200,18 +209,19 @@ function RelayAuthDialog({
     <Dialog open onOpenChange={(open) => (open ? undefined : closeRelayAuthDialog())}>
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>
-            <T>Self-Hosted Relay</T>
-          </DialogTitle>
+          <DialogTitle>{AGENTVELA_CONNECT_NAME}</DialogTitle>
           <DialogDescription>
-            <T>Connect to your own agent-vela-relay server to access environments remotely.</T>
+            <T>
+              Sign in to your self-hosted AgentVela Connect server to reach your environments
+              remotely.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-5">
             <form onSubmit={(event) => void handleSaveUrl(event)} className="space-y-2">
               <Label htmlFor="relay-dialog-url">
-                <T>Relay server URL</T>
+                <T>Server URL</T>
               </Label>
               <div className="flex flex-wrap gap-2">
                 <div className="min-w-48 flex-1">
@@ -262,7 +272,7 @@ function RelayAuthDialog({
                       void navigate({ to: "/settings/relay" });
                     }}
                   >
-                    <T>Open Relay settings</T>
+                    <T>Open AgentVela Connect settings</T>
                   </Button>
                   <Button
                     size="sm"
@@ -354,7 +364,8 @@ function RelayAuthDialog({
             ) : (
               <p className="text-xs text-muted-foreground">
                 <T>
-                  Save a relay URL first (https:// for public servers, or http:// on LAN/Tailscale).
+                  Save your AgentVela Connect server URL first (https:// for public servers, or
+                  http:// on LAN/Tailscale).
                 </T>
               </p>
             )}
@@ -362,7 +373,7 @@ function RelayAuthDialog({
             {error ? (
               <Alert variant="error">
                 <AlertTitle>
-                  <T>Relay error</T>
+                  <T>AgentVela Connect error</T>
                 </AlertTitle>
                 <AlertDescription>
                   <Var>{error}</Var>

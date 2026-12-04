@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
+  AGENTVELA_CONNECT_NAME,
   AuthAccessWriteScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
@@ -206,8 +207,10 @@ function ConfiguredConnectOnboardingDialog() {
     if (!ok) return;
     toastManager.add({
       type: "success",
-      title: gt("Relay linked"),
-      description: gt("This environment is available through your self-hosted Relay server."),
+      title: gt("Linked to AgentVela Connect"),
+      description: gt(
+        "This environment is available through your self-hosted AgentVela Connect server.",
+      ),
     });
     setStep("devices");
   };
@@ -221,11 +224,11 @@ function ConfiguredConnectOnboardingDialog() {
     >
       <WizardPopup>
         <WizardHeader
-          title={gt("Set up Relay")}
+          title={gt("Set up {product}", { product: AGENTVELA_CONNECT_NAME })}
           description={
             <T>
-              Connect this environment to your self-hosted Relay and access all your linked hosts in
-              one place.
+              Connect this environment to your self-hosted AgentVela Connect server and access all
+              your linked hosts in one place.
             </T>
           }
         >
@@ -350,7 +353,7 @@ function PublishStep({
       </div>
       {operationError ? <p className="text-xs text-destructive">{operationError}</p> : null}
       <Button size="xs" variant="ghost" onClick={onOpenRelaySettings}>
-        <T>Open Relay settings</T>
+        <T>Open AgentVela Connect settings</T>
       </Button>
     </div>
   );
@@ -401,8 +404,8 @@ function DevicesStep() {
         empty={
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
             <T>
-              No other environments are linked to your Relay account yet. Link one from another
-              machine and it will show up here.
+              No other environments are linked to your AgentVela Connect account yet. Link one from
+              another machine and it will show up here.
             </T>
           </p>
         }

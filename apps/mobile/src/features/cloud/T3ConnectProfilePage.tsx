@@ -4,7 +4,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { MenuAction } from "@react-native-menu/menu";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { AGENTVELA_CONNECT_NAME, type EnvironmentId } from "@t3tools/contracts";
 import type { RelayClientEnvironmentRecord } from "@t3tools/contracts/relay";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useRef, useState } from "react";
@@ -49,7 +49,7 @@ function endpointLabel(
   resolve: MessageResolver,
 ): string {
   return environment.endpoint.providerKind === "t3_relay"
-    ? resolve(msg("Self-hosted relay"))
+    ? AGENTVELA_CONNECT_NAME
     : environment.endpoint.providerKind === "cloudflare_tunnel"
       ? resolve(msg("Managed tunnel"))
       : resolve(msg("Activity publishing only"));
@@ -60,7 +60,7 @@ function confirmDeregister(environment: RelayClientEnvironmentRecord, onConfirm:
     title: m(msg("Deregister server?")),
     message: m(
       msg(
-        "“{environment}” will be removed from this account. Relay access will be revoked while local connections on your devices remain unchanged.",
+        "“{environment}” will be removed from this account. AgentVela Connect access will be revoked while local connections on your devices remain unchanged.",
         { environment: environment.label },
       ),
     ),
@@ -96,7 +96,7 @@ export function T3ConnectProfilePage() {
 
   const handleSignOut = () => {
     Dialog.confirm({
-      title: gt("Sign out of Relay?"),
+      title: gt("Sign out of AgentVela Connect?"),
       message: gt("You can sign back in at any time."),
       confirmText: gt("Sign out"),
       destructive: true,
@@ -191,7 +191,7 @@ export function T3ConnectProfilePage() {
       }
     >
       {session.status === "signed_in" ? (
-        <ListSection title={gt("Relay account")}>
+        <ListSection title={gt("Account")}>
           <ProfileRow
             title={session.user.username}
             subtitle={`${session.relayUrl} · ${session.user.role === "admin" ? gt("Admin") : gt("Member")} · ${discovery.connectionState}`}
@@ -214,7 +214,7 @@ export function T3ConnectProfilePage() {
       >
         {environmentsState.error ? (
           <ProfileRow
-            title={gt("Could not load Relay environments")}
+            title={gt("Could not load {product} environments", { product: AGENTVELA_CONNECT_NAME })}
             subtitle={environmentsState.error}
             accessory={
               errorTraceId ? (
@@ -280,7 +280,9 @@ export function T3ConnectProfilePage() {
         ) : (
           <ProfileRow
             title={gt("No servers registered")}
-            subtitle={gt("Link a server from its local Settings to reach it through Relay.")}
+            subtitle={gt(
+              "Link a server from its local Settings to reach it through AgentVela Connect.",
+            )}
           />
         )}
       </ListSection>

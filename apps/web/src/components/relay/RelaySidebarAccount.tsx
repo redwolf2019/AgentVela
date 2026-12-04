@@ -21,7 +21,7 @@ export function RelaySidebarAccount() {
         <SidebarMenuButton onClick={() => openRelayAuthDialog()}>
           <LogInIcon />
           <span>
-            <T>Sign in to Relay</T>
+            <T>Sign in to AgentVela Connect</T>
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -56,7 +56,7 @@ export function RelaySidebarAvatar() {
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Sign out of Relay")}
+            aria-label={gt("Sign out of AgentVela Connect")}
             onClick={() => void logout()}
           >
             <LogOutIcon className="size-3.5" />

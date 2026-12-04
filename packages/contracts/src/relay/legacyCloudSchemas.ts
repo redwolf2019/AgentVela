@@ -43,22 +43,21 @@ export type EnvironmentConnectReachability = typeof EnvironmentConnectReachabili
  * Sections of docs/user/t3-connect-troubleshooting.md. Each is the GitHub anchor of a
  * heading there; the test fails when a heading is renamed without updating this list.
  */
-const T3_CONNECT_TROUBLESHOOTING_SECTIONS = [
+export const T3_CONNECT_TROUBLESHOOTING_SECTIONS = [
   "the-hosts-tunnel-is-offline",
-  "port-7844-is-blocked-on-the-host",
-  "the-tunnel-works-but-t3-code-does-not-answer",
-  "the-t3-connect-address-does-not-resolve-or-answer",
-  "this-device-cant-reach-t3-connect",
+  "the-tunnel-works-but-agentvela-does-not-answer",
   "sign-in-account-or-link-problems",
-  "the-clock-is-off",
-  "the-host-runs-an-older-t3-code",
-  "t3-connect-returned-an-error",
+  "common-agentvela-connect-errors",
 ] as const;
 export type T3ConnectTroubleshootingSection = (typeof T3_CONNECT_TROUBLESHOOTING_SECTIONS)[number];
 
-/** Clients, the CLI, and server logs link here as "More info". */
-export function t3ConnectTroubleshootingUrl(section: T3ConnectTroubleshootingSection): string {
-  return `https://github.com/redwolf2019/AgentVela/blob/main/docs/user/t3-connect-troubleshooting.md#${section}`;
+/** Clients, the CLI, and server logs link here as "More info". Null links to the top of the guide. */
+export function t3ConnectTroubleshootingUrl(
+  section: T3ConnectTroubleshootingSection | null,
+): string {
+  const url =
+    "https://github.com/redwolf2019/AgentVela/blob/main/docs/user/t3-connect-troubleshooting.md";
+  return section === null ? url : `${url}#${section}`;
 }
 
 export const EnvironmentCloudLinkStateResult = Schema.Struct({

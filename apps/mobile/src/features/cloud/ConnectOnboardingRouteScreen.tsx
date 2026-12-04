@@ -1,3 +1,4 @@
+import { AGENTVELA_CONNECT_NAME } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { AppBar } from "../../components/ui/AppBar";
 import { Button } from "../../components/ui/Button";
@@ -56,7 +57,7 @@ export function ConnectOnboardingRouteScreen() {
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <AppBar
-        title={gt("Set up Relay")}
+        title={gt("Set up {product}", { product: AGENTVELA_CONNECT_NAME })}
         onClose={handleClose}
         refresh={{
           accessibilityLabel: gt("Refresh environments"),
@@ -88,7 +89,7 @@ export function ConnectOnboardingRouteScreen() {
         ) : (
           <View collapsable={false} className="rounded-[24px] bg-grouped-card p-5">
             <Text className="text-sm leading-normal text-foreground-muted">
-              {gt("Sign in to your Relay account to connect your environments.")}
+              {gt("Sign in to your AgentVela Connect account to connect your environments.")}
             </Text>
           </View>
         )}

@@ -98,19 +98,19 @@ export const AUTH_SCOPE_OPTIONS: ReadonlyArray<{
   },
   {
     scope: AuthRelayReadScope,
-    title: msg("View relay"),
-    description: msg("Inspect managed relay connectivity."),
+    title: msg("View AgentVela Connect"),
+    description: msg("Check this environment's AgentVela Connect status."),
   },
   {
     scope: AuthRelayWriteScope,
-    title: msg("Manage relay"),
-    description: msg("Update relay preferences or unlink T3 Connect."),
+    title: msg("Manage AgentVela Connect"),
+    description: msg("Change AgentVela Connect settings or unlink this environment."),
   },
   {
     scope: AuthRelayConfigureScope,
-    title: msg("Configure relay (admin)"),
+    title: msg("Configure AgentVela Connect (admin)"),
     description: msg(
-      "Set up or replace T3 Connect, including its trusted pairing credential issuer.",
+      "Set up or replace the AgentVela Connect server, including its trusted pairing credential issuer.",
     ),
   },
 ];

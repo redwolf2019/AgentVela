@@ -3,6 +3,7 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
+  AGENTVELA_CONNECT_NAME,
   AuthRelayConfigureScope,
   AuthRelayWriteScope,
   type EnvironmentId,
@@ -270,7 +271,7 @@ export function SettingsNotificationsRouteScreen() {
           gt("Couldn't finish enabling notifications"),
           gt(
             "Notification access was granted, but this device could not be registered with {product}. Notifications will start once registration succeeds.",
-            { product: "T3 Connect" },
+            { product: AGENTVELA_CONNECT_NAME },
           ),
         );
       }
@@ -301,9 +302,9 @@ export function SettingsNotificationsRouteScreen() {
 
   const promptSignIn = () => {
     Dialog.alert(
-      gt("Sign in to {product}", { product: "T3 Connect" }),
+      gt("Sign in to {product}", { product: AGENTVELA_CONNECT_NAME }),
       gt("Live Activity updates require {product} so relay can deliver updates to this device.", {
-        product: "T3 Connect",
+        product: AGENTVELA_CONNECT_NAME,
       }),
       [
         { text: gt("Cancel"), style: "cancel" },
@@ -429,7 +430,7 @@ export function SettingsNotificationsRouteScreen() {
         gt("Couldn't finish enabling activity updates"),
         gt(
           "This device could not be registered with {product}, so activity updates won't appear yet. They'll start once registration succeeds.",
-          { product: "T3 Connect" },
+          { product: AGENTVELA_CONNECT_NAME },
         ),
       );
     }

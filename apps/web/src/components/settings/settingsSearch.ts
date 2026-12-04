@@ -1,7 +1,7 @@
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { AGENTVELA_CONNECT_NAME, type EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   sourceControlClients,
@@ -111,7 +111,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
-  "/settings/relay": msg("Relay"),
+  "/settings/relay": AGENTVELA_CONNECT_NAME,
   "/settings/access": msg("Sharing & access"),
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
@@ -1410,15 +1410,15 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "relay-server",
-    title: msg("Relay server"),
+    title: msg("AgentVela Connect server"),
     to: "/settings/relay",
     targetId: "relay-server",
-    searchTerms: [msg("self hosted relay url server endpoint address")],
+    searchTerms: [msg("agentvela connect self hosted relay url server endpoint address")],
     cloudOnly: true,
   },
   {
     id: "relay-account",
-    title: msg("Relay account"),
+    title: msg("AgentVela Connect account"),
     to: "/settings/relay",
     targetId: "relay-account",
     searchTerms: [msg("sign in register account username password invite")],
@@ -1434,7 +1434,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "relay-admin",
-    title: msg("Relay administration"),
+    title: msg("AgentVela Connect administration"),
     to: "/settings/relay",
     targetId: "relay-admin",
     searchTerms: [msg("admin users invites active tunnels kick telemetry")],
@@ -1443,10 +1443,10 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "t3-connect",
     localEnvironmentOnly: true,
-    title: msg("Self-hosted Relay"),
+    title: AGENTVELA_CONNECT_NAME,
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("self hosted relay tunnel other devices remote link")],
+    searchTerms: [msg("agentvela connect self hosted relay tunnel other devices remote link")],
     desktopOnly: true,
     cloudOnly: true,
   },

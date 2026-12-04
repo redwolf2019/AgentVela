@@ -69,7 +69,9 @@ function RelayServerUrlSection() {
     const saved = await setRelayUrlCmd(urlInput.trim() || null);
     if (saved._tag !== "Success") {
       setBusy(false);
-      setErrorMessage(formatAtomFailure(saved, gt("Invalid relay server URL."), resolve));
+      setErrorMessage(
+        formatAtomFailure(saved, gt("Invalid AgentVela Connect server URL."), resolve),
+      );
       return;
     }
     if (saved.value.relayUrl) {
@@ -82,7 +84,7 @@ function RelayServerUrlSection() {
       }
     } else {
       setBusy(false);
-      setStatusMessage(gt("Relay URL cleared."));
+      setStatusMessage(gt("AgentVela Connect server URL cleared."));
     }
   };
 
@@ -100,7 +102,7 @@ function RelayServerUrlSection() {
   return (
     <SettingsSection
       id="relay-server"
-      title={gt("Relay server")}
+      title={gt("Server")}
       headerAction={
         <Badge
           variant={
@@ -119,14 +121,14 @@ function RelayServerUrlSection() {
       <div className="space-y-3 p-4">
         <p className="text-xs text-muted-foreground">
           <T>
-            Enter the base URL of your self-hosted agent-vela-relay server. Public addresses require
-            https://; loopback, LAN, and Tailscale support http://.
+            Enter the base URL of your self-hosted AgentVela Connect server (agent-vela-relay).
+            Public addresses require https://; loopback, LAN, and Tailscale support http://.
           </T>
         </p>
         <form onSubmit={(event) => void handleSave(event)} className="flex flex-wrap gap-2">
           <div className="min-w-56 flex-1">
             <Input
-              aria-label={gt("Relay server URL")}
+              aria-label={gt("Server URL")}
               type="url"
               value={urlInput}
               placeholder={gt("https://relay.example.com")}
@@ -166,7 +168,7 @@ function RelayAccountSection() {
   const logoutCmd = useAtomCommand(selfHostedRelay.logout, { reportFailure: false });
 
   return (
-    <SettingsSection id="relay-account" title={gt("Relay account")}>
+    <SettingsSection id="relay-account" title={gt("Account")}>
       {session.status === "signed_in" ? (
         <SettingsRow
           title={session.user.username}
@@ -195,7 +197,7 @@ function RelayAccountSection() {
           description={
             urlState.relayUrl
               ? gt("Sign in or create an account on {relayUrl}.", { relayUrl: urlState.relayUrl })
-              : gt("Configure a relay server URL above, then sign in.")
+              : gt("Enter your AgentVela Connect server URL above, then sign in.")
           }
           control={
             <Button size="sm" onClick={() => openRelayAuthDialog()}>
@@ -250,7 +252,7 @@ function RelayDiscoveredEnvironmentsSection() {
 
   const handleUnlink = async (environmentId: EnvironmentId, label: string) => {
     const confirmed = await requestConfirmDialog(
-      gt("Unlink {label} from your Relay account?", { label }),
+      gt("Unlink {label} from your AgentVela Connect account?", { label }),
       { variant: "destructive" },
     );
     if (confirmed !== true) return;
@@ -282,8 +284,8 @@ function RelayDiscoveredEnvironmentsSection() {
       {discovered.length === 0 ? (
         <div className="p-4 text-xs text-muted-foreground">
           <T>
-            No environments are linked to this Relay account yet. Link a running host from Sharing &
-            access, or enroll a headless server below.
+            No environments are linked to your AgentVela Connect account yet. Link a running host
+            from Sharing & access, or enroll a headless server below.
           </T>
         </div>
       ) : (

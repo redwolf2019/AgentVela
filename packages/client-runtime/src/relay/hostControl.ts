@@ -91,11 +91,15 @@ function runHostRelayRequest<A, E>(
 
 export const readHostRelayStatus = Effect.fn("clientRuntime.relay.hostControl.readStatus")(
   function* (environmentId: EnvironmentId) {
-    return yield* runHostRelayRequest(environmentId, msg("Could not read host relay status."), {
-      method: "GET",
-      url: (urls) => urls.status(),
-      request: ({ client, headers }) => client.status({ headers }),
-    });
+    return yield* runHostRelayRequest(
+      environmentId,
+      msg("Could not read the host's AgentVela Connect status."),
+      {
+        method: "GET",
+        url: (urls) => urls.status(),
+        request: ({ client, headers }) => client.status({ headers }),
+      },
+    );
   },
 );
 
@@ -112,10 +116,10 @@ export const linkHostToRelay = Effect.fn("clientRuntime.relay.hostControl.link")
   const relayConfig = yield* RelayUrlConfig;
   const relayClient = yield* AgentVelaRelayClient;
   const relay = yield* relayConfig.requireCurrent.pipe(
-    Effect.mapError(mapRelayError(msg("No relay server URL is configured."))),
+    Effect.mapError(mapRelayError(msg("No AgentVela Connect server URL is configured."))),
   );
   const challenge = yield* relayClient.createLinkChallenge.pipe(
-    Effect.mapError(mapRelayError(msg("Could not request a relay link challenge."))),
+    Effect.mapError(mapRelayError(msg("Could not request an AgentVela Connect link challenge."))),
   );
   const proofResponse = yield* runHostRelayRequest(
     environmentId,
@@ -140,16 +144,22 @@ export const linkHostToRelay = Effect.fn("clientRuntime.relay.hostControl.link")
   }
   const linked = yield* relayClient
     .linkEnvironment({ proof: TrimmedNonEmptyString.make(proofResponse.proof) })
-    .pipe(Effect.mapError(mapRelayError(msg("Could not register environment with relay."))));
+    .pipe(
+      Effect.mapError(
+        mapRelayError(msg("Could not register the environment with AgentVela Connect.")),
+      ),
+    );
 
   if (linked.environmentId !== environmentId) {
     return yield* new HostRelayControlError(
-      translatableMessage(msg("Relay returned link credentials for a different environment.")),
+      translatableMessage(
+        msg("The AgentVela Connect server returned link credentials for a different environment."),
+      ),
     );
   }
   return yield* runHostRelayRequest(
     environmentId,
-    msg("Could not save relay configuration on host."),
+    msg("Could not save the AgentVela Connect settings on the host."),
     {
       method: "POST",
       url: (urls) => urls.config(),
@@ -172,7 +182,7 @@ export const linkHostToRelay = Effect.fn("clientRuntime.relay.hostControl.link")
 export const reconnectHostRelay = Effect.fn("clientRuntime.relay.hostControl.reconnect")(function* (
   environmentId: EnvironmentId,
 ) {
-  return yield* runHostRelayRequest(environmentId, msg("Could not reconnect host relay tunnel."), {
+  return yield* runHostRelayRequest(environmentId, msg("Could not reconnect the host's tunnel."), {
     method: "POST",
     url: (urls) => urls.reconnect(),
     request: ({ client, headers }) => client.reconnect({ headers }),
@@ -182,11 +192,15 @@ export const reconnectHostRelay = Effect.fn("clientRuntime.relay.hostControl.rec
 export const unlinkHostFromRelay = Effect.fn("clientRuntime.relay.hostControl.unlink")(function* (
   environmentId: EnvironmentId,
 ) {
-  yield* runHostRelayRequest(environmentId, msg("Could not unlink host from relay."), {
-    method: "POST",
-    url: (urls) => urls.unlink(),
-    request: ({ client, headers }) => client.unlink({ headers }),
-  });
+  yield* runHostRelayRequest(
+    environmentId,
+    msg("Could not unlink the host from AgentVela Connect."),
+    {
+      method: "POST",
+      url: (urls) => urls.unlink(),
+      request: ({ client, headers }) => client.unlink({ headers }),
+    },
+  );
   const session = yield* RelayAuthSession;
   if ((yield* SubscriptionRef.get(session.state)).status !== "signed_in") {
     return;
@@ -198,6 +212,10 @@ export const unlinkHostFromRelay = Effect.fn("clientRuntime.relay.hostControl.un
         error._tag === "RelayApiRequestError" && error.relayError?._tag === "RelayNotFoundError",
       () => Effect.void,
     ),
-    Effect.mapError(mapRelayError(msg("Unlinked on host, but relay did not confirm removal."))),
+    Effect.mapError(
+      mapRelayError(
+        msg("Unlinked on the host, but the AgentVela Connect server did not confirm the removal."),
+      ),
+    ),
   );
 });

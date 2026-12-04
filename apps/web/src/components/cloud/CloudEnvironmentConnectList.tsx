@@ -18,6 +18,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AGENTVELA_CONNECT_NAME,
   type EnvironmentId,
   resolveEnvironmentMachineKind,
   type ServerConfig,
@@ -387,19 +388,19 @@ export function CloudEnvironmentConnectRows({
       : gt("Not added");
     const statusText =
       unsupported && !savedEnvironment
-        ? `T3 Connect · ${notAdded} · ${gt("Client not supported")}`
+        ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Client not supported")}`
         : offlineReason !== null
           ? offlineReason
           : savedConnection
             ? savedConnection.statusText
             : availability === "online"
-              ? `T3 Connect · ${notAdded} · ${gt("Relay online")}`
+              ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Relay online")}`
               : availability === "offline"
-                ? `T3 Connect · ${notAdded} · ${gt("Relay offline")}`
+                ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Relay offline")}`
                 : availability === "checking"
-                  ? `T3 Connect · ${notAdded} · ${gt("Checking relay status…")}`
+                  ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Checking relay status…")}`
                   : (errorDisplayMessage(Option.getOrNull(error), m) ??
-                    `T3 Connect · ${notAdded} · ${gt("Relay status unavailable")}`);
+                    `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Relay status unavailable")}`);
     if (selection) {
       return (
         <label

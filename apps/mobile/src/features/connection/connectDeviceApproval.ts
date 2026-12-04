@@ -1,4 +1,8 @@
-import type { AuthClientMetadata, AuthPairingLink } from "@t3tools/contracts";
+import {
+  AGENTVELA_CONNECT_NAME,
+  type AuthClientMetadata,
+  type AuthPairingLink,
+} from "@t3tools/contracts";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
@@ -41,7 +45,7 @@ export function connectDeviceApprovalPrompts(input: {
           {
             device: describeConnectDevice(device),
             environment: input.environmentLabel,
-            product: "T3 Connect",
+            product: AGENTVELA_CONNECT_NAME,
             code: verificationCode,
           },
         ),

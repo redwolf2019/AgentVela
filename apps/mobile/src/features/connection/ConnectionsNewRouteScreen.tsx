@@ -11,7 +11,7 @@ import {
   useNavigation,
   type StaticScreenProps,
 } from "@react-navigation/native";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { AGENTVELA_CONNECT_NAME, type EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
@@ -408,7 +408,7 @@ function T3ConnectSection() {
   return (
     <View collapsable={false} className="gap-2">
       <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
-        <T>Or connect via Relay</T>
+        <T>Or connect via AgentVela Connect</T>
       </Text>
       {isSignedIn ? (
         <CloudEnvironmentRows
@@ -419,8 +419,10 @@ function T3ConnectSection() {
         />
       ) : (
         <ListRow
-          label={gt("Sign in to Relay")}
-          description={gt("Reach your machines from anywhere through your self-hosted Relay.")}
+          label={gt("Sign in to {product}", { product: AGENTVELA_CONNECT_NAME })}
+          description={gt(
+            "Reach your machines from anywhere through your self-hosted AgentVela Connect server.",
+          )}
           onPress={() => navigation.navigate("SettingsAuth")}
         />
       )}

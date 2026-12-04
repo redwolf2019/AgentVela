@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { useSelfHostedRelaySession } from "../../state/relay";
+import { AGENTVELA_CONNECT_NAME } from "@t3tools/contracts";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
@@ -121,7 +122,7 @@ function ConfiguredSettingsRouteScreen() {
         {
           id: "account",
           icon: "person.crop.circle",
-          label: gt("Relay"),
+          label: AGENTVELA_CONNECT_NAME,
           value: accountLabel,
           onPress: () => navigation.navigate("SettingsAuth"),
         },
