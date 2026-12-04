@@ -180,13 +180,16 @@ export function CloudEnvironmentConnectRows({
       toastManager.add({
         type: "success",
         title: savedWithoutRelay.has(environment.environmentId)
-          ? gt("T3 Connect route added")
+          ? gt("AgentVela Connect route added")
           : gt("Environment added"),
         description: savedWithoutRelay.has(environment.environmentId)
-          ? gt("{environment} falls back to T3 Connect when its other routes are unreachable.", {
-              environment: environment.label,
-            })
-          : gt("Connecting to {environment} through T3 Connect.", {
+          ? gt(
+              "{environment} falls back to AgentVela Connect when its other routes are unreachable.",
+              {
+                environment: environment.label,
+              },
+            )
+          : gt("Connecting to {environment} through AgentVela Connect.", {
               environment: environment.label,
             }),
       });
@@ -197,7 +200,7 @@ export function CloudEnvironmentConnectRows({
     }
     const cause = squashAtomCommandFailure(result);
     const message =
-      thrownErrorMessage(cause, m) ?? gt("Could not connect the T3 Connect environment.");
+      thrownErrorMessage(cause, m) ?? gt("Could not connect the AgentVela Connect environment.");
     const traceId = findErrorTraceId(cause);
     console.error("[t3-connect] Could not connect environment", { message, traceId, cause });
     toastManager.add({
@@ -321,7 +324,7 @@ export function CloudEnvironmentConnectRows({
       return (
         <div className={ITEM_ROW_CLASSNAME}>
           <p className="text-sm font-medium text-destructive">
-            <T>Could not load T3 Connect environments</T>
+            <T>Could not load AgentVela Connect environments</T>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">{discoveryProblem}</p>
           <Button
@@ -384,7 +387,7 @@ export function CloudEnvironmentConnectRows({
             ? "bg-warning"
             : "bg-muted-foreground/35";
     const notAdded = savedWithoutRelay.has(environment.environmentId)
-      ? gt("Saved without T3 Connect")
+      ? gt("Saved without AgentVela Connect")
       : gt("Not added");
     const statusText =
       unsupported && !savedEnvironment
@@ -394,13 +397,13 @@ export function CloudEnvironmentConnectRows({
           : savedConnection
             ? savedConnection.statusText
             : availability === "online"
-              ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Relay online")}`
+              ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Tunnel online")}`
               : availability === "offline"
-                ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Relay offline")}`
+                ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Tunnel offline")}`
                 : availability === "checking"
-                  ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Checking relay status…")}`
+                  ? `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Checking tunnel status…")}`
                   : (errorDisplayMessage(Option.getOrNull(error), m) ??
-                    `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Relay status unavailable")}`);
+                    `${AGENTVELA_CONNECT_NAME} · ${notAdded} · ${gt("Tunnel status unavailable")}`);
     if (selection) {
       return (
         <label
@@ -477,13 +480,13 @@ export function CloudEnvironmentConnectRows({
                       : savedConnection
                         ? savedConnection.statusText
                         : availability === "online"
-                          ? gt("Relay online")
+                          ? gt("Tunnel online")
                           : availability === "offline"
-                            ? gt("Relay offline")
+                            ? gt("Tunnel offline")
                             : availability === "checking"
-                              ? gt("Checking relay status")
+                              ? gt("Checking tunnel status")
                               : (errorDisplayMessage(Option.getOrNull(error), m) ??
-                                gt("Relay status unavailable"))
+                                gt("Tunnel status unavailable"))
                 }
               />
               <EnvironmentMachineIcon

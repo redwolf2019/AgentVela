@@ -58,7 +58,7 @@ export const reconcileUpRelayBeforeService = Effect.fn("cli.up.reconcileRelay")(
   const shouldRelink =
     !alreadyLinked || Option.isSome(flags.relayUrl) || Option.isSome(flags.relayToken);
   if (!shouldRelink) {
-    yield* Console.log("Self-hosted relay link already configured.");
+    yield* Console.log("AgentVela Connect link already configured.");
     return { targetEnabled: true, changed: false };
   }
 

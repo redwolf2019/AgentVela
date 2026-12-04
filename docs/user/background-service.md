@@ -20,7 +20,7 @@ Install the `agentvela` CLI first ([Command line](./install.md#command-line)), t
 
 ## Local network access
 
-New services bind to localhost only. Run `agentvela up --lan` (sets `T3CODE_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `agentvela up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `T3CODE_HOST` overrides `T3CODE_LAN`. Other devices can also reach it through your self-hosted relay.
+New services bind to localhost only. Run `agentvela up --lan` (sets `T3CODE_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `agentvela up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `T3CODE_HOST` overrides `T3CODE_LAN`. Other devices can also reach it through AgentVela Connect.
 
 ## Configure the service environment
 
@@ -40,7 +40,7 @@ T3CODE_HOST=127.0.0.1
 - **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `agentvela` path in `~/Library/LaunchAgents/io.github.redwolf2019.agentvela.service.plist`.
 - **Windows**: Runs windowless via Task Scheduler (`agentvela-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
 
-> Note: `agentvela up --relay` installs the service when you set up relay linking, but the two are managed separately. Unlinking from the relay (`agentvela relay unlink`) does not stop or uninstall the service.
+> Note: `agentvela up --relay` installs the service when you set up AgentVela Connect, but the two are managed separately. Unlinking from AgentVela Connect (`agentvela relay unlink`) does not stop or uninstall the service.
 
 ## Keep the server responsive under memory pressure (Linux)
 
@@ -64,7 +64,7 @@ Run `agentvela service status` on the host to see the log path and health checks
 | `service-disabled` / `service-stopped` | Check the log and `systemctl --user status agentvela.service`, then run `agentvela service install`.                                              |
 | `restart-pending`                      | Run `agentvela service restart` to switch to the newly installed version.                                                                         |
 
-For relay failures after linking, see [self-hosted relay troubleshooting](./t3-connect-troubleshooting.md).
+For AgentVela Connect failures after linking, see [AgentVela Connect troubleshooting](./t3-connect-troubleshooting.md).
 
 ## Reclaim database space
 

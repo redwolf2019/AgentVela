@@ -31,7 +31,7 @@ export const formatSetup = (setup: UpSetup, hints: UpHints): string => {
   const { service } = setup;
   if (service.otherBaseDir !== undefined) {
     return [
-      `  ${"Service".padEnd(15)}installed for another AgentVela home · ${service.otherBaseDir}`,
+      `  ${"Service".padEnd(19)}installed for another AgentVela home · ${service.otherBaseDir}`,
       "",
       `Pass \`${BootService.formatBootServiceBaseDirOption(service.otherBaseDir)}\` to manage it.`,
     ].join("\n");
@@ -48,7 +48,7 @@ export const formatSetup = (setup: UpSetup, hints: UpHints): string => {
     ...(setup.relay.linked
       ? [
           [
-            "Relay",
+            "AgentVela Connect",
             `on · ${setup.relay.endpointUrl ?? setup.relay.relayUrl ?? "self-hosted"}`,
           ] as const,
         ]
@@ -73,7 +73,7 @@ export const formatSetup = (setup: UpSetup, hints: UpHints): string => {
       : []),
   ];
   return [
-    ...rows.map(([label, value]) => `  ${label.padEnd(15)}${value}`),
+    ...rows.map(([label, value]) => `  ${label.padEnd(19)}${value}`),
     ...(notes.length === 0 ? [] : ["", ...notes]),
   ].join("\n");
 };
@@ -86,7 +86,7 @@ export const formatNextSteps = (
 ): string =>
   [
     ...(relayLinked
-      ? ["Open your self-hosted relay web UI on another device to access this machine."]
+      ? ["Open your AgentVela Connect server's web UI on another device to access this machine."]
       : []),
     ...(routes.lan ? [`Run \`${hints.pair}\`. Use the code on your other device.`] : []),
     ...(routes.lan || relayLinked

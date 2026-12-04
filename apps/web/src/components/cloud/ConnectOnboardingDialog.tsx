@@ -333,7 +333,7 @@ function PublishStep({
         <OnboardingToggleRow
           title={gt("Publish this environment")}
           description={gt(
-            "Make this environment available to your other devices through your self-hosted Relay.",
+            "Make this environment available to your other devices through your self-hosted AgentVela Connect server.",
           )}
           checked={exposeEnvironment}
           disabled={disabled}
@@ -343,7 +343,7 @@ function PublishStep({
           <OnboardingToggleRow
             title={gt("Require approval for new devices")}
             description={gt(
-              "Devices that sign in to your Relay account wait until someone already connected here approves them.",
+              "Devices that sign in to your AgentVela Connect account wait until someone already connected here approves them.",
             )}
             checked={requireDeviceApproval}
             disabled={disabled || requireDeviceApprovalLocked}

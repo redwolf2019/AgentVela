@@ -30,7 +30,7 @@ It supports **Claude Code**, **Codex**, **Cursor**, **OpenCode**, **Grok Build**
 - **Bring your own subscriptions.** AgentVela does not resell tokens—it drives the agent CLIs and accounts you are already signed in to.
 - **Multi-agent workspace.** Manage multiple coding agents in one place, switch models mid-thread, and hand off work between agents.
 - **Cross-platform architecture.** Built as a shared server powering Desktop (Electron), Web (React/Vite), and Mobile (React Native) clients over WebSockets.
-- **Self-hosted & remote ready.** Run agents on any machine and connect over your local network, SSH, Tailscale, or your own relay setup.
+- **Self-hosted & remote ready.** Run agents on any machine and connect over your local network, SSH, Tailscale, or your own AgentVela Connect server.
 - **Git built in.** Run threads in isolated Git worktrees, inspect diffs, and handle commits, pushes, and pull requests directly from the UI.
 - **Extensible via ACP & MCP.** Plug in any ACP-compatible agent or connect external agents and tools over MCP.
 - **Performance focused.** Designed for low-latency streaming, bounded wire payloads, and smooth rendering even under heavy agent output.
@@ -90,7 +90,7 @@ Other launch targets:
 
 - **Desktop (Electron):** `vp run dev:desktop`
 - **Share over Tailscale:** `vp run dev --share`
-- **Self-hosted relay:** run [`apps/relay`](./apps/relay) on a public Linux server (`t3 relay link` connects local hosts; see [Self-hosted relay setup](./docs/operations/02_connect-setup.md))
+- **AgentVela Connect:** run the self-hosted [`apps/relay`](./apps/relay) server on a public Linux machine (`agentvela relay link` connects local hosts; see [AgentVela Connect server setup](./docs/operations/02_connect-setup.md))
 - **Mobile (React Native):** see [apps/mobile/README.md](./apps/mobile/README.md)
 
 ### 4. Build local desktop packages (optional)
@@ -115,7 +115,7 @@ See the [development runbook](./docs/operations/00_development.md) for platform 
 - [Permission modes](./docs/user/permission-modes.md)
 - [Source control & worktrees](./docs/user/source-control.md)
 - [Remote access](./docs/user/remote-access.md)
-- [Self-hosted relay setup](./docs/operations/02_connect-setup.md)
+- [AgentVela Connect server setup](./docs/operations/02_connect-setup.md)
 - [Outside agents (MCP)](./docs/user/outside-agents.md)
 - [All docs](./docs/README.md)
 

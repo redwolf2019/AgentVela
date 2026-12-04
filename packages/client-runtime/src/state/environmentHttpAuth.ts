@@ -191,7 +191,9 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <
         if (remote === undefined || Option.isNone(remote)) {
           return yield* new RemoteEnvironmentAuthFetchError({
             ...translatableMessage(
-              msg("No relay authorization service is available for the environment request."),
+              msg(
+                "No AgentVela Connect authorization service is available for the environment request.",
+              ),
             ),
             cause: input.prepared.target._tag,
           });

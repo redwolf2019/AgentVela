@@ -87,7 +87,10 @@ export function resolveMcpGate(
   if (!input.thisMachine) {
     if (relay.status === "loading") return { kind: "checking" };
     if (relay.status === "failed")
-      return { kind: "error", message: resolve(msg("Could not reach T3 Connect.")) };
+      return {
+        kind: "error",
+        message: resolve(msg("Could not reach the AgentVela Connect server.")),
+      };
     if (endpoint === undefined) return { kind: "turn-on" };
   }
   const { reachability } = input;

@@ -60,7 +60,7 @@ export function useHostRelayStatus(environmentId: EnvironmentId | null) {
     const cause = Cause.squash(result.cause);
     error =
       (cause instanceof Error ? thrownErrorMessage(cause, resolve) : null) ??
-      gt("Could not read host relay status.");
+      gt("Could not read the host's AgentVela Connect status.");
   }
 
   return {

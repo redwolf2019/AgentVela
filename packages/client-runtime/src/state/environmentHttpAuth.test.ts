@@ -721,7 +721,8 @@ describe("authenticated environment HTTP requests", () => {
 
       expect(error).toMatchObject({
         _tag: "RemoteEnvironmentAuthFetchError",
-        message: "No relay authorization service is available for the environment request.",
+        message:
+          "No AgentVela Connect authorization service is available for the environment request.",
       });
       expect(harness.calls).toEqual([]);
     }),

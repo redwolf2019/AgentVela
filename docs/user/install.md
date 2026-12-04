@@ -39,7 +39,7 @@ Open the pairing URL printed in the terminal to authenticate your browser sessio
 
 ## Command line
 
-Once built or installed locally, the `agentvela` command manages the local server, relay linking, and background service:
+Once built or installed locally, the `agentvela` command manages the local server, AgentVela Connect, and background service:
 
 | Task                                  | Command                                                                        |
 | ------------------------------------- | ------------------------------------------------------------------------------ |
@@ -78,7 +78,7 @@ Drag one or more folders from Finder, Explorer, or your file manager onto the si
 
 ## Mobile app
 
-The React Native mobile client connects to an AgentVela server over LAN, Tailscale, or a [self-hosted relay](./remote-access.md).
+The React Native mobile client connects to an AgentVela server over LAN, Tailscale, or [AgentVela Connect](./remote-access.md).
 
 Install the signed Android APK (`AgentVela-<version>-android-arm64-v8a.apk`) from [`redwolf2019/AgentVela` GitHub Releases](https://github.com/redwolf2019/AgentVela/releases/latest) and update in-app via **Settings → About → Updates** (or build iOS/Android from source using [apps/mobile/README.md](../../apps/mobile/README.md)).
 

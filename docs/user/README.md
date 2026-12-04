@@ -28,7 +28,7 @@ AgentVela is an open-source control plane for coding agents. It gives the coding
 1. **Install AgentVela** on the machine where your agents will run ([Install AgentVela](./install.md)).
 2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Providers** (for example, `claude auth login` or `codex login`).
 3. **Open or clone a project** and start a thread ([Working with threads](./thread-sidebar.md)).
-4. **Optional — connect your phone or another computer**: Run `agentvela up` on the host or enable relay linking in **Settings → Sharing & access** ([Remote access](./remote-access.md)).
+4. **Optional — connect your phone or another computer**: Run `agentvela up` on the host or turn on AgentVela Connect in **Settings → Sharing & access** ([Remote access](./remote-access.md)).
 
 ---
 
@@ -93,8 +93,8 @@ AgentVela is an open-source control plane for coding agents. It gives the coding
 
 ### Remote, mobile & integrations
 
-- [Remote access](./remote-access.md) — Self-hosted relay, LAN/Tailscale pairing, desktop SSH, multi-route failover, load balancing, and linked environments.
-- [Self-hosted relay troubleshooting](./t3-connect-troubleshooting.md) — Diagnosing relay connection, tunnel, and sign-in errors.
+- [Remote access](./remote-access.md) — AgentVela Connect, LAN/Tailscale pairing, desktop SSH, multi-route failover, load balancing, and linked environments.
+- [AgentVela Connect troubleshooting](./t3-connect-troubleshooting.md) — Diagnosing AgentVela Connect connection, tunnel, and sign-in errors.
 - [Mobile notifications](./mobile-notifications.md) — What updates live while connected (remote push is not active in AgentVela).
 - [Guest links](./guest-links.md) — Sharing a live thread with a teammate in their browser (no account needed).
 - [Outside agents](./outside-agents.md) — Connecting Claude Code, Codex, ChatGPT, or bots to AgentVela over MCP, plus `agentvela thread` host scripting.

@@ -11,8 +11,8 @@ See [Install](./install.md#command-line) for building `agentvela` from source an
 | `agentvela [path]` / `agentvela start` | Start a foreground server and open the web app (optionally in a project directory).                                                   |
 | `agentvela serve`                      | Start the server without opening a browser (`--lan`, `--tailscale-serve`, `--host`, `--port`, `--base-dir`).                          |
 | `agentvela app [path]`                 | Open a directory as a project/thread in the running desktop app.                                                                      |
-| `agentvela up`                         | Interactive setup for remote access (self-hosted relay and/or LAN) plus background service (`--relay`, `--lan`, `--no-lan`, `--yes`). |
-| `agentvela relay`                      | Manage the self-hosted relay link (`login`, `logout`, `link`, `unlink`, `status`).                                                    |
+| `agentvela up`                         | Interactive setup for remote access (AgentVela Connect and/or LAN) plus background service (`--relay`, `--lan`, `--no-lan`, `--yes`). |
+| `agentvela relay`                      | Manage the AgentVela Connect link (`login`, `logout`, `link`, `unlink`, `status`).                                                    |
 | `agentvela status`                     | Show how other devices can reach this host (`--json`).                                                                                |
 | `agentvela pair`                       | Generate a one-time pairing URL / QR code (`--tailscale`, `--scope <scope>`).                                                         |
 
@@ -34,12 +34,12 @@ See [Install](./install.md#command-line) for building `agentvela` from source an
 
 ## Environments, auth, themes, and policy
 
-| Command                 | Description                                                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agentvela environment` | Link or manage peer environments (`agentvela environment link <addr> --pairing-code <code> --access <mode>`, `--from <file>`).                    |
-| `agentvela auth`        | Manage pairing codes, sessions, and relay device approvals (`pairing create`, `session list/revoke/issue`, `connect-device list/approve/revoke`). |
-| `agentvela theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                               |
-| `agentvela policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).         |
+| Command                 | Description                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentvela environment` | Link or manage peer environments (`agentvela environment link <addr> --pairing-code <code> --access <mode>`, `--from <file>`).                                |
+| `agentvela auth`        | Manage pairing codes, sessions, and AgentVela Connect device approvals (`pairing create`, `session list/revoke/issue`, `connect-device list/approve/revoke`). |
+| `agentvela theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                                           |
+| `agentvela policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).                     |
 
 ## Diagnostics and maintenance
 

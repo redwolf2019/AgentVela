@@ -554,7 +554,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Guest links"),
     to: "/settings/labs",
     scope: "environment",
-    searchTerms: [msg("beta share guest invite link teammate watch t3 connect tunnel")],
+    searchTerms: [msg("beta share guest invite link teammate watch agentvela connect tunnel")],
   },
   {
     id: "linked-environments-beta",
@@ -1463,7 +1463,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Require approval for new devices"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("relay devices approve deny trust revoke pairing code security account")],
+    searchTerms: [
+      msg(
+        "agentvela connect relay devices approve deny trust revoke pairing code security account",
+      ),
+    ],
     cloudOnly: true,
     managedTunnelOnly: true,
   },
@@ -1498,7 +1502,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "remote-environments",
     title: msg("Environments"),
     to: "/settings/connections",
-    searchTerms: [msg("add pair backend host code ssh config agent tunnel saved t3 connect")],
+    searchTerms: [
+      msg("add pair backend host code ssh config agent tunnel saved agentvela connect"),
+    ],
   },
   {
     id: "load-balancing",

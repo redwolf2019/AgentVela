@@ -8,10 +8,11 @@ import {
 import type { HostRelayStatus } from "@t3tools/contracts/agentVelaRelay";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { RelayHostControl } from "@t3tools/client-runtime/relay";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
@@ -61,10 +62,10 @@ export function hostRelayStatusToCloudLinkState(
                   reason:
                     status.tunnel.lastError ??
                     (status.tunnel.state === "connecting"
-                      ? "Relay tunnel is connecting."
-                      : "Relay tunnel is disconnected."),
+                      ? m(msg("The tunnel is connecting."))
+                      : m(msg("The tunnel is disconnected."))),
                   hint: null,
-                  fix: "Reconnect the host relay tunnel or check network reachability.",
+                  fix: m(msg("Reconnect the host's tunnel or check network reachability.")),
                 },
         }
       : {}),
@@ -119,7 +120,7 @@ export function useCloudLinkState(environmentId: EnvironmentId | null) {
     const cause = Cause.squash(result.cause);
     error =
       (cause instanceof Error ? thrownErrorMessage(cause, resolve) : null) ??
-      gt("Could not read Relay link state.");
+      gt("Could not read the AgentVela Connect link state.");
   }
 
   return {

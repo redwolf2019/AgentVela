@@ -100,12 +100,12 @@ Key constraints:
 
 When `maxRuntimeMode` is set, users cannot modify provider launch settings (`binaryPath`, `launchArgs`, config home, or env vars)—pin required values (including absolute `binaryPath`s so user `PATH` entries can't shadow them) in `providers.instances`. Leave `acpRegistry` out of `allowedDrivers` if you don't want users adding arbitrary ACP Registry agents.
 
-### Clients and self-hosted relay
+### Clients and AgentVela Connect
 
 `clients` allows any subset of `desktop`, `local-browser`, and `remote` (keep `desktop` on desktop machines).
 
-- Omitting `remote` restricts the server to loopback, revokes paired devices, disables LAN/Tailscale Serve/relay linking, and refuses startup if a Tailscale Serve route still forwards to AgentVela (or if a legacy service has LAN enabled—run `agentvela up --no-lan`).
-- Set `"connect": false` to turn off relay linking while allowing LAN/Tailscale remote access.
+- Omitting `remote` restricts the server to loopback, revokes paired devices, disables LAN/Tailscale Serve/AgentVela Connect, and refuses startup if a Tailscale Serve route still forwards to AgentVela (or if a legacy service has LAN enabled—run `agentvela up --no-lan`).
+- Set `"connect": false` to turn off AgentVela Connect while allowing LAN/Tailscale remote access.
 
 ### Other capabilities
 
@@ -113,7 +113,7 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 - `browserCookieImport: false`: Disables importing cookies from other browsers.
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
 - `worktreeLayoutCommands: false`: Disables `t3.json` `worktreeLayout` `create`/`remove` commands.
-- `telemetry`: Accepted as a compatibility key only; built-in product analytics and relay connection trace reporting are disabled in this build.
+- `telemetry`: Accepted as a compatibility key only; built-in product analytics and AgentVela Connect connection trace reporting are disabled in this build.
 
 ### Providers
 

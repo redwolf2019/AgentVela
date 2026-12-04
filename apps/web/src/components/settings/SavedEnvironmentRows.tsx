@@ -509,7 +509,7 @@ export function LocalEnvironmentMcpUrlRow({ entry }: { readonly entry: Connectio
             })
           : tunnelMcpUrl !== null && tunnelState !== undefined
             ? gt(
-                "Relay tunnel is unreachable right now, so a hosted agent can use this URL after the tunnel recovers: {url}",
+                "The AgentVela Connect tunnel is unreachable right now, so a hosted agent can use this URL after the tunnel recovers: {url}",
                 { url: mcpUrl },
               )
             : tunnelMcpUrl !== null
@@ -565,7 +565,7 @@ function EmptyRemoteEnvironments({ cloudEnabled = true }: { readonly cloudEnable
         <EmptyDescription>
           {cloudEnabled
             ? gt(
-                "Click “Add environment” to pair another environment, or connect one from T3 Connect.",
+                "Click “Add environment” to pair another environment, or connect one from AgentVela Connect.",
               )
             : gt("Click “Add environment” to pair another environment.")}
         </EmptyDescription>

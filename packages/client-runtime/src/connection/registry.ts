@@ -1071,7 +1071,7 @@ export const make = Effect.gen(function* () {
         if (hasRelayRoute(entry)) {
           return yield* new ConnectionBlockedError({
             reason: "unsupported",
-            ...translatableDetail(msg("Relay environments cannot be renamed here.")),
+            ...translatableDetail(msg("AgentVela Connect environments cannot be renamed here.")),
           });
         }
         const routes = connectionRoutes(entry);

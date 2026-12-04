@@ -22,7 +22,7 @@ Your agents run wherever the AgentVela server runs: a desktop, home workstation,
 
 ## How do I use AgentVela on my phone?
 
-Build the React Native client from source using [apps/mobile/README.md](../../apps/mobile/README.md), then connect it to your server via a LAN/Tailscale pairing link or your self-hosted relay. The phone acts as a remote client; your host machine runs the agents and must stay online. [Mobile setup](./install.md#mobile-app) · [Remote access](./remote-access.md)
+Build the React Native client from source using [apps/mobile/README.md](../../apps/mobile/README.md), then connect it to your server via a LAN/Tailscale pairing link or AgentVela Connect. The phone acts as a remote client; your host machine runs the agents and must stay online. [Mobile setup](./install.md#mobile-app) · [Remote access](./remote-access.md)
 
 ## Can I add a bunch of accounts for one provider?
 
@@ -34,7 +34,7 @@ Yes. Add another provider instance in **Settings → Providers** with its own en
 
 ## Does my code go to third-party servers?
 
-No. Your code, prompts, and repository data stay on your host machine and are sent only to the AI provider endpoints you configure. When using the self-hosted relay, traffic travels over your own `agent-vela-relay` server. AgentVela includes no built-in product analytics, telemetry, or crash reporting.
+No. Your code, prompts, and repository data stay on your host machine and are sent only to the AI provider endpoints you configure. When using AgentVela Connect, traffic travels over your own AgentVela Connect server (`agent-vela-relay`). AgentVela includes no built-in product analytics, telemetry, or crash reporting.
 
 ## Worktrees are eating my disk. How do I clean them up?
 

@@ -2,28 +2,28 @@
 
 Drive AgentVela from your phone, browser, or another desktop app while your agents run on a host computer or server. The host must stay awake and running while you work.
 
-## Self-hosted relay (recommended)
+## AgentVela Connect (recommended)
 
-A self-hosted [`agent-vela-relay`](../operations/02_connect-setup.md) links your host to your other devices without router port forwarding or third-party cloud accounts.
+AgentVela Connect runs on your own [`agent-vela-relay`](../operations/02_connect-setup.md) server and links your host to your other devices without router port forwarding or third-party cloud accounts.
 
-- **Desktop host**: Open **Settings → Sharing & access**, enter your Relay URL (such as `https://relay.example.com`), sign in, and enable relay linking for that environment (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access).
-- **CLI / headless host**: Run `agentvela up` and choose the relay (or `agentvela up --relay` non-interactively; `agentvela relay link --url <relay-url> --token <enroll-token>` links headlessly with a one-time enrollment token minted in Web or Desktop Settings). Check status with `agentvela relay status` or `agentvela status [--json]`.
-- **Other devices**: Configure the same Relay URL, sign in to the same relay user account, and pick the environment. In a hosted web UI served by `agent-vela-relay`, signing in lists compatible machines linked to your account automatically.
+- **Desktop host**: Open **Settings → Sharing & access**, enter your AgentVela Connect server URL (such as `https://relay.example.com`), sign in, and turn on AgentVela Connect for that environment (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access).
+- **CLI / headless host**: Run `agentvela up` and choose AgentVela Connect (or `agentvela up --relay` non-interactively; `agentvela relay link --url <relay-url> --token <enroll-token>` links headlessly with a one-time enrollment token minted in Web or Desktop Settings). Check status with `agentvela relay status` or `agentvela status [--json]`.
+- **Other devices**: Configure the same server URL, sign in to the same AgentVela Connect account, and pick the environment. In a hosted web UI served by `agent-vela-relay`, signing in lists compatible machines linked to your account automatically.
 
 ### Approve new devices
 
-By default, any device signed into your relay user account can connect. Turn on **Require approval for new devices** in **Settings → Sharing & access** on the host so new devices must present a short code (valid 10 minutes) that you approve from an existing device or via `agentvela auth connect-device approve <code>`. Revoke devices in **Settings → Sharing & access** or with `agentvela auth connect-device revoke <code>`.
+By default, any device signed in to your AgentVela Connect account can connect. Turn on **Require approval for new devices** in **Settings → Sharing & access** on the host so new devices must present a short code (valid 10 minutes) that you approve from an existing device or via `agentvela auth connect-device approve <code>`. Revoke devices in **Settings → Sharing & access** or with `agentvela auth connect-device revoke <code>`.
 
 ## Pair over a LAN or private network
 
 - **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts desktop) and create a one-time pairing link.
 - **CLI host**: Run `agentvela up --lan` (background service) or `agentvela serve --lan` (foreground), then run `agentvela pair` to generate a QR code / pairing URL (`agentvela://pair` opens directly in the desktop app).
-- **Hosted web UI**: When `serve_web_ui = true` on `agent-vela-relay`, your relay URL serves the web client over HTTPS. Any hosted web client requires an HTTPS endpoint (self-hosted relay or Tailscale HTTPS). For plain HTTP on a LAN, open the direct pairing URL in a local browser or pair from the desktop/mobile app. For custom CAs on Android, install the CA certificate in Android security settings.
+- **Hosted web UI**: When `serve_web_ui = true` on `agent-vela-relay`, your AgentVela Connect server URL serves the web client over HTTPS. Any hosted web client requires an HTTPS endpoint (AgentVela Connect or Tailscale HTTPS). For plain HTTP on a LAN, open the direct pairing URL in a local browser or pair from the desktop/mobile app. For custom CAs on Android, install the CA certificate in Android security settings.
 - **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair.
 
 ### Reach one machine several ways
 
-A host can have multiple routes (LAN, Tailscale, VPN, public URL, SSH, self-hosted relay). AgentVela automatically learns LAN and Tailscale routes when network access is enabled, connects over the fastest working route, and switches back to higher-priority routes when you return home. Reorder or add routes in **Settings → Environments** (**Add route**).
+A host can have multiple routes (LAN, Tailscale, VPN, public URL, SSH, AgentVela Connect). AgentVela automatically learns LAN and Tailscale routes when network access is enabled, connects over the fastest working route, and switches back to higher-priority routes when you return home. Reorder or add routes in **Settings → Environments** (**Add route**).
 
 ### Tailscale HTTPS
 
@@ -85,7 +85,7 @@ Open a delegated task or thread link on a linked machine to follow it live (read
 Manage pairing links and active client sessions in **Settings → Sharing & access** or via `agentvela auth --help`.
 
 - **Scoped tokens**: Pass `--scope <scope>` (repeatable) to `agentvela pair`, `agentvela auth pairing create`, or `agentvela auth session issue` to restrict permissions (e.g. `orchestration:read`, `source-control:write`, `filesystem:read`, `filesystem:write`, `terminal:operate`, `relay:configure`). Re-pair with a fresh link to change an existing client's scopes.
-- **Remove a host from your relay**: Disable relay linking in **Settings → Sharing & access** on the host, or run `agentvela relay unlink` (and `agentvela relay logout` to clear the saved relay login).
+- **Remove a host from AgentVela Connect**: Turn off AgentVela Connect in **Settings → Sharing & access** on the host, or run `agentvela relay unlink` (and `agentvela relay logout` to clear the saved AgentVela Connect login).
 - Treat pairing URLs and codes as passwords—never paste them into logs or screenshots.
 
 ## Desktop app as a remote only
@@ -94,4 +94,4 @@ Switch off **Settings → Environments → Local environment** in the desktop ap
 
 ## Troubleshooting
 
-See [Self-hosted relay troubleshooting](./t3-connect-troubleshooting.md) for step-by-step connection diagnostics, and [Outside agents](./outside-agents.md) for MCP connections.
+See [AgentVela Connect troubleshooting](./t3-connect-troubleshooting.md) for step-by-step connection diagnostics, and [Outside agents](./outside-agents.md) for MCP connections.

@@ -55,7 +55,7 @@ export function useManagedRelayEnvironments() {
     const cause = Cause.squash(result.cause);
     error =
       (cause instanceof Error ? thrownErrorMessage(cause, resolve) : null) ??
-      gt("Could not load Relay environments.");
+      gt("Could not load AgentVela Connect environments.");
     errorTraceId = findErrorTraceId(cause);
   }
 

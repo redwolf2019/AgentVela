@@ -31,7 +31,7 @@ describe("mapManagedRelayError", () => {
     );
     expect(mapped).toMatchObject({
       reason: "timeout",
-      detail: "Relay timed out while contacting the environment endpoint.",
+      detail: "The AgentVela Connect server timed out waiting for the environment to respond.",
       traceId: "trace-server-timeout",
     });
   });
@@ -86,7 +86,7 @@ describe("mapManagedRelayError", () => {
     expect(mapped).toMatchObject({
       _tag: "ConnectionBlockedError",
       reason: "authentication",
-      detail: `Relay rejected the DPoP proof. ${DPOP_UNKNOWN_HINT}`,
+      detail: `The AgentVela Connect server rejected the DPoP proof. ${DPOP_UNKNOWN_HINT}`,
       traceId: "trace-1",
     });
   });

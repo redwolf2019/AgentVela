@@ -32,6 +32,6 @@ export const linkEnvironmentToCloudWithPreference = Effect.fn(
   "linkEnvironment.linkEnvironmentToCloudWithPreference",
 )(function* (_input: { readonly clerkToken: string; readonly liveActivitiesEnabled: boolean }) {
   return yield* new CloudEnvironmentLinkError({
-    message: m(msg("Live Activities are not supported with a self-hosted relay.")),
+    message: m(msg("Live Activities are not supported with AgentVela Connect.")),
   });
 });

@@ -30,7 +30,7 @@ AgentVela 通过统一的 Node WebSocket 控制平面驱动本地与远程的各
 - **自带订阅，不转售 Token。** 直接复用你本机已登录的 Agent CLI 与账号订阅，无额外加价。
 - **多 Agent 统一工作台。** 在同一界面管理多个编程智能体，支持会话中途切换模型以及跨 Agent 交接任务。
 - **多端协同架构。** 单一服务端驱动 Desktop（Electron）、Web（React/Vite）与 Mobile（React Native），多端状态实时同步。
-- **自托管与远程就绪。** 可在任意主机运行 Agent，通过局域网、SSH、Tailscale 或自建中继远程接入。
+- **自托管与远程就绪。** 可在任意主机运行 Agent，通过局域网、SSH、Tailscale 或自建的 AgentVela Connect 服务器远程接入。
 - **内置 Git 工作流。** 每个会话支持独立 Git Worktree，界面内即可查看 Diff、提交、推送并创建 Pull Request。
 - **开放扩展（ACP & MCP）。** 原生支持接入任意 ACP Agent，并可通过 MCP 与外部智能体及工具协同。
 - **极致性能导向。** 注重低延迟流式传输、受控的通信负载与流畅的界面渲染。
@@ -90,7 +90,7 @@ vp run dev
 
 - **桌面端（Electron）**：`vp run dev:desktop`
 - **通过 Tailscale 远程共享**：`vp run dev --share`
-- **自建公网中继**：在 Linux 服务器部署 [`apps/relay`](./apps/relay)，本地主机执行 `t3 relay link` 即可加密回连管理，详见 [自建中继部署手册](./docs/operations/02_connect-setup.md)
+- **AgentVela Connect**：在公网 Linux 服务器上部署自建的 [`apps/relay`](./apps/relay)，本地主机执行 `agentvela relay link` 即可通过加密隧道回连，详见 [AgentVela Connect 服务器部署手册](./docs/operations/02_connect-setup.md)
 - **移动端（React Native）**：参考 [apps/mobile/README.md](./apps/mobile/README.md)
 
 ### 4. 本地打包桌面安装包（可选）
@@ -115,7 +115,7 @@ vp run dist:desktop:win    # Windows NSIS
 - [权限模式说明](./docs/user/permission-modes.md)
 - [源码管理与 Git Worktree](./docs/user/source-control.md)
 - [远程访问指南](./docs/user/remote-access.md)
-- [自建中继部署手册](./docs/operations/02_connect-setup.md)
+- [AgentVela Connect 服务器部署手册](./docs/operations/02_connect-setup.md)
 - [外部 Agent 接入（MCP）](./docs/user/outside-agents.md)
 - [全部文档目录](./docs/README.md)
 

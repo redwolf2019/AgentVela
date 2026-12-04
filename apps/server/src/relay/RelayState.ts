@@ -112,14 +112,15 @@ export const saveRelayLinkConfig = Effect.fn("relayState.saveLinkConfig")(functi
   if (normalizedUrl === null) {
     return yield* new RelayStateValidationError({
       field: "relayUrl",
-      message: "Relay URL must use https://, or http:// on loopback, RFC1918 LAN, or Tailscale.",
+      message:
+        "AgentVela Connect server URL must use https://, or http:// on loopback, RFC1918 LAN, or Tailscale.",
     });
   }
   const normalizedMintKey = normalizeRelayMintPublicKeyPem(input.relayMintPublicKey);
   if (normalizedMintKey === null) {
     return yield* new RelayStateValidationError({
       field: "relayMintPublicKey",
-      message: "Relay mint public key must be a valid Ed25519 SPKI PEM key.",
+      message: "AgentVela Connect mint public key must be a valid Ed25519 SPKI PEM key.",
     });
   }
   const now = yield* DateTime.now;
@@ -180,7 +181,8 @@ export const saveRelayCliSession = Effect.fn("relayState.saveCliSession")(functi
   if (normalizedUrl === null) {
     return yield* new RelayStateValidationError({
       field: "relayUrl",
-      message: "Relay URL must use https://, or http:// on loopback, RFC1918 LAN, or Tailscale.",
+      message:
+        "AgentVela Connect server URL must use https://, or http:// on loopback, RFC1918 LAN, or Tailscale.",
     });
   }
   const normalized: StoredRelayCliSession = {

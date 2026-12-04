@@ -47,7 +47,7 @@ export function RemoveT3ConnectEnvironmentDialog({
         void navigate({ to: "/settings/relay" });
       }}
     >
-      <T>Relay settings</T>
+      <T>AgentVela Connect settings</T>
     </InlineButton>
   );
 
@@ -71,14 +71,14 @@ export function RemoveT3ConnectEnvironmentDialog({
           <AlertDialogDescription>
             {shown.registration === "registered" ? (
               <T>
-                It stays registered on your Relay server. Unlink it in <Var>{accountPageLink}</Var>{" "}
-                to deregister it.
+                It stays registered on your AgentVela Connect server. Unlink it in{" "}
+                <Var>{accountPageLink}</Var> to deregister it.
               </T>
             ) : shown.registration === "unregistered" ? (
-              gt("It's no longer registered on your Relay account.")
+              gt("It's no longer registered on your AgentVela Connect account.")
             ) : (
               <T>
-                This doesn't change your Relay account. To deregister it there, open{" "}
+                This doesn't change your AgentVela Connect account. To deregister it there, open{" "}
                 <Var>{accountPageLink}</Var>.
               </T>
             )}

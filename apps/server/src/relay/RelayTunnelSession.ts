@@ -122,7 +122,7 @@ export class RelayTunnelSession {
 
     this.handshakeTimer = setTimeout(() => {
       if (this.phase !== "active" && this.phase !== "closed") {
-        this.lastError = "Relay tunnel handshake timed out";
+        this.lastError = "Tunnel handshake timed out";
         this.ws.terminate();
       }
     }, HANDSHAKE_TIMEOUT_MS);
@@ -385,7 +385,7 @@ export class RelayTunnelSession {
       if (this.phase !== "active") return;
       const nowMs = Date.now();
       if (nowMs - this.lastActivityMs > this.negotiated.heartbeatTimeoutMs) {
-        this.lastError = "Relay tunnel heartbeat timed out";
+        this.lastError = "Tunnel heartbeat timed out";
         this.closeSocket(1001, "Heartbeat timed out");
         return;
       }

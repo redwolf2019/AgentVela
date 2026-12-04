@@ -1539,7 +1539,7 @@ function ConnectionsSettingsContent({
                         "Let your other devices connect to AgentVela over the network. Pair devices to give them access. AgentVela will restart.",
                       )
                     : gt(
-                        "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. AgentVela will restart.",
+                        "Devices connected over your local network will disconnect. Existing tunnels, such as AgentVela Connect or Tailscale HTTPS, keep working. AgentVela will restart.",
                       )}
                 </AlertDialogDescription>
               </AlertDialogHeader>

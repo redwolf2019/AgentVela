@@ -38,7 +38,8 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
   const [operationError, setOperationError] = useState<string | null>(null);
 
   const reportUpdateFailure = (cause: unknown, reason?: string) => {
-    const message = thrownErrorMessage(cause, m) ?? m(msg("Could not update Relay access."));
+    const message =
+      thrownErrorMessage(cause, m) ?? m(msg("Could not update AgentVela Connect access."));
     const traceId = findErrorTraceId(cause);
     console.error("[relay] Could not update Relay access", { message, traceId, cause });
     setOperationError(
@@ -47,7 +48,7 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: m(msg("Could not update Relay access")),
+        title: m(msg("Could not update AgentVela Connect access")),
         description: reason ?? message,
         ...(traceId
           ? {
@@ -81,7 +82,9 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
       !readEnvironmentScope(environmentId, AuthRelayWriteScope)
     ) {
       reportUpdateFailure(
-        new Error(m(msg("This connection needs permission to view and manage Relay settings."))),
+        new Error(
+          m(msg("This connection needs permission to view and manage AgentVela Connect settings.")),
+        ),
       );
       return false;
     }
@@ -101,13 +104,15 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
     }
 
     if (!isSignedIn) {
-      reportUpdateFailure(new Error(m(msg("Sign in to your Relay server before linking."))));
+      reportUpdateFailure(new Error(m(msg("Sign in to AgentVela Connect before linking."))));
       return false;
     }
 
     if (!readEnvironmentCanConfigureRelay(environmentId)) {
       reportUpdateFailure(
-        new Error(m(msg("This connection needs permission to configure Relay access."))),
+        new Error(
+          m(msg("This connection needs permission to configure AgentVela Connect access.")),
+        ),
       );
       return false;
     }

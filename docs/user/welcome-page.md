@@ -4,7 +4,7 @@ The Welcome page runs on a fresh local installation to help you verify an agent,
 
 - Reopen it anytime from **Settings → About → Welcome page → Open**.
 - To import more projects later, open **Settings → Projects → Import projects and their threads**. It scans the environment shown there and opens the full project list; pick another environment in Settings to import from it.
-- A hosted web UI (`agent-vela-relay` with `serve_web_ui = true`) skips this page: signing in with your relay account shows environments linked to your account.
+- A hosted web UI (`agent-vela-relay` with `serve_web_ui = true`) skips this page: signing in with your AgentVela Connect account shows environments linked to your account.
 
 ## Agents
 
@@ -20,7 +20,7 @@ Click **Start** once at least one agent is ready, or **Start without an agent** 
 
 ## Phone
 
-If you build and install the mobile app from source, connect it via **Settings → Sharing & access** using a pairing link or QR code, or sign in to the same self-hosted relay URL (`agentvela relay link` on the host) under **Settings → Environments**.
+If you build and install the mobile app from source, connect it via **Settings → Sharing & access** using a pairing link or QR code, or sign in to the same AgentVela Connect server (`agentvela relay link` on the host) under **Settings → Environments**.
 
 ## Projects and conversation import
 

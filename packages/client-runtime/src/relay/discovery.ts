@@ -77,7 +77,9 @@ function validateStatus(
     return Effect.fail(
       new ConnectionBlockedError({
         reason: "configuration",
-        ...translatableDetail(msg("Relay returned status for a different environment.")),
+        ...translatableDetail(
+          msg("The AgentVela Connect server returned status for a different environment."),
+        ),
       }),
     );
   }
@@ -89,7 +91,9 @@ function validateStatus(
     return Effect.fail(
       new ConnectionBlockedError({
         reason: "configuration",
-        ...translatableDetail(msg("Relay returned status for a different environment endpoint.")),
+        ...translatableDetail(
+          msg("The AgentVela Connect server returned status for a different environment endpoint."),
+        ),
       }),
     );
   }
@@ -100,7 +104,9 @@ function validateStatus(
     return Effect.fail(
       new ConnectionBlockedError({
         reason: "configuration",
-        ...translatableDetail(msg("Relay returned a descriptor for a different environment.")),
+        ...translatableDetail(
+          msg("The AgentVela Connect server returned a descriptor for a different environment."),
+        ),
       }),
     );
   }

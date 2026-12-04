@@ -265,12 +265,12 @@ export const upCommand = Command.make("up", {
   ...projectLocationFlags,
   relay: Flag.Boolean("relay").pipe(
     Flag.withDescription(
-      "Connect this host to a self-hosted agent-vela-relay. Turn off with --no-relay.",
+      "Connect this host to your AgentVela Connect server (agent-vela-relay). Turn off with --no-relay.",
     ),
     Flag.optional,
   ),
   relayUrl: Flag.String("relay-url").pipe(
-    Flag.withDescription("Self-hosted relay URL when setting up `--relay`."),
+    Flag.withDescription("AgentVela Connect server URL when setting up `--relay`."),
     Flag.optional,
   ),
   relayToken: Flag.String("relay-token").pipe(
@@ -298,7 +298,7 @@ export const upCommand = Command.make("up", {
     { command: "agentvela up", description: "Choose remote access." },
     {
       command: "agentvela up --relay --relay-url https://relay.example.com",
-      description: "Connect via self-hosted relay.",
+      description: "Connect via AgentVela Connect.",
     },
     { command: "agentvela up --lan", description: "Allow LAN access with pairing codes." },
     { command: "agentvela up --no-lan", description: "Stop LAN access." },

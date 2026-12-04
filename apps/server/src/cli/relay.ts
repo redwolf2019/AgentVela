@@ -68,7 +68,7 @@ export const runRelayCommand = Effect.fn("cli.relay.runCommand")(function* <A, E
 });
 
 const relayUrlFlag = Flag.String("url").pipe(
-  Flag.withDescription("Self-hosted relay URL (e.g. https://relay.example.com)."),
+  Flag.withDescription("AgentVela Connect server URL (e.g. https://relay.example.com)."),
   Flag.optional,
 );
 
@@ -76,11 +76,11 @@ const relayLoginCommand = Command.make("login", {
   ...projectLocationFlags,
   url: relayUrlFlag,
   username: Flag.String("username").pipe(
-    Flag.withDescription("Relay account username."),
+    Flag.withDescription("AgentVela Connect account username."),
     Flag.optional,
   ),
   password: Flag.String("password").pipe(
-    Flag.withDescription("Relay account password."),
+    Flag.withDescription("AgentVela Connect account password."),
     Flag.optional,
   ),
   device: Flag.Boolean("device").pipe(
@@ -88,14 +88,14 @@ const relayLoginCommand = Command.make("login", {
     Flag.withDefault(false),
   ),
 }).pipe(
-  Command.withDescription("Sign in to a self-hosted agent-vela-relay instance."),
+  Command.withDescription("Sign in to your AgentVela Connect server (agent-vela-relay)."),
   Command.withHandler((flags) => runRelayCommand(flags, runRelayLogin(flags))),
 );
 
 const relayLogoutCommand = Command.make("logout", {
   ...projectLocationFlags,
 }).pipe(
-  Command.withDescription("Sign out from the stored self-hosted relay CLI session."),
+  Command.withDescription("Sign out of the stored AgentVela Connect CLI session."),
   Command.withHandler((flags) => runRelayCommand(flags, runRelayLogout())),
 );
 
@@ -107,18 +107,22 @@ const relayLinkCommand = Command.make("link", {
     Flag.optional,
   ),
 }).pipe(
-  Command.withDescription("Link this environment to a self-hosted agent-vela-relay instance."),
+  Command.withDescription(
+    "Link this environment to your AgentVela Connect server (agent-vela-relay).",
+  ),
   Command.withHandler((flags) => runRelayCommand(flags, runRelayLink(flags))),
 );
 
 const relayUnlinkCommand = Command.make("unlink", {
   ...projectLocationFlags,
   keepRemote: Flag.Boolean("keep-remote").pipe(
-    Flag.withDescription("Keep the environment record on the relay instead of revoking it."),
+    Flag.withDescription(
+      "Keep the environment record on the AgentVela Connect server instead of revoking it.",
+    ),
     Flag.withDefault(false),
   ),
 }).pipe(
-  Command.withDescription("Unlink this environment from the self-hosted relay."),
+  Command.withDescription("Unlink this environment from AgentVela Connect."),
   Command.withHandler((flags) => runRelayCommand(flags, runRelayUnlink(flags))),
 );
 
@@ -129,7 +133,7 @@ const relayStatusCommand = Command.make("status", {
     Flag.withDefault(false),
   ),
 }).pipe(
-  Command.withDescription("Show self-hosted relay link and tunnel status."),
+  Command.withDescription("Show AgentVela Connect link and tunnel status."),
   Command.withHandler((flags) =>
     runRelayCommand(
       flags,
@@ -145,7 +149,9 @@ const relayStatusCommand = Command.make("status", {
 );
 
 export const relayCommand = Command.make("relay").pipe(
-  Command.withDescription("Manage connection to a self-hosted agent-vela-relay server."),
+  Command.withDescription(
+    "Manage the connection to your AgentVela Connect server (agent-vela-relay).",
+  ),
   Command.withSubcommands([
     relayLoginCommand,
     relayLogoutCommand,

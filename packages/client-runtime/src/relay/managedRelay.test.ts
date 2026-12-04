@@ -56,7 +56,7 @@ describe("ManagedRelayClient", () => {
       expect(error).toMatchObject({
         _tag: "ManagedRelayUrlInvalidError",
         relayUrl: "http://relay.example.test",
-        message: "Relay URL must be a secure absolute HTTPS origin.",
+        message: "Invalid AgentVela Connect server URL.",
       });
       expect(requestCount).toBe(0);
     }).pipe(Effect.provide(layerManagedRelayTest(fetchFn, "http://relay.example.test")));

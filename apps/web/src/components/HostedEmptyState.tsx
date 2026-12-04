@@ -84,7 +84,7 @@ function T3ConnectSteps() {
           </p>
         ) : (
           <Button size="sm" onClick={() => openRelayAuthDialog()}>
-            <T>Sign in to Relay</T>
+            <T>Sign in to AgentVela Connect</T>
           </Button>
         )}
       </SetupStep>

@@ -78,7 +78,11 @@ function mapRelayClientError(error: unknown): RelayApiClientError {
     const message =
       error instanceof Error && error.message.length > 0
         ? error.message
-        : (val.detail ?? val.message ?? val.reason ?? val.code ?? "Relay request failed.");
+        : (val.detail ??
+          val.message ??
+          val.reason ??
+          val.code ??
+          "AgentVela Connect request failed.");
     return new RelayApiClientError({
       status: statusFromRelayErrorTag(val._tag),
       code: val.code ?? null,
@@ -104,7 +108,7 @@ function mapRelayClientError(error: unknown): RelayApiClientError {
     reason: null,
     detail: null,
     traceId: null,
-    message: "Relay request failed.",
+    message: "AgentVela Connect request failed.",
   });
 }
 
@@ -118,7 +122,8 @@ function makeClient(relayUrl: string) {
         reason: "invalid_relay_url",
         detail: null,
         traceId: null,
-        message: "Relay URL must use https://, or http:// on loopback, RFC1918 LAN, or Tailscale.",
+        message:
+          "AgentVela Connect server URL must use https://, or http:// on loopback, RFC1918 LAN, or Tailscale.",
       }),
     );
   }

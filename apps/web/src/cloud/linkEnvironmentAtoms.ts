@@ -1,8 +1,10 @@
 import { RelayHostControl } from "@t3tools/client-runtime/relay";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
+import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { m } from "../i18n/messages";
 import { hostRelayStatusToCloudLinkState, type CloudLinkTarget } from "./cloudLinkState";
 
 export const checkReachability = createRuntimeCommand(connectionAtomRuntime, {
@@ -16,9 +18,9 @@ export const checkReachability = createRuntimeCommand(connectionAtomRuntime, {
             status: "unreachable" as const,
             checkedAt: new Date().toISOString(),
             cause: "not_linked" as const,
-            reason: "Host is not linked to a relay server.",
+            reason: m(msg("Host is not linked to an AgentVela Connect server.")),
             hint: null,
-            fix: "Turn on Relay in Settings or link the host first.",
+            fix: m(msg("Turn on AgentVela Connect in Settings or link the host first.")),
           }
         );
       }),

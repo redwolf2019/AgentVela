@@ -43,7 +43,7 @@ export function availableCloudEnvironmentPresentation(
       connectionError: null,
       connectionErrorTraceId: null,
       connectionState: "available",
-      statusText: resolve(msg("Available · Relay online")),
+      statusText: resolve(msg("Available · Tunnel online")),
     };
   }
 
@@ -51,7 +51,7 @@ export function availableCloudEnvironmentPresentation(
     const connectionError =
       relayOfflineReasonMessage(input.status, resolve) ??
       input.status.error ??
-      resolve(msg("Relay is offline."));
+      resolve(msg("The environment's tunnel is offline."));
     return {
       connectionError,
       connectionErrorTraceId: input.status.traceId ?? null,
@@ -74,7 +74,7 @@ export function availableCloudEnvironmentPresentation(
     connectionErrorTraceId: null,
     connectionState: "available",
     statusText: input.isStatusPending
-      ? resolve(msg("Available · Checking relay status..."))
-      : resolve(msg("Available · Relay status unknown")),
+      ? resolve(msg("Available · Checking tunnel status..."))
+      : resolve(msg("Available · Tunnel status unknown")),
   };
 }

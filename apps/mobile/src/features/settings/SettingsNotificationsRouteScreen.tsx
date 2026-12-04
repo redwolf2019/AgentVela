@@ -115,7 +115,7 @@ const linkEnvironmentWithPreference = Effect.fn("linkEnvironmentWithPreference")
   if (Exit.isSuccess(exit)) return;
   return yield* toCloudEnvironmentLinkError(
     Cause.squash(exit.cause),
-    resolveMessage(msg("Could not configure environment relay access.")),
+    resolveMessage(msg("Could not configure the environment's AgentVela Connect access.")),
   );
 });
 

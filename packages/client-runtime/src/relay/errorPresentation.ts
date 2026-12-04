@@ -41,9 +41,12 @@ export function relayProtectedErrorText(error: RelayProtectedError): MarkedText 
       switch (error.reason) {
         case "missing_bearer":
         case "invalid_bearer":
-          return [msg("Relay rejected the cloud session token.")];
+          return [msg("The AgentVela Connect server rejected the session token.")];
         case "invalid_dpop":
-          return dpopFailureText(msg("Relay rejected the DPoP proof."), error.dpopFailureReason);
+          return dpopFailureText(
+            msg("The AgentVela Connect server rejected the DPoP proof."),
+            error.dpopFailureReason,
+          );
         case "not_authorized":
           return [msg("Relay rejected the authenticated request.")];
       }
@@ -59,7 +62,7 @@ export function relayProtectedErrorText(error: RelayProtectedError): MarkedText 
       if (error.reason === "environment_link_not_found") {
         return [
           msg(
-            "Relay has no active link for this environment. If it was deregistered from T3 Connect, link it again on that machine.",
+            "The AgentVela Connect server has no active link for this environment. If it was unlinked, link it again on that machine.",
           ),
         ];
       }
@@ -75,17 +78,24 @@ export function relayProtectedErrorText(error: RelayProtectedError): MarkedText 
       }
       return error.reason
         ? [
-            msg("Relay rejected the environment connection request ({reason}).", {
-              reason: error.reason,
-            }),
+            msg(
+              "The AgentVela Connect server rejected the environment connection request ({reason}).",
+              {
+                reason: error.reason,
+              },
+            ),
           ]
-        : [msg("Relay rejected the environment connection request.")];
+        : [msg("The AgentVela Connect server rejected the environment connection request.")];
     case "RelayEnvironmentEndpointUnavailableError":
       return [
-        msg("Relay could not reach the environment endpoint ({reason}).", { reason: error.reason }),
+        msg("The AgentVela Connect server could not reach the environment endpoint ({reason}).", {
+          reason: error.reason,
+        }),
       ];
     case "RelayEnvironmentEndpointTimedOutError":
-      return [msg("Relay timed out while contacting the environment endpoint.")];
+      return [
+        msg("The AgentVela Connect server timed out waiting for the environment to respond."),
+      ];
     case "RelayEnvironmentLinkFailedError":
       return [msg("Relay could not link the environment ({reason}).", { reason: error.reason })];
     case "RelayEnvironmentLinkUnavailableError":
@@ -128,7 +138,11 @@ export function relayProtectedErrorText(error: RelayProtectedError): MarkedText 
         }),
       ];
     case "RelayInternalError":
-      return [msg("Relay encountered an internal error ({reason}).", { reason: error.reason })];
+      return [
+        msg("The AgentVela Connect server encountered an internal error ({reason}).", {
+          reason: error.reason,
+        }),
+      ];
   }
 }
 
@@ -142,7 +156,7 @@ export function relayProtectedErrorMessage(
 // The relay cuts off a request it cannot finish in time with a 504 that no
 // endpoint declares, so the client sees only the status.
 export const RELAY_GATEWAY_TIMEOUT_MESSAGE = msg(
-  "Relay timed out before it finished the request (HTTP 504). Try again in a few minutes. If it keeps failing, copy the trace ID when you report it.",
+  "The AgentVela Connect server timed out before it finished the request (HTTP 504). Try again in a few minutes. If it keeps failing, copy the trace ID when you report it.",
 );
 
 export function relayRequestFailureText(error: {
@@ -152,7 +166,11 @@ export function relayRequestFailureText(error: {
   if (error.relayError) return relayProtectedErrorText(error.relayError);
   if (error.status === 504) return [RELAY_GATEWAY_TIMEOUT_MESSAGE];
   if (error.status !== undefined)
-    return [msg("Relay returned an unexpected HTTP {status}.", { status: error.status })];
+    return [
+      msg("The AgentVela Connect server returned an unexpected HTTP {status}.", {
+        status: error.status,
+      }),
+    ];
   return null;
 }
 

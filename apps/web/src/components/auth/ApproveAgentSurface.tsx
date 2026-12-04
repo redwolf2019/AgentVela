@@ -116,7 +116,7 @@ export function ApproveAgentSurface() {
     return (
       <Message
         title={gt("Sign in to approve")}
-        description={gt("Sign in to your Relay account linked to this environment.")}
+        description={gt("Sign in to the AgentVela Connect account linked to this environment.")}
       >
         <div className="mt-6">
           <Button type="button" onClick={openSignIn}>

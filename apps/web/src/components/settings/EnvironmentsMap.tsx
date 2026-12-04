@@ -1203,13 +1203,13 @@ function connectAvailabilityText(
 ): string {
   switch (availability) {
     case "online":
-      return gt("Relay online");
+      return gt("Tunnel online");
     case "offline":
-      return gt("Relay offline");
+      return gt("Tunnel offline");
     case "checking":
-      return gt("Checking relay status…");
+      return gt("Checking tunnel status…");
     case "error":
-      return gt("Relay status unavailable");
+      return gt("Tunnel status unavailable");
   }
 }
 
@@ -2130,7 +2130,7 @@ const FleetScene = memo(function FleetScene({
               {...focusProps(
                 target,
                 rect,
-                gt("{label}, on your T3 Connect account, not added to this app. {status}", {
+                gt("{label}, on your AgentVela Connect account, not added to this app. {status}", {
                   label: node.label,
                   status: connectAvailabilityText(node.availability, gt),
                 }),
