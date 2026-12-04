@@ -3,6 +3,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { keepMarked } from "../../i18n/messages";
+import type { HomeProjectScope } from "../home/homeThreadList";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -14,6 +15,7 @@ import {
   threadListV2LayoutTime,
 } from "./threadListV2";
 import { computeThreadMoveAvailability } from "./threadOrder";
+import { useThreadListTree } from "./useThreadListTree";
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -49,6 +51,7 @@ export function useThreadListV2(input: {
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: LayoutInput["projectRefs"];
+  readonly projectScopes: ReadonlyArray<HomeProjectScope>;
   readonly searchQuery: string;
   /** Threads that match the search by content, keyed like `threadSearchMatchKey`. */
   readonly searchMatches: ReadonlyMap<string, unknown>;
@@ -244,7 +247,15 @@ export function useThreadListV2(input: {
       input.shelfPreferencesLoaded,
     ],
   );
-  return { layout, items, contentOnlyThreadKeys, olderSettledShelf };
+  const treeItems = useThreadListTree({
+    items,
+    scopes: input.projectScopes,
+    environmentId: input.environmentId,
+    projectFiltered: input.projectRefs != null,
+    searchQuery: input.searchQuery,
+    selectedThreadKey: input.selectedThreadKey,
+  });
+  return { layout, items: treeItems, contentOnlyThreadKeys, olderSettledShelf };
 }
 
 /** The list's scope per environment: its projects there, or every project. */

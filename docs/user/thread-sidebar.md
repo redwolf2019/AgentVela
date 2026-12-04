@@ -41,6 +41,8 @@ Enable **Settings → Labs → Tree sidebar (group by environment and project)**
 
 With more than one enabled environment, each environment gets a header above its folders: the primary environment first, then the rest by name. The header shows the machine, a connection dot, and the count of active threads. Click it to collapse that environment; the open thread stays listed. A repository cloned on two machines gets a folder under each with only that machine's threads, and each folder's **New thread** and **Copy path** use its machine's copy. With one environment, or a project filter that matches only one environment's projects, the headers are hidden.
 
+On mobile, enable **Settings → General → Group by environment and project** (per device) for the phone thread list and the tablet sidebar. Tap an environment or folder header to collapse it; headers have no **New thread** button. The environment and project filters still apply, and a search shows the plain list. While the setting is on, the Working section is off. **Arrange threads** and **Move up / Move down** no longer reorder active threads.
+
 ## Settle, snooze, and archive
 
 | Action      | When to use          | Effect                                                                                                                                         |

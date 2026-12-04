@@ -2,13 +2,13 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 
 import type { PendingNewTask } from "../../state/pending-new-tasks-model";
-import type { ThreadListV2ListItem } from "../threads/threadListV2";
+import type { ThreadListTreeListItem } from "../threads/threadListTree";
 import {
   useHardwareKeyboardCommand,
   type HardwareKeyboardCommand,
 } from "./hardwareKeyboardCommands";
 
-type ThreadShortcutListItem = ThreadListV2ListItem | { readonly type: "v2-show-more" };
+type ThreadShortcutListItem = ThreadListTreeListItem | { readonly type: "v2-show-more" };
 
 export function threadJumpIndex(command: HardwareKeyboardCommand) {
   return THREAD_JUMP_KEYBINDING_COMMANDS.findIndex((candidate) => candidate === command);

@@ -213,16 +213,28 @@ export function WorkingSectionSettings() {
   const gt = useGT();
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
-  const workingShelfEnabled =
-    AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
+  const loaded = AsyncResult.isSuccess(preferences) ? preferences.value : null;
+  const treeEnabled = loaded?.threadListTreeEnabled === true;
 
   return (
     <View className="gap-3">
       <SettingsSection title={gt("Sidebar")}>
         <SettingsSwitchRow
+          icon="folder"
+          label={gt("Group by environment and project")}
+          subtitle={gt(
+            "Put active threads in project folders, under each environment when more than one is listed. While this is on, the Working section is off and active threads cannot be moved.",
+          )}
+          value={treeEnabled}
+          onValueChange={(value) => {
+            void savePreferences({ threadListTreeEnabled: value });
+          }}
+        />
+        <SettingsSwitchRow
           icon="bolt.circle"
           label={gt("Working section")}
-          value={workingShelfEnabled}
+          value={loaded !== null && !treeEnabled && loaded.workingShelfEnabled !== false}
+          disabled={treeEnabled}
           onValueChange={(value) => {
             void savePreferences({ workingShelfEnabled: value });
           }}

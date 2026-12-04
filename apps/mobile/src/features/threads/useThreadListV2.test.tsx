@@ -17,6 +17,9 @@ vi.mock("../../state/threads", () => ({
   threadFamilies: { mountRows: () => () => {} },
 }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: undefined }));
+vi.mock("./useThreadListTree", () => ({
+  useThreadListTree: (input: { items: unknown }) => input.items,
+}));
 
 it("reuses a large thread list across tab renders and updates when its inputs change", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -44,6 +47,7 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
     pendingTasks: [],
     environmentId: null,
     projectRefs: null,
+    projectScopes: [],
     searchQuery: "",
     searchMatches: new Map(),
     settlementEnvironmentIds: environmentIds,
