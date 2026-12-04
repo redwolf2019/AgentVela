@@ -29,7 +29,11 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/entities";
-import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "../state/environments";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironmentSummaries,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -195,6 +199,94 @@ describe("sidebar project folder new thread", () => {
     await userEvent.click(screen.getByRole("button", { name: "New thread in acme/demo-repo" }));
 
     expect(startThread).toHaveBeenCalledExactlyOnceWith(dev1ProjectRef);
+  });
+});
+
+describe("sidebar environment tree", () => {
+  it("lists each environment's own threads under it and starts new threads there", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const primary = EnvironmentId.make("local");
+    const dev1 = EnvironmentId.make("dev1");
+    const repositoryIdentity = {
+      canonicalKey: "github.com/acme/demo-repo",
+      locator: {
+        source: "git-remote" as const,
+        remoteName: "origin",
+        remoteUrl: "https://github.com/acme/demo-repo.git",
+      },
+      displayName: "acme/demo-repo",
+    };
+    const primaryCopy = { ...project("demo-primary"), repositoryIdentity };
+    const dev1Copy = { ...project("demo-dev1"), environmentId: dev1, repositoryIdentity };
+    const summary = (environmentId: EnvironmentId, environmentLabel: string) => ({
+      environmentId,
+      environmentLabel,
+      displayUrl: "",
+      isRelayManaged: false,
+      isEnabled: true,
+      connectionState: "connected" as const,
+      connectionError: null,
+      connectionErrorTraceId: null,
+    });
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(primary);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([primary, dev1]);
+    vi.mocked(useEnvironmentSummaries).mockReturnValue([
+      summary(dev1, "dev box"),
+      summary(primary, "This Mac"),
+    ]);
+    vi.mocked(useProjects).mockReturnValue([primaryCopy, dev1Copy]);
+    const localThread = makeThreadFixture({
+      environmentId: primary,
+      id: ThreadId.make("local-thread"),
+      projectId: primaryCopy.id,
+      title: "local work",
+    });
+    const dev1Thread = makeThreadFixture({
+      environmentId: dev1,
+      id: ThreadId.make("dev1-thread"),
+      projectId: dev1Copy.id,
+      title: "dev1 work",
+    });
+    vi.mocked(useQuietThreadShells).mockReturnValue([localThread, dev1Thread]);
+    const threadRef = scopeThreadRef(primary, localThread.id);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    const startThread = vi.fn().mockResolvedValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: localThread,
+      defaultProjectRef: scopeProjectRef(primary, primaryCopy.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: startThread,
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    const listed = (
+      document.querySelector("[data-testid=sidebar-environment]")?.closest("ul")?.textContent ?? ""
+    )
+      .split(/(This Mac|dev box|local work|dev1 work)/)
+      .filter((part) => ["This Mac", "dev box", "local work", "dev1 work"].includes(part));
+    expect(listed).toEqual(["This Mac", "local work", "dev box", "dev1 work"]);
+
+    const newThreadButtons = screen
+      .getByRole("button", { name: "New thread in acme/demo-repo" })
+      .all();
+    expect(newThreadButtons).toHaveLength(2);
+    await userEvent.click(newThreadButtons[1]!);
+    expect(startThread).toHaveBeenCalledExactlyOnceWith(scopeProjectRef(dev1, dev1Copy.id));
+
+    await userEvent.click(screen.getByRole("button", { name: /^dev box/ }));
+    await expect.element(screen.getByText("dev1 work")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("local work")).toBeInTheDocument();
   });
 });
 

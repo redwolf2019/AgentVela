@@ -35,9 +35,11 @@ Enabled by default (**Settings → General → Working section**, per device). U
 
 While enabled, Active is sorted by most recent return (manual reordering is paused until you turn it off).
 
-### Group threads by project (beta)
+### Group threads by environment and project (beta)
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
+Enable **Settings → Labs → Tree sidebar (group by environment and project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
+
+With more than one enabled environment, each environment gets a header above its folders: the primary environment first, then the rest by name. The header shows the machine, a connection dot, and the count of active threads. Click it to collapse that environment; the open thread stays listed. A repository cloned on two machines gets a folder under each with only that machine's threads, and each folder's **New thread** and **Copy path** use its machine's copy. With one environment, or a project filter that matches only one environment's projects, the headers are hidden.
 
 ## Settle, snooze, and archive
 

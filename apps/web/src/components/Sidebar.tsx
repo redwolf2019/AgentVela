@@ -282,7 +282,10 @@ import {
   useSidebarDrafts,
 } from "./sidebar/SidebarDraftBlock";
 import { sidebarProjectFolderRows } from "./sidebar/SidebarProjectFolderRows";
-import { useSidebarProjectFolders } from "./sidebar/useSidebarProjectFolders";
+import {
+  type SidebarProjectFolder,
+  useSidebarProjectFolders,
+} from "./sidebar/useSidebarProjectFolders";
 import {
   REVEAL_ROW_CLASS_NAME,
   SidebarDragBoundary,
@@ -529,8 +532,14 @@ function useSidebarThreads(input: {
   const visibleWorkingThreads = workingShelfExpanded
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
-  const { projectFolders, toggleProjectFolder, toggleProjectFolderShowAll } =
-    useSidebarProjectFolders({ folderGroups, activeThreads, keepEmpty, routeRowThreadKey });
+  const projectFolderTree = useSidebarProjectFolders({
+    folderGroups,
+    activeThreads,
+    keepEmpty,
+    keepEmptyEnvironments: scopedProjectKeys === null,
+    routeRowThreadKey,
+  });
+  const { projectFolders } = projectFolderTree;
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
@@ -576,9 +585,7 @@ function useSidebarThreads(input: {
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
-    projectFolders,
-    toggleProjectFolder,
-    toggleProjectFolderShowAll,
+    ...projectFolderTree,
     renderedSettledThreads,
     visibleSnoozedThreads,
     visibleWorkingThreads,
@@ -1257,7 +1264,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const handleProjectFolderContextMenu = useStableCallback(
     (
-      group: SidebarProjectSnapshot,
+      { group, targetGroup }: SidebarProjectFolder,
       position: { x: number; y: number },
       source: ContextMenuSource,
     ) => {
@@ -1285,10 +1292,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (clicked._tag === "Failure") return;
         switch (clicked.value) {
           case "new-thread":
-            startThreadInProjectFolder(group);
+            startThreadInProjectFolder(targetGroup);
             return;
           case "copy-path":
-            copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
+            copyPathToClipboard(targetGroup.workspaceRoot, { path: targetGroup.workspaceRoot });
             return;
           case "pin":
           case "unpin":
@@ -1325,6 +1332,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
+    projectFolderEnvironments,
+    toggleEnvironment,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
     renderedSettledThreads,
@@ -2033,7 +2042,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectFolders
       ?.map(
         (folder) =>
-          `${folder.group.projectKey}:${folder.canShowLess}:${folder.threads.map(threadShellKey).join(",")}`,
+          `${folder.key}:${folder.canShowLess}:${folder.threads.map(threadShellKey).join(",")}`,
       )
       .join("\n") ?? "",
     visibleDraftSessionCount,
@@ -3575,7 +3584,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           isRouteThread={routeThreadKey === threadKey}
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
-                          environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
+                          environmentLabel={
+                            folderRow !== undefined && projectFolderEnvironments !== null
+                              ? null
+                              : (environmentLabelById.get(thread.environmentId) ?? null)
+                          }
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
@@ -3639,6 +3652,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         items.push(
                           ...sidebarProjectFolderRows({
                             folders: projectFolders,
+                            environments: projectFolderEnvironments,
+                            onToggleEnvironment: toggleEnvironment,
                             renderThreadRow: (thread, folderRow) =>
                               renderThreadRow(thread, "active", folderRow),
                             onToggle: toggleProjectFolder,

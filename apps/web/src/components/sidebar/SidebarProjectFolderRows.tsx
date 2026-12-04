@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -7,8 +7,9 @@ import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { REVEAL_ROW_CLASS_NAME } from "./SidebarListMarkers";
-import { SidebarProjectFolderHeader, sidebarFolderRowId } from "./SidebarProjectFolderHeader";
-import type { SidebarProjectFolder } from "./useSidebarProjectFolders";
+import { SidebarEnvironmentHeader } from "./SidebarEnvironmentHeader";
+import { SidebarProjectFolderHeader } from "./SidebarProjectFolderHeader";
+import type { SidebarFolderEnvironment, SidebarProjectFolder } from "./useSidebarProjectFolders";
 
 function SidebarFolderShowMoreRow(props: {
   folderRow: string;
@@ -40,46 +41,64 @@ function SidebarFolderShowMoreRow(props: {
   );
 }
 
-// Rows stay siblings of the list's other rows, so a thread moving between a folder
-// and a shelf keeps its element.
-export function sidebarProjectFolderRows(input: {
+type FolderRowsInput = {
   readonly folders: readonly SidebarProjectFolder[];
+  readonly environments: readonly SidebarFolderEnvironment[] | null;
   readonly renderThreadRow: (thread: EnvironmentThreadShell, folderRow: string) => ReactNode;
-  readonly onToggle: (group: SidebarProjectSnapshot) => void;
-  readonly onToggleShowAll: (projectKey: string) => void;
+  readonly onToggleEnvironment: (environmentId: EnvironmentId) => void;
+  readonly onToggle: (folder: SidebarProjectFolder) => void;
+  readonly onToggleShowAll: (folderKey: string) => void;
   readonly onNewThread: (group: SidebarProjectSnapshot) => void;
   readonly onContextMenu: (
-    group: SidebarProjectSnapshot,
+    folder: SidebarProjectFolder,
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => void;
-}): ReactNode[] {
-  return input.folders.flatMap((folder) => {
-    const { projectKey } = folder.group;
-    const folderRow = sidebarFolderRowId(projectKey);
-    const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
-    return [
-      <SidebarProjectFolderHeader
-        key={`project-folder:${projectKey}`}
-        group={folder.group}
-        collapsed={folder.collapsed}
-        hiddenThreads={folder.hiddenThreads}
-        onToggle={input.onToggle}
-        onNewThread={input.onNewThread}
-        onContextMenu={input.onContextMenu}
-      />,
-      ...folder.threads.map((thread) => input.renderThreadRow(thread, folderRow)),
-      ...(showMore || folder.canShowLess
-        ? [
-            <SidebarFolderShowMoreRow
-              key={`project-folder-more:${projectKey}`}
-              folderRow={folderRow}
-              hiddenCount={folder.hiddenThreads.length}
-              showMore={showMore}
-              onClick={() => input.onToggleShowAll(projectKey)}
-            />,
-          ]
-        : []),
-    ];
-  });
+};
+
+function folderRows(folder: SidebarProjectFolder, input: FolderRowsInput): ReactNode[] {
+  const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
+  return [
+    <SidebarProjectFolderHeader
+      key={`project-folder:${folder.key}`}
+      group={folder.group}
+      rowId={folder.rowId}
+      parentRowId={folder.parentRowId}
+      collapsed={folder.collapsed}
+      hiddenThreads={folder.hiddenThreads}
+      onToggle={() => input.onToggle(folder)}
+      onNewThread={() => input.onNewThread(folder.targetGroup)}
+      onContextMenu={(position, source) => input.onContextMenu(folder, position, source)}
+    />,
+    ...folder.threads.map((thread) => input.renderThreadRow(thread, folder.rowId)),
+    ...(showMore || folder.canShowLess
+      ? [
+          <SidebarFolderShowMoreRow
+            key={`project-folder-more:${folder.key}`}
+            folderRow={folder.rowId}
+            hiddenCount={folder.hiddenThreads.length}
+            showMore={showMore}
+            onClick={() => input.onToggleShowAll(folder.key)}
+          />,
+        ]
+      : []),
+  ];
+}
+
+// Rows stay siblings of the list's other rows, so a thread moving between a folder
+// and a shelf keeps its element.
+export function sidebarProjectFolderRows(input: FolderRowsInput): ReactNode[] {
+  if (input.environments === null)
+    return input.folders.flatMap((folder) => folderRows(folder, input));
+  return input.environments.flatMap((environment) => [
+    <SidebarEnvironmentHeader
+      key={environment.rowId}
+      environment={environment.environment}
+      rowId={environment.rowId}
+      collapsed={environment.collapsed}
+      activeCount={environment.activeCount}
+      onToggle={input.onToggleEnvironment}
+    />,
+    ...environment.folders.flatMap((folder) => folderRows(folder, input)),
+  ]);
 }

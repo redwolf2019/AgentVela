@@ -217,6 +217,29 @@ export function buildSidebarProjectSnapshots(
   });
 }
 
+export function scopeSidebarProjectSnapshotToEnvironment(
+  group: SidebarProjectSnapshot,
+  environmentId: EnvironmentId,
+): SidebarProjectSnapshot {
+  const memberProjects = group.memberProjects.filter(
+    (member) => member.environmentId === environmentId,
+  );
+  const representative =
+    memberProjects.find(
+      (member) => member.environmentId === group.environmentId && member.id === group.id,
+    ) ?? selectGroupDefaultProject(memberProjects);
+  if (representative === undefined) return group;
+  return {
+    ...group,
+    ...representative,
+    memberProjects,
+    memberProjectRefs: group.memberProjectRefs.filter(
+      (projectRef) => projectRef.environmentId === environmentId,
+    ),
+    groupedProjectCount: memberProjects.length,
+  };
+}
+
 export function buildSidebarProjectPickerEntries(input: {
   groups: ReadonlyArray<SidebarProjectSnapshot>;
   preferredProjectRef: ScopedProjectRef | null;

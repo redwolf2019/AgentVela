@@ -41,20 +41,17 @@ export function sidebarFolderRowId(projectKey: string) {
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  rowId: string;
+  parentRowId: string | undefined;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
-  onToggle: (group: SidebarProjectSnapshot) => void;
-  onNewThread: (group: SidebarProjectSnapshot) => void;
-  onContextMenu: (
-    group: SidebarProjectSnapshot,
-    position: { x: number; y: number },
-    source: ContextMenuSource,
-  ) => void;
+  onToggle: () => void;
+  onNewThread: () => void;
+  onContextMenu: (position: { x: number; y: number }, source: ContextMenuSource) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { group, collapsed, hiddenThreads } = props;
-  const rowId = sidebarFolderRowId(group.projectKey);
+  const { group, rowId, collapsed, hiddenThreads } = props;
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const hasHiddenThreads = hiddenThreads.length > 0;
   const dot = hasHiddenThreads
@@ -79,15 +76,12 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       <button
         type="button"
         data-sidebar-row={rowId}
+        data-sidebar-parent={props.parentRowId}
         aria-expanded={!collapsed}
-        onClick={() => props.onToggle(group)}
+        onClick={props.onToggle}
         onContextMenu={(event) => {
           event.preventDefault();
-          props.onContextMenu(
-            group,
-            { x: event.clientX, y: event.clientY },
-            contextMenuSourceOf(event),
-          );
+          props.onContextMenu({ x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
         }}
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
@@ -135,7 +129,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               size="icon-xs"
               variant="ghost-muted"
               aria-label={gt("New thread in {project}", { project: group.displayName })}
-              onClick={() => props.onNewThread(group)}
+              onClick={props.onNewThread}
             />
           }
           label={
