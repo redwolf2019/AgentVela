@@ -683,15 +683,33 @@ export const EXACT_PHRASE_GAP = 16;
 /** The most decomposed accents on the last letter of a phrase's word: "ệ" is two. */
 export const PHRASE_WORD_ACCENTS = 3;
 
+// Decomposed accents stay in folded text. Only a letter takes them, so a run of marks
+// is read once from where a word ends rather than from each mark in it.
+const accents = (most: string) => `(?:(?<=[\\p{L}\\p{N}])${COMBINING_ACCENT.source}{1,${most}})?`;
+const between = accents(String(PHRASE_WORD_ACCENTS));
+
+/**
+ * The separate accents the server's index (SQLite's `remove_diacritics 1`) drops. Search
+ * reads any run of them as part of the letter before it: "resume" in "résumé".
+ * The index keeps other marks, so a word holding one inside is never a hit.
+ */
+export const INDEX_DROPPED_ACCENTS =
+  "\u0300\u0301\u0302\u0303\u0304\u0306\u0307\u0308\u0309\u030a\u030b\u030c\u030f\u0311\u031b\u0323\u0324\u0325\u0326\u0327\u0328\u032d\u032e\u0330\u0331";
+const DROPPED_ACCENT = new RegExp(`[${INDEX_DROPPED_ACCENTS}]`);
+const inside = `(?:(?<=[\\p{L}\\p{N}])${DROPPED_ACCENT.source}+)?`;
+
+// `word` as a pattern that also reads it with dropped accents on its letters.
+function accentedWordPattern(word: string): string {
+  return Array.from(word, (character) => character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(
+    inside,
+  );
+}
+
 // An exact pattern leaves word boundaries to `findPhrase`.
 function wordsTogether(words: ReadonlyArray<string>, exact: boolean): RegExp | null {
   // A word that folds to nothing would match anywhere.
   if (words.length < 2 || words.some((word) => word.length === 0)) return null;
-  const escaped = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  // Decomposed accents stay in folded text. Only a letter takes them, so a run of marks
-  // is read once from where a word ends rather than from each mark in it.
-  const accents = (most: string) => `(?:(?<=[\\p{L}\\p{N}])${COMBINING_ACCENT.source}{1,${most}})?`;
-  const between = accents(String(PHRASE_WORD_ACCENTS));
+  const escaped = words.map(accentedWordPattern);
   return exact
     ? new RegExp(`${escaped.join(`${between}\\s{1,${EXACT_PHRASE_GAP}}`)}${accents("")}`, "giu")
     : new RegExp(
@@ -789,6 +807,39 @@ function findPhrase(text: string, searched: string, pattern: RegExp, from = 0): 
 // A commit SHA or UUID part: seven or more hex characters with a digit.
 const HEX_ID = /^(?=[a-f]*\d)[0-9a-f]{7,}$/i;
 
+function makeInteriorHexHitCheck(text: string) {
+  // The letters-and-digits run around the hit, kept for later hits in the
+  // same run: rescanning it per hit is quadratic in a long run ("0000" in a
+  // hex dump).
+  let run = { start: 0, end: -1, hex: false };
+  return (index: number, hitEnd: number) => {
+    if (hitEnd > run.end) {
+      let start = index;
+      while (start > 0 && ALPHANUMERIC.test(text[start - 1]!)) start--;
+      let end = hitEnd;
+      while (end < text.length && ALPHANUMERIC.test(text[end]!)) end++;
+      run = { start, end, hex: HEX_ID.test(text.slice(start, end)) };
+    }
+    return run.hex && run.start < index;
+  };
+}
+
+// Every place `token` starts in `searched`, as `indexOf` finds them; a pattern also
+// finds a token with decomposed accents inside it.
+function* tokenHits(searched: string, token: string | RegExp): Generator<SearchRange> {
+  if (typeof token === "string") {
+    for (let index = searched.indexOf(token); index !== -1;) {
+      yield { start: index, end: index + token.length };
+      index = searched.indexOf(token, index + 1);
+    }
+    return;
+  }
+  token.lastIndex = 0;
+  for (let match = token.exec(searched); match !== null; match = token.exec(searched)) {
+    yield { start: match.index, end: match.index + match[0].length };
+    token.lastIndex = match.index + (searched.codePointAt(match.index)! > 0xffff ? 2 : 1);
+  }
+}
 // Where `token` best sits in `folded`, a fold of `text`: every place it is a
 // whole word, else a word start, else inside a word. Hits past the start of a
 // hex ID do not count ("cafe" in "7cafe52bb8"), though a pasted SHA prefix
@@ -796,30 +847,16 @@ const HEX_ID = /^(?=[a-f]*\d)[0-9a-f]{7,}$/i;
 function findMessageToken(
   text: string,
   folded: string,
-  token: string,
+  token: string | RegExp,
   firstOnly: boolean,
 ): { readonly at: ReadonlyArray<number>; readonly quality: number } | null {
   let quality = 0;
   let at: number[] = [];
-  // The letters-and-digits run around the hit, kept for later hits in the
-  // same run: rescanning it per hit is quadratic in a long run ("0000" in a
-  // hex dump).
-  let run = { start: 0, end: -1, hex: false };
+  const isInteriorHexHit = makeInteriorHexHitCheck(text);
   const endsWordAt = makeWordEndCheck(text);
-  for (let index = folded.indexOf(token); index !== -1; index = folded.indexOf(token, index + 1)) {
-    if (index + token.length > run.end) {
-      let start = index;
-      while (start > 0 && ALPHANUMERIC.test(text[start - 1]!)) start--;
-      let end = index + token.length;
-      while (end < text.length && ALPHANUMERIC.test(text[end]!)) end++;
-      run = { start, end, hex: HEX_ID.test(text.slice(start, end)) };
-    }
-    if (run.hex && run.start < index) continue;
-    const found = !startsWordAt(text, index)
-      ? MID_WORD
-      : endsWordAt(index + token.length)
-        ? 1
-        : MESSAGE_PREFIX;
+  for (const { start: index, end } of tokenHits(folded, token)) {
+    if (isInteriorHexHit(index, end)) continue;
+    const found = !startsWordAt(text, index) ? MID_WORD : endsWordAt(end) ? 1 : MESSAGE_PREFIX;
     if (found > quality) {
       quality = found;
       at = [index];
@@ -851,15 +888,19 @@ export interface MessageMatch {
  */
 export function messageMatcher(query: string): (text: string) => MessageMatch | null {
   const { long, short, words, exact } = messageSearchTokens(query);
-  const tokens = [...long, ...short].map((token) => ({
-    token,
-    folded: stripCombiningAccents(foldInPlace(token)),
-    nonAscii: NON_ASCII.test(token),
-    mustStartWord: Array.from(token).length < MESSAGE_WORD_START_LENGTH,
-    // Too short to search, so it only narrows: grading by it would reorder
-    // results on each keystroke while the next word is typed ("nvme s").
-    grades: long.includes(token),
-  }));
+  const tokens = [...long, ...short].map((token) => {
+    const folded = stripCombiningAccents(foldInPlace(token));
+    return {
+      token,
+      folded,
+      accented: new RegExp(accentedWordPattern(folded), "gu"),
+      nonAscii: NON_ASCII.test(token),
+      mustStartWord: Array.from(token).length < MESSAGE_WORD_START_LENGTH,
+      // Too short to search, so it only narrows: grading by it would reorder
+      // results on each keystroke while the next word is typed ("nvme s").
+      grades: long.includes(token),
+    };
+  });
   const phrase = messagePhrase(query);
   // Accents typed or left out still read as written together: "cafe open"
   // in "Café open".
@@ -875,14 +916,22 @@ export function messageMatcher(query: string): (text: string) => MessageMatch | 
     let folded: string | null = null;
     let quality = 1;
     const positions: Array<ReadonlyArray<number>> = [];
-    for (const { token, folded: foldedToken, nonAscii, mustStartWord, grades } of tokens) {
+    let decomposed: boolean | undefined;
+    for (const {
+      token,
+      folded: foldedToken,
+      accented,
+      nonAscii,
+      mustStartWord,
+      grades,
+    } of tokens) {
       let found = findMessageToken(text, plain, token, tokens.length === 1);
       // Accents typed or left out: "cafe" finds "Café", also after "cafeteria".
       if (found?.quality !== 1 && foldedToken.length > 0 && (nonAscii || NON_ASCII.test(text))) {
         const foldedFound = findMessageToken(
           text,
           (folded ??= foldInPlace(text)),
-          foldedToken,
+          (decomposed ??= DROPPED_ACCENT.test(text)) ? accented : foldedToken,
           tokens.length === 1,
         );
         if (foldedFound !== null && (found === null || foldedFound.quality >= found.quality)) {
@@ -990,22 +1039,23 @@ export function findSearchTokenRanges(text: string, query: string): SearchRange[
   }
   if (tokens.size === 0) return [];
   const field = foldSearchField(text);
+  const decomposed = DROPPED_ACCENT.test(text);
   const ranges: SearchRange[] = [];
   for (const [token, needsWordStart] of tokens) {
     const endsWordAt = makeWordEndCheck(text);
     // A token that opens with punctuation brings its own boundary, as in scoring.
     const ownBoundary = !ALPHANUMERIC.test(token[0]!) && !SYMBOL.test(token[0]!);
-    for (let index = field.text.indexOf(token); index !== -1;) {
+    let lit = 0;
+    const searched = decomposed ? new RegExp(accentedWordPattern(token), "gu") : token;
+    for (const { start, end } of tokenHits(field.text, searched)) {
+      if (start < lit) continue;
       // An exact single word lights up only as a whole word, as it matches.
       const skipped = exact
-        ? !startsWordAt(text, index) || !endsWordAt(index + token.length)
-        : needsWordStart && !ownBoundary && !field.wordStarts[index];
-      if (skipped) {
-        index = field.text.indexOf(token, index + 1);
-        continue;
-      }
-      ranges.push({ start: index, end: index + token.length });
-      index = field.text.indexOf(token, index + token.length);
+        ? !startsWordAt(text, start) || !endsWordAt(end)
+        : needsWordStart && !ownBoundary && !field.wordStarts[start];
+      if (skipped) continue;
+      ranges.push({ start, end });
+      lit = end;
     }
   }
   return exact ? separateExactRanges(ranges) : mergeRanges(ranges);
