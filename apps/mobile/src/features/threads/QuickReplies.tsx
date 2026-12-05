@@ -6,6 +6,7 @@ import {
   openQuickReplyPanel,
   quickReplyFailure,
 } from "@t3tools/client-runtime/state/quick-replies";
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { QUICK_REPLY_LENGTH, type EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState, useSyncExternalStore, type Ref } from "react";
@@ -17,7 +18,22 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { quickReplies } from "../../state/quickReplies";
 
-import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
+// Only what the launcher reads: importing the screen's props type would close an import cycle.
+interface QuickReplyScreen {
+  environmentId: EnvironmentId;
+  draftMode?: object;
+  canOperateThread: boolean;
+  connectionStateLabel: EnvironmentConnectionPhase;
+  queuedRunEdit: object | null;
+  activePendingApproval: object | null;
+  activePendingUserInput: object | null;
+  onSendMessage: (
+    followUp: undefined,
+    beforeDispatch: undefined,
+    onWillEnqueue: undefined,
+    quickText: string,
+  ) => Promise<unknown>;
+}
 
 interface Props {
   environmentId: EnvironmentId;
@@ -70,7 +86,7 @@ export function QuickRepliesButton({
   screen,
   hidden,
 }: {
-  screen: ThreadDetailScreenProps;
+  screen: QuickReplyScreen;
   hidden: boolean;
 }) {
   const gt = useGT();
