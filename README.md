@@ -15,7 +15,7 @@ Run, orchestrate, and control multiple coding agents across local and remote mac
 
 <br />
 
-<img src="./apps/marketing/src/assets/app-desktop.webp" alt="AgentVela product overview: multiple coding agents, self-hosted and remote access, desktop, web, and mobile" width="100%" />
+<img src="./assets/screenshots/app-desktop.webp" alt="AgentVela product overview: multiple coding agents, self-hosted and remote access, desktop, web, and mobile" width="100%" />
 
 </div>
 

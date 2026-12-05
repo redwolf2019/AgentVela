@@ -15,7 +15,7 @@
 
 <br />
 
-<img src="./apps/marketing/src/assets/app-desktop.zh-CN.webp" alt="AgentVela 产品概览：多种编程 Agent、自托管与远程、桌面、Web 和手机" width="100%" />
+<img src="./assets/screenshots/app-desktop.zh-CN.webp" alt="AgentVela 产品概览：多种编程 Agent、自托管与远程、桌面、Web 和手机" width="100%" />
 
 </div>
 

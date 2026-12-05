@@ -26,6 +26,5 @@ native/**/target
 !.env.example
 *.log
 apps/mobile
-apps/marketing
 evals
 docs

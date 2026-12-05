@@ -89,7 +89,7 @@ Walk this list before finishing frontend work and state which entries applied:
 - **Contracts**: Put wire changes in `packages/contracts`.
 - **Reverse states**: Pair every entry with an exit and visible state (snooze/unsnooze, close/reopen).
 - **Connection modes**: Local, remote/relay, tunnel; multi-device, multi-environment.
-- **Languages**: Translate copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`) and `apps/marketing/src/i18n` ([14_i18n.md](docs/internals/14_i18n.md)).
+- **Languages**: Translate copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`) ([14_i18n.md](docs/internals/14_i18n.md)).
 - **Docs**: Update affected docs accurately.
 
 ## Dev Servers, Test Data, Verification & Evals
@@ -120,7 +120,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, `vp
 ## Where Code Lives & Codebase Taste
 
 - `apps/server` — WebSocket server, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing ([02_effect-services.md](docs/internals/02_effect-services.md), `.repos/effect/LLMS.md`).
-- `apps/web` — React/Vite UI (`apps/desktop` wraps it; `apps/mobile` is React Native; `apps/marketing` is the site).
+- `apps/web` — React/Vite UI (`apps/desktop` wraps it; `apps/mobile` is React Native).
 - `packages/contracts` — Effect/Schema wire contracts + helpers; `packages/shared` — subpath utils (no barrel); `packages/client-runtime` — shared web/mobile connection and state.
 - `.repos/` — vendored read-only references; never edit or import (`vpr sync:repos`, or `git show origin/main:.repos/<path>`).
 
