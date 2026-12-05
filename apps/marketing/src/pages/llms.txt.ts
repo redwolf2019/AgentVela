@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 
-import { ANDROID_PLAY_STORE_URL, GITHUB_REPOSITORY_URL, IOS_APP_STORE_URL } from "../lib/site";
+import { ANDROID_APK_URL, GITHUB_REPOSITORY_URL, IOS_BUILD_GUIDE_URL } from "../lib/site";
 import { absoluteUrl, SITE_TAGLINE } from "../lib/seo";
 
 // https://llmstxt.org: a plain index that tells AI agents which domain and links are official.
@@ -16,8 +16,8 @@ Official builds come from ${GITHUB_REPOSITORY_URL}/releases and the repository s
 - [Download AgentVela](${absoluteUrl("/download")}): macOS, Windows, and Linux installers
 - [Source code](${GITHUB_REPOSITORY_URL}): the MIT-licensed repository
 - [Releases](${GITHUB_REPOSITORY_URL}/releases): release builds and changelogs
-- [iOS app](${IOS_APP_STORE_URL})
-- [Android app](${ANDROID_PLAY_STORE_URL})
+- [Android APK](${ANDROID_APK_URL})
+- [iOS app, built from source](${IOS_BUILD_GUIDE_URL})
 
 ## Policies
 

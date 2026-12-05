@@ -27,7 +27,7 @@ export const ko: Messages = {
     downloadForMac: "macOS용 다운로드",
     downloadForWindows: "Windows용 다운로드",
     downloadForLinux: "Linux용 다운로드",
-    downloadForIos: "iOS용 다운로드",
+    buildForIos: "iOS용 빌드하기",
     downloadForAndroid: "Android용 다운로드",
     sourceLink: "코드 훔쳐 가기(합법적으로)",
     alsoOnPhone: "휴대폰에서도:",
@@ -78,12 +78,9 @@ export const ko: Messages = {
   download: {
     title: "macOS, Windows, Linux용 AgentVela 다운로드 | AgentVela",
     description:
-      "GitHub Releases 또는 이 사이트에서 macOS, Windows, Linux용 AgentVela 데스크톱 앱이나 iOS 및 Android 앱을 다운로드하세요.",
+      "GitHub Releases 또는 이 사이트에서 macOS, Windows, Linux용 AgentVela 데스크톱 앱과 Android APK를 다운로드하세요. iOS 앱은 소스에서 빌드합니다.",
     breadcrumb: "다운로드",
     heading: "AgentVela 다운로드",
-    channelLabel: "릴리스 채널",
-    stable: "안정판",
-    nightly: "Nightly",
     intelNote: "Intel Mac을 쓰시나요? {link}.",
     intelLink: "x64 빌드 다운로드",
     armNote: "ARM을 쓰시나요? arm64 {deb} 또는 {appimage}를 다운로드하세요.",
@@ -92,7 +89,6 @@ export const ko: Messages = {
     terminal: "터미널",
     allBuilds: "모든 빌드: {link}",
     releasesPage: "GitHub 릴리스 페이지",
-    builtAgo: "{age} 빌드됨",
     releasesFallback: "릴리스",
   },
 };

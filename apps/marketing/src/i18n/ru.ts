@@ -27,7 +27,7 @@ export const ru: Messages = {
     downloadForMac: "Скачать для macOS",
     downloadForWindows: "Скачать для Windows",
     downloadForLinux: "Скачать для Linux",
-    downloadForIos: "Скачать для iOS",
+    buildForIos: "Собрать для iOS",
     downloadForAndroid: "Скачать для Android",
     sourceLink: "Украдите наш код (легально)",
     alsoOnPhone: "Есть и для телефона:",
@@ -78,12 +78,9 @@ export const ru: Messages = {
   download: {
     title: "Скачать AgentVela для macOS, Windows и Linux | AgentVela",
     description:
-      "Скачайте десктопное приложение AgentVela для macOS, Windows или Linux со страницы релизов на GitHub или с этого сайта, либо установите приложения для iOS и Android.",
+      "Скачайте десктопное приложение AgentVela для macOS, Windows или Linux или APK для Android со страницы релизов на GitHub или с этого сайта. Приложение для iOS собирается из исходного кода.",
     breadcrumb: "Скачать",
     heading: "Скачать AgentVela",
-    channelLabel: "Канал релизов",
-    stable: "Стабильный",
-    nightly: "Nightly",
     intelNote: "Mac на Intel? {link}.",
     intelLink: "Скачайте сборку x64",
     armNote: "На ARM? Скачайте {deb} или {appimage} для arm64.",
@@ -92,7 +89,6 @@ export const ru: Messages = {
     terminal: "Терминал",
     allBuilds: "Все сборки на {link}",
     releasesPage: "странице релизов GitHub",
-    builtAgo: "Собрано {age}",
     releasesFallback: "Релизы",
   },
 };

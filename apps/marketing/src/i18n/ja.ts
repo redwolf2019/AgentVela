@@ -27,7 +27,7 @@ export const ja: Messages = {
     downloadForMac: "macOS 版をダウンロード",
     downloadForWindows: "Windows 版をダウンロード",
     downloadForLinux: "Linux 版をダウンロード",
-    downloadForIos: "iOS 版をダウンロード",
+    buildForIos: "iOS 版をビルド",
     downloadForAndroid: "Android 版をダウンロード",
     sourceLink: "コードを盗もう（合法的に）",
     alsoOnPhone: "スマホでも使えます：",
@@ -82,12 +82,9 @@ export const ja: Messages = {
   download: {
     title: "AgentVela をダウンロード（macOS、Windows、Linux）| AgentVela",
     description:
-      "GitHub Releases またはこのサイトから、macOS、Windows、Linux 向けの AgentVela デスクトップアプリや、iOS・Android アプリをダウンロードできます。",
+      "GitHub Releases またはこのサイトから、macOS、Windows、Linux 向けの AgentVela デスクトップアプリと Android APK をダウンロードできます。iOS アプリはソースからビルドします。",
     breadcrumb: "ダウンロード",
     heading: "AgentVela をダウンロード",
-    channelLabel: "リリースチャンネル",
-    stable: "安定版",
-    nightly: "Nightly",
     intelNote: "Intel Mac をお使いですか？　{link}。",
     intelLink: "x64 版をダウンロード",
     armNote: "ARM をお使いですか？　arm64 版の {deb} または {appimage} をダウンロード。",
@@ -96,7 +93,6 @@ export const ja: Messages = {
     terminal: "ターミナル",
     allBuilds: "すべてのビルド：{link}",
     releasesPage: "GitHub のリリースページ",
-    builtAgo: "{age}にビルド",
     releasesFallback: "リリース",
   },
 };

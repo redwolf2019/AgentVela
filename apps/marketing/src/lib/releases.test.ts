@@ -13,6 +13,6 @@ describe("fetchLatestRelease", () => {
       Response.json({ message: "API rate limit exceeded" }, { status: 403 }),
     );
 
-    await expect(fetchLatestRelease("stable")).rejects.toThrow("403");
+    await expect(fetchLatestRelease()).rejects.toThrow("403");
   });
 });

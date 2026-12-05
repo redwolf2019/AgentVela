@@ -32,17 +32,17 @@ export const config: VercelConfig = {
       destination: "/download",
       permanent: false,
     },
-    // One QR code in the desktop app serves both stores. iPadOS reports a Mac, so it gets /download.
+    // One mobile link for both platforms. iPadOS reports a Mac, so it gets /download.
     {
       source: "/mobile",
       has: [{ type: "header", key: "user-agent", value: ".*(iPhone|iPad|iPod).*" }],
-      destination: "https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824",
+      destination: "https://github.com/redwolf2019/AgentVela/blob/main/apps/mobile/README.md",
       permanent: false,
     },
     {
       source: "/mobile",
       has: [{ type: "header", key: "user-agent", value: ".*Android.*" }],
-      destination: "https://play.google.com/store/apps/details?id=io.github.redwolf2019.agentvela",
+      destination: "https://github.com/redwolf2019/AgentVela/releases/latest",
       permanent: false,
     },
     {

@@ -27,7 +27,7 @@ export const en = {
     downloadForMac: "Download for macOS",
     downloadForWindows: "Download for Windows",
     downloadForLinux: "Download for Linux",
-    downloadForIos: "Download for iOS",
+    buildForIos: "Build for iOS",
     downloadForAndroid: "Download for Android",
     sourceLink: "Steal our code (legally)",
     alsoOnPhone: "Also on your phone:",
@@ -78,12 +78,9 @@ export const en = {
   download: {
     title: "Download AgentVela for macOS, Windows, and Linux | AgentVela",
     description:
-      "Download the AgentVela desktop app for macOS, Windows, or Linux, or get the iOS and Android apps from GitHub releases or this site.",
+      "Download the AgentVela desktop app for macOS, Windows, or Linux, or the Android APK, from GitHub releases or this site. Build the iOS app from source.",
     breadcrumb: "Download",
     heading: "Download AgentVela",
-    channelLabel: "Release channel",
-    stable: "Stable",
-    nightly: "Nightly",
     intelNote: "On an Intel Mac? {link}.",
     intelLink: "Download the x64 build",
     armNote: "On ARM? Download the arm64 {deb} or {appimage}.",
@@ -92,7 +89,6 @@ export const en = {
     terminal: "Terminal",
     allBuilds: "All builds are on the {link}",
     releasesPage: "GitHub releases page",
-    builtAgo: "Built {age}",
     releasesFallback: "Releases",
   },
 };

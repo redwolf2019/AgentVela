@@ -27,7 +27,7 @@ export const zh: Messages = {
     downloadForMac: "下载 macOS 版",
     downloadForWindows: "下载 Windows 版",
     downloadForLinux: "下载 Linux 版",
-    downloadForIos: "下载 iOS 版",
+    buildForIos: "构建 iOS 版",
     downloadForAndroid: "下载 Android 版",
     sourceLink: "来偷我们的代码（合法地）",
     alsoOnPhone: "手机上也能用：",
@@ -76,12 +76,9 @@ export const zh: Messages = {
   download: {
     title: "下载 AgentVela：macOS、Windows 和 Linux 版 | AgentVela",
     description:
-      "从 GitHub Releases 或本站点下载 AgentVela 桌面应用（macOS、Windows 或 Linux），或获取 iOS 和 Android 应用。",
+      "从 GitHub Releases 或本站点下载 AgentVela 桌面应用（macOS、Windows 或 Linux）和 Android APK。iOS 应用需从源码构建。",
     breadcrumb: "下载",
     heading: "下载 AgentVela",
-    channelLabel: "发布通道",
-    stable: "稳定版",
-    nightly: "Nightly 版",
     intelNote: "使用 Intel 芯片的 Mac？{link}。",
     intelLink: "下载 x64 版本",
     armNote: "ARM 架构？下载 arm64 版 {deb} 或 {appimage}。",
@@ -90,7 +87,6 @@ export const zh: Messages = {
     terminal: "终端",
     allBuilds: "所有版本都在 {link}",
     releasesPage: "GitHub 发布页面",
-    builtAgo: "{age}构建",
     releasesFallback: "发布页面",
   },
 };

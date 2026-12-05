@@ -1,13 +1,9 @@
 const REPO = "redwolf2019/AgentVela";
 
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
-export const NIGHTLY_RELEASES_URL = `${RELEASES_URL}?q=nightly&expanded=true`;
 
 const LATEST_API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
-// GitHub's latest endpoint excludes prereleases; the newest nightly comes from the ordered release list.
-const LIST_API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
-
-export type ReleaseChannel = "stable" | "nightly";
+const CACHE_KEY = "agentvela-latest-release";
 
 export interface ReleaseAsset {
   name: string;
@@ -21,38 +17,20 @@ export interface Release {
   assets: ReleaseAsset[];
 }
 
-function cacheKey(channel: ReleaseChannel) {
-  return `agentvela-${channel}-release`;
-}
-
 async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`GitHub API responded ${response.status}`);
   return response.json();
 }
 
-async function fetchStable(): Promise<Release> {
-  return fetchJson(LATEST_API_URL);
-}
-
-async function fetchNightly(): Promise<Release> {
-  const list = await fetchJson<Release[]>(LIST_API_URL);
-  const nightly = Array.isArray(list)
-    ? list.find((release) => release.tag_name?.includes("-nightly."))
-    : undefined;
-  if (!nightly) throw new Error("No nightly release in the latest page");
-  return nightly;
-}
-
-export async function fetchLatestRelease(channel: ReleaseChannel = "stable"): Promise<Release> {
-  const key = cacheKey(channel);
-  const cached = sessionStorage.getItem(key);
+export async function fetchLatestRelease(): Promise<Release> {
+  const cached = sessionStorage.getItem(CACHE_KEY);
   if (cached) return JSON.parse(cached);
 
-  const data = channel === "nightly" ? await fetchNightly() : await fetchStable();
+  const data = await fetchJson<Release>(LATEST_API_URL);
 
   if (data?.assets) {
-    sessionStorage.setItem(key, JSON.stringify(data));
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify(data));
   }
 
   return data;

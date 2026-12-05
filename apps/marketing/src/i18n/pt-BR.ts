@@ -27,7 +27,7 @@ export const ptBR: Messages = {
     downloadForMac: "Baixar para macOS",
     downloadForWindows: "Baixar para Windows",
     downloadForLinux: "Baixar para Linux",
-    downloadForIos: "Baixar para iOS",
+    buildForIos: "Compilar para iOS",
     downloadForAndroid: "Baixar para Android",
     sourceLink: "Roube nosso código (legalmente)",
     alsoOnPhone: "Também no seu celular:",
@@ -82,12 +82,9 @@ export const ptBR: Messages = {
   download: {
     title: "Baixe o AgentVela para macOS, Windows e Linux | AgentVela",
     description:
-      "Baixe o app de desktop do AgentVela para macOS, Windows ou Linux pelo GitHub Releases ou por este site, ou obtenha os apps para iOS e Android.",
+      "Baixe o app de desktop do AgentVela para macOS, Windows ou Linux, ou o APK para Android, pelo GitHub Releases ou por este site. O app para iOS é compilado a partir do código-fonte.",
     breadcrumb: "Baixar",
     heading: "Baixar o AgentVela",
-    channelLabel: "Canal de versões",
-    stable: "Estável",
-    nightly: "Nightly",
     intelNote: "Tem um Mac com Intel? {link}.",
     intelLink: "Baixe a versão x64",
     armNote: "Usa ARM? Baixe o {deb} ou o {appimage} para arm64.",
@@ -96,7 +93,6 @@ export const ptBR: Messages = {
     terminal: "Terminal",
     allBuilds: "Todas as versões estão na {link}",
     releasesPage: "página de releases do GitHub",
-    builtAgo: "Compilado {age}",
     releasesFallback: "Versões",
   },
 };
