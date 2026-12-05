@@ -105,7 +105,7 @@ AgentVela is an open-source control plane for coding agents. It gives the coding
 ### Operations, monitoring & admin
 
 - [Running AgentVela in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `agentvela doctor`.
-- [Updating AgentVela](./updating.md) — Updating desktop, servers, providers, Stable/Nightly tracks, and restart continuation.
+- [Updating AgentVela](./updating.md) — Updating desktop, servers, providers, and restart continuation.
 - [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `agentvela trace`.
 - [CLI reference (`agentvela`)](./cli.md) — Complete overview of `agentvela` subcommands.
 - [Triage an issue](./triage.md) — Letting an agent investigate an AgentVela bug and draft an issue.

@@ -21,7 +21,7 @@ See [Install](./install.md#command-line) for building `agentvela` from source an
 | Command                                     | Description                                                                                                                                         |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `agentvela service`                         | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |
-| `agentvela update [version]`                | Update `agentvela` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                             |
+| `agentvela update [version]`                | Update `agentvela` and the service (`--allow-downgrade`, `--yes`).                                                                                  |
 | `agentvela install` / `agentvela uninstall` | Install or remove the `agentvela` launcher and background service (keeps `~/.agentvela/userdata`).                                                  |
 
 ## Threads, projects, and workflows
