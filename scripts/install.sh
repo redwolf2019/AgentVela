@@ -2,7 +2,7 @@
 # Installs the AgentVela CLI from a GitHub Release archive. Needs only sh, tar,
 # sha256sum or shasum, and curl or wget; no Node, npm, or compiler.
 #
-#   curl -fsSL https://github.com/redwolf2019/AgentVela/releases/latest/download/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/redwolf2019/AgentVela/main/scripts/install.sh | sh
 #
 # Environment:
 #   T3CODE_VERSION           exact stable X.Y.Z version to install (default: latest release)

@@ -1,7 +1,7 @@
 # Installs the AgentVela CLI from a GitHub Release archive on Windows. Needs
 # only PowerShell 5.1+; no Node, npm, or compiler.
 #
-#   irm https://github.com/redwolf2019/AgentVela/releases/latest/download/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/redwolf2019/AgentVela/main/scripts/install.ps1 | iex
 #
 # Environment:
 #   T3CODE_VERSION           exact stable X.Y.Z version to install (default: latest release)

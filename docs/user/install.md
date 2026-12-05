@@ -13,8 +13,8 @@ Prebuilt releases are published on [`redwolf2019/AgentVela` GitHub Releases](htt
 ### CLI & background service (`agentvela`)
 
 ```bash
-curl -fsSL https://github.com/redwolf2019/AgentVela/releases/latest/download/install.sh | sh
-# Windows PowerShell: irm https://github.com/redwolf2019/AgentVela/releases/latest/download/install.ps1 | iex
+curl -fsSL https://raw.githubusercontent.com/redwolf2019/AgentVela/main/scripts/install.sh | sh
+# Windows PowerShell: irm https://raw.githubusercontent.com/redwolf2019/AgentVela/main/scripts/install.ps1 | iex
 ```
 
 Both installers verify `SHA256SUMS` against `release-manifest.json` before installing `agentvela`, and honor `T3CODE_RELEASE_BASE_URL` for custom mirrors.
