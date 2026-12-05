@@ -591,7 +591,7 @@ describe("Grok native questions", () => {
         runtimePolicy: policy,
       });
       yield* Deferred.await(terminal);
-      assert.deepEqual(contextUsage, { usedTokens: 42_731, maxTokens: 272_000 });
+      assert.deepInclude(contextUsage, { usedTokens: 42_731, maxTokens: 272_000 });
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

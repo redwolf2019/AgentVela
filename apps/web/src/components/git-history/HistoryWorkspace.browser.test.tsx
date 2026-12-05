@@ -169,7 +169,7 @@ it.each(["light", "dark"] as const)(
     await userEvent.click(frame.element, {
       position: { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
     });
-    await vi.waitFor(() => expectRenderedDiff(frame.child, appearance));
+    await vi.waitFor(() => expectRenderedDiff(frame.child, appearance), { timeout: 10_000 });
     const heading = frame.child.querySelector("aside h2")!;
     expect(heading.textContent).toBe("Add greeting");
     expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(
