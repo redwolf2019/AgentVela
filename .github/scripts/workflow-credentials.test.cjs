@@ -125,6 +125,15 @@ test("the build record tags the named commit only when it is on the workflow's r
   }
 });
 
+test("workflows that run automatically use standard GitHub runners", () => {
+  for (const file of ["workflows/ci.yml", "workflows/mobile-fingerprint-check.yml"]) {
+    const labels = Array.from(read(file).matchAll(/^\s+runs-on: (\S+)$/gm), (match) => match[1]);
+    assert.ok(labels.length > 0);
+    for (const label of labels) assert.match(label, /^(ubuntu-24\.04|macos-26)$/, file);
+    assert.doesNotMatch(read(file), /blacksmith-|setup-apt-mirrors/, file);
+  }
+});
+
 test("release workflows use standard GitHub runners, target redwolf2019/AgentVela, and keep Android signing scoped", () => {
   for (const file of ["workflows/release.yml", "workflows/release-desktop.yml"]) {
     const contents = read(file);
