@@ -27,6 +27,7 @@ internal object T3ApkUpdater {
   private val SAFE_APK_FILE_REGEX = Regex("^[A-Za-z0-9._-]+\\.apk$")
   private val SHA256_HEX_REGEX = Regex("^[0-9a-fA-F]{64}$")
 
+  @Suppress("ThrowsCount") // One distinct rejection per URL rule.
   internal fun validateDownloadUrl(rawUrl: String): URI {
     val trimmed = rawUrl.trim()
     require(trimmed.isNotEmpty()) { "Download URL must not be empty." }
@@ -105,7 +106,7 @@ internal object T3ApkUpdater {
     url: String,
     fileName: String,
     expectedSha256: String,
-    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit
   ): String {
     validateDownloadUrl(url)
     val validSha = validateSha256Hex(expectedSha256)
@@ -185,11 +186,12 @@ internal object T3ApkUpdater {
     error("Too many redirects while downloading update APK.")
   }
 
+  @Suppress("NestedBlockDepth") // Input and output stream scopes around the read loop.
   private fun streamAndVerifyToPartFile(
     connection: HttpURLConnection,
     partFile: File,
     expectedSha256: String,
-    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit
   ) {
     val totalBytes = connection.contentLengthLong.takeIf { it > 0L }
     val digest = MessageDigest.getInstance("SHA-256")

@@ -21,7 +21,8 @@ import java.net.URI
 class T3NativeControlsModule : Module() {
   private var filePreviewPromise: Promise? = null
 
-  @Suppress("TooGenericExceptionCaught") // Clear the pending promise before rethrowing.
+  // A flat list of module functions. The generic catch clears the pending promise before rethrowing.
+  @Suppress("TooGenericExceptionCaught", "LongMethod", "CyclomaticComplexMethod")
   override fun definition() = ModuleDefinition {
     Name("T3NativeControls")
 
@@ -132,7 +133,10 @@ class T3NativeControlsModule : Module() {
 
     AsyncFunction("downloadAndVerifyApk") { url: String, fileName: String, expectedSha256: String ->
       val context = appContext.reactContext ?: error("The app is not active.")
-      T3ApkUpdater.downloadAndVerifyApk(context, url, fileName, expectedSha256) { downloaded, total ->
+      T3ApkUpdater.downloadAndVerifyApk(context, url, fileName, expectedSha256) {
+          downloaded,
+          total
+        ->
         sendEvent(
           "onApkDownloadProgress",
           mapOf("downloadedBytes" to downloaded, "totalBytes" to total),

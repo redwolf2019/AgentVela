@@ -59,9 +59,15 @@ class T3ApkUpdaterTest {
     val root = Files.createTempDirectory("t3-apk-updater-test-").toFile()
     try {
       val updatesDir = File(root, "updates").apply { mkdirs() }
-      val validApk = T3ApkUpdater.resolveConfinedApkFile(updatesDir, "AgentVela-0.1.11-android-arm64-v8a.apk")
+      val validApk = T3ApkUpdater.resolveConfinedApkFile(
+        updatesDir,
+        "AgentVela-0.1.11-android-arm64-v8a.apk"
+      )
       validApk.writeText("apk")
-      assertEquals(validApk.canonicalFile, T3ApkUpdater.assertConfinedExistingApk(updatesDir, validApk.absolutePath))
+      assertEquals(
+        validApk.canonicalFile,
+        T3ApkUpdater.assertConfinedExistingApk(updatesDir, validApk.absolutePath)
+      )
 
       val outsideApk = File(root, "outside.apk").apply { writeText("outside") }
       assertThrows(IllegalArgumentException::class.java) {
