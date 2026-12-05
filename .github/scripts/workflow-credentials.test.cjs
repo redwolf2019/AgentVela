@@ -4,6 +4,7 @@ const {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -125,12 +126,14 @@ test("the build record tags the named commit only when it is on the workflow's r
   }
 });
 
-test("workflows that run automatically use standard GitHub runners", () => {
-  for (const file of ["workflows/ci.yml", "workflows/mobile-fingerprint-check.yml"]) {
-    const labels = Array.from(read(file).matchAll(/^\s+runs-on: (\S+)$/gm), (match) => match[1]);
-    assert.ok(labels.length > 0);
-    for (const label of labels) assert.match(label, /^(ubuntu-24\.04|macos-26)$/, file);
-    assert.doesNotMatch(read(file), /blacksmith-|setup-apt-mirrors/, file);
+test("workflows use runners this repository has", () => {
+  for (const name of readdirSync(join(__dirname, "../workflows"))) {
+    // Gated to the upstream repository, so its jobs are skipped here instead of queued.
+    if (name === "mobile-dev-client.yml") {
+      assert.match(read(`workflows/${name}`), /if: github\.repository == 'pingdotgg\/t3code'/);
+      continue;
+    }
+    assert.doesNotMatch(read(`workflows/${name}`), /blacksmith-|setup-apt-mirrors/, name);
   }
 });
 
