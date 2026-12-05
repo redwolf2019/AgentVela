@@ -133,8 +133,8 @@ const policies = (): ReadonlyArray<Policy> => [
   },
   {
     id: "Telemetry",
-    title: "Allow usage data",
-    help: "Disabled stops AgentVela from sending product usage data and relay connection traces. Enabled cannot turn them on for a user who turned them off.",
+    title: "Allow telemetry export",
+    help: "Disabled stops the AgentVela server from exporting traces, metrics, and logs to an OpenTelemetry endpoint, including the browser traces it forwards. Enabled turns nothing on: export still needs a configured endpoint.",
     toggle: "Telemetry",
   },
   {

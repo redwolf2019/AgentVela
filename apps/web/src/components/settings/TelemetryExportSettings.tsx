@@ -121,6 +121,7 @@ function TelemetryExportForm() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const environmentId = environment?.environmentId;
+  const policy = environment?.serverConfig?.managedPolicy;
   const canEdit = useAtomValue(
     serverEnvironment.checkOtlpEndpoint.permissionAtom(environmentId ?? null),
   );
@@ -205,6 +206,13 @@ function TelemetryExportForm() {
             Environment variables override these settings.
           </T>
         </p>
+        {policy?.limits?.telemetry === false && (
+          <p className="text-xs text-muted-foreground">
+            {gt("{organization} turned off telemetry export.", {
+              organization: policy.organization,
+            })}
+          </p>
+        )}
         {!canEdit && (
           <p className="text-xs text-muted-foreground">
             {environment

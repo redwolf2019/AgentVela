@@ -113,7 +113,7 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 - `browserCookieImport: false`: Disables importing cookies from other browsers.
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
 - `worktreeLayoutCommands: false`: Disables `t3.json` `worktreeLayout` `create`/`remove` commands.
-- `telemetry`: Accepted as a compatibility key only; built-in product analytics and AgentVela Connect connection trace reporting are disabled in this build.
+- `telemetry: false`: Stops the server from exporting traces, metrics, and logs to a configured OpenTelemetry endpoint, including the browser traces it forwards. AgentVela has no built-in product analytics, so `true` turns nothing on.
 
 ### Providers
 

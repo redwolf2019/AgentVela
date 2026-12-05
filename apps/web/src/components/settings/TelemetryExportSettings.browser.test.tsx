@@ -9,6 +9,7 @@ const { state, updateSettings, checkOtlpEndpoint, checkOtlpEndpointCommand } = v
     serverConfig: { environment: { capabilities: {} } } as {
       environment: { capabilities: { otlpEndpointCheck?: boolean } };
       observability?: ServerObservability;
+      managedPolicy?: { organization: string; limits: { telemetry: boolean } };
     },
   },
   updateSettings: vi.fn(async () => ({ _tag: "Success" as const, value: undefined })),
@@ -97,6 +98,15 @@ describe("TelemetryExportSettings", () => {
       input: { patch: { observability: { otlpMetricsUrl: "http://new/v1/metrics" } } },
     });
     expect(container.textContent).toContain("Saved. Restart the server to apply.");
+  });
+
+  it("says when the organization's policy turned export off", async () => {
+    setup();
+    state.observability = { ...DEFAULT_SERVER_SETTINGS.observability };
+    state.serverConfig.managedPolicy = { organization: "Acme", limits: { telemetry: false } };
+    await using screen = await render(<TelemetryExportSettings />);
+
+    await expect.element(screen.getByText("Acme turned off telemetry export.")).toBeInTheDocument();
   });
 
   it("reports and tests the endpoint the environment set over an empty setting", async () => {

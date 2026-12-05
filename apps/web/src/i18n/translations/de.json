@@ -3166,7 +3166,6 @@
   "c646366e142ba05f": "Der WSL-Status des Desktops ist nicht verfügbar.",
   "228dcd284ea651b3": "Der WSL-Status konnte nicht geladen werden.",
   "b08d105dd2553f8d": "Das Projekt ist nicht in der Desktop-App erschienen.",
-  "7a4b3f3b83e121d7": "{organization} hat anonyme Nutzungsdaten deaktiviert.",
   "d85822b18e9475df": "Verwaltet von {organization}.",
   "922269f8691aa3ba": "Es ließ sich nicht feststellen, ob diese Umgebung auf diesem Computer läuft.",
   "35cade9cc8a01363": "Portweiterleitung braucht die Desktop-App.",
@@ -6369,26 +6368,6 @@
   ],
   "216ab7514aea1d61": "Ohne Agenten starten",
   "501ce2d99da8bfd1": "Richte einen Agenten ein, um zu starten.",
-  "3bf6d51121e140e3": [
-    "AgentVela erfasst anonyme Nutzungsdaten, um die App zu verbessern. Wie du widersprichst, steht in der",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Datenschutzerklärung"
-    },
-    "."
-  ],
-  "b33f35083757b42c": [
-    "Siehe",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Datenschutzerklärung"
-    },
-    "."
-  ],
   "f77d000c0710f066": "Aktivieren",
   "4ed27bf946e504db": "Einrichten",
   "7a26eaacff0607f7": [
@@ -10562,8 +10541,7 @@
   "c424bee294b9f778": "Diese Umgebung wird von {organization} verwaltet. Einige Einstellungen und Funktionen folgen deren Richtlinie.",
   "82d9538af590f58c": "Sieh deine Agenten, importiere Projekte und richte dein Smartphone ein.",
   "6a48fd0a37e725a1": "Rechtliches",
-  "3fa3cad52b1c4663": "Wie wir mit deinen Daten umgehen, einschließlich der anonymen Nutzungsdaten, die AgentVela erfasst.",
-  "e741b1ab9396053a": "Wie wir mit deinen Daten umgehen. {telemetryOff}",
+  "0076857f0692bf1f": "AgentVela enthält weder Analysefunktionen noch Absturzberichte.",
   "fc394f791fcccc64": "Hinweise zu Abhängigkeiten, Assets und optionalen Tools, die AgentVela verwendet.",
   "cbf6a6bbc17e75e1": "Einen Hinweis anzeigen, wenn ein anderer Thread fertig ist, fehlschlägt oder auf Eingabe oder Genehmigung wartet, während die App aktiv ist.",
   "83ca942c7163904f": "Gleiche Repositorys aus verschiedenen Umgebungen zusammenfassen.",
@@ -10587,7 +10565,7 @@
   "126a28a1ad4b2d57": "Verbinde eine Umgebung, um ihr Modell für Textgenerierung zu wählen.",
   "5fe5a45199fa9c07": "Keine Anbieter für Textgenerierung verfügbar.",
   "99ceba64591c9257": "Diagnose anzeigen",
-  "66647e8c8123a51f": "Richtlinie anzeigen",
+  "61e1f62a3bf8ac7f": "Details ansehen",
   "6d59e1e516e53d17": "Lizenzen anzeigen",
   "941d08db15f62d17": "Archiviert",
   "e122b2428c0d03a5": "Alle Umgebungen öffnen",
@@ -11476,6 +11454,7 @@
   "523b72ed9d712100": "OpenTelemetry-Export",
   "ecaa5a9da2c44a47": "Wähle eine Umgebung, um ihre Telemetrie-Exporte zu konfigurieren.",
   "5548e6d2e9b8cc64": "Gespeichert. Starte den Server neu, um es anzuwenden.",
+  "2e4a2460a70d2efc": "{organization} hat den Telemetrieexport deaktiviert.",
   "23029f9ce3382536": "Dieser Verbindung fehlt die Berechtigung, Einstellungen auf {environment} zu ändern.",
   "a5f1fe10ef6373fd": "Gib einen HTTP- oder HTTPS-Endpunkt ein oder lass das Feld leer, um den Export zu deaktivieren.",
   "5b928a84a624e831": "Aktiv: {url}",
@@ -12228,8 +12207,8 @@
   "be7cbdadcea44a21": "telefon tablet iPhone iPad iOS Android APK Xcode QR",
   "6310b97b04ef239f": "Willkommensseite",
   "df9fa3a9cb004b9b": "onboarding einrichtung erster start erste schritte agenten import projekte",
-  "3188bc3b3c4508bc": "Datenschutzerklärung",
-  "901a823214edc8c4": "telemetrie analyse nutzungsdaten tracking rechtliches deaktivieren",
+  "a248beb127b9a957": "Datenschutz",
+  "cbebc024cb176562": "Datenschutz Daten Analyse Telemetrie Tracking Rechtliches",
   "82136480255a5106": "OTel OTLP telemetrie export endpunkte logs traces metriken Grafana",
   "659d081051faf7ff": "logs traces prozesse ressourcenverlauf fehler spans cpu speicher",
   "f537f91e1ee41d47": "tastenkürzel hotkeys befehle tastenzuweisungen json",
