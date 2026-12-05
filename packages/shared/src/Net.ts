@@ -8,22 +8,25 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { isWildcardHost, listensOnLoopback, normalizeHostname } from "./hostClassification.ts";
+import * as HostProcess from "./HostProcess.ts";
 
 const WILDCARD_PORT_ATTEMPTS = 8;
 
 const isUnavailableAddressCode = (code: string) =>
   code === "EADDRNOTAVAIL" || code === "EAFNOSUPPORT";
 
-const wildcardInterfaceHosts = (host: string) => [
+// libuv reads a link-local zone as an interface name on Unix and as a number on Windows.
+const wildcardInterfaceHosts = (host: string, platform: NodeJS.Platform) => [
   ...new Set(
-    Object.values(NodeOS.networkInterfaces())
-      .flatMap((entries) => entries ?? [])
-      .filter((entry) => !entry.internal && (host !== "0.0.0.0" || entry.family === "IPv4"))
-      .map((entry) =>
-        entry.family === "IPv6" && entry.scopeid > 0
-          ? `${entry.address}%${entry.scopeid}`
-          : entry.address,
-      ),
+    Object.entries(NodeOS.networkInterfaces()).flatMap(([name, entries]) =>
+      (entries ?? [])
+        .filter((entry) => !entry.internal && (host !== "0.0.0.0" || entry.family === "IPv4"))
+        .map((entry) =>
+          entry.family === "IPv6" && entry.scopeid > 0
+            ? `${entry.address}%${platform === "win32" ? entry.scopeid : name}`
+            : entry.address,
+        ),
+    ),
   ),
 ];
 
@@ -190,7 +193,7 @@ export const make = () => {
         return false;
       // macOS can bind a wildcard socket beside an existing interface listener.
       const available = yield* Effect.forEach(
-        wildcardInterfaceHosts(wildcard),
+        wildcardInterfaceHosts(wildcard, yield* HostProcess.Platform),
         (address) =>
           probeListenOnHost(port, address).pipe(
             Effect.catchTags({
