@@ -10,4 +10,6 @@ export * as RelayPresence from "./presence.ts";
 export * as RelayConfig from "./relayConfig.ts";
 export * as RelayErrors from "./relayErrors.ts";
 export * as RelaySession from "./relaySession.ts";
+export * as RelaySessionStorage from "./relaySessionStore.ts";
+export * as RelayCloudSession from "./relayCloudSession.ts";
 export * as RelayHostControl from "./hostControl.ts";

@@ -52,9 +52,17 @@ export const SessionRowSchema = Schema.Struct({
   session_id: Schema.String,
   user_id: RelayUserId,
   refresh_token_hash: Schema.String,
+  previous_refresh_token_hash: Schema.NullOr(Schema.String),
   expires_at: Schema.String,
   revoked_at: Schema.NullOr(Schema.String),
 });
+
+const RetiredRefreshTokenRowSchema = Schema.Struct({
+  session_id: Schema.String,
+  user_id: RelayUserId,
+});
+
+export type SessionRow = typeof SessionRowSchema.Type;
 
 export const DeviceCodeRowSchema = Schema.Struct({
   device_code_hash: Schema.String,
@@ -73,6 +81,9 @@ export const decodeUserRows = Schema.decodeUnknownEffect(Schema.Array(UserRowSch
 export const decodeSigningKeyRows = Schema.decodeUnknownEffect(Schema.Array(SigningKeyRowSchema));
 export const decodeInviteRows = Schema.decodeUnknownEffect(Schema.Array(InviteRowSchema));
 export const decodeSessionRows = Schema.decodeUnknownEffect(Schema.Array(SessionRowSchema));
+export const decodeRetiredRefreshTokenRows = Schema.decodeUnknownEffect(
+  Schema.Array(RetiredRefreshTokenRowSchema),
+);
 export const decodeDeviceCodeRows = Schema.decodeUnknownEffect(Schema.Array(DeviceCodeRowSchema));
 export const decodeCountRows = Schema.decodeUnknownEffect(Schema.Array(CountRowSchema));
 

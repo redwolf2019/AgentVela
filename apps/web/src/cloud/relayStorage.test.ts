@@ -1,7 +1,9 @@
 import { TrimmedNonEmptyString } from "@t3tools/contracts";
 import { RelayUserId, RelayUsername } from "@t3tools/contracts/agentVelaRelay";
-import { RelayConfig, RelaySession } from "@t3tools/client-runtime/relay";
+import { RelayConfig, RelaySessionStorage } from "@t3tools/client-runtime/relay";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -41,7 +43,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const SAMPLE_SESSION: RelaySession.StoredRelaySession = {
+const SAMPLE_SESSION: RelaySessionStorage.StoredRelaySession = {
   relayUrl: "https://relay.example.com",
   user: {
     userId: RelayUserId.make("user-1"),
@@ -73,7 +75,7 @@ describe("relayStorage", () => {
 
   it("round-trips and resets corrupted relay session JSON in localStorage", async () => {
     await Effect.gen(function* () {
-      const store = yield* RelaySession.RelaySessionStore;
+      const store = yield* RelaySessionStorage.RelaySessionStore;
       expect(Option.isNone(yield* store.load)).toBe(true);
 
       yield* store.save(SAMPLE_SESSION);
@@ -82,6 +84,62 @@ describe("relayStorage", () => {
       localStorage.setItem(WEB_RELAY_SESSION_STORAGE_KEY, "{not-valid");
       expect(Option.isNone(yield* store.load)).toBe(true);
       expect(localStorage.getItem(WEB_RELAY_SESSION_STORAGE_KEY)).toBeNull();
+    }).pipe(Effect.provide(layerWebRelaySessionStore), Effect.runPromise);
+  });
+
+  it("reports a relay session that could not be written", async () => {
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    const error = await Effect.gen(function* () {
+      const store = yield* RelaySessionStorage.RelaySessionStore;
+      return yield* Effect.flip(store.save(SAMPLE_SESSION));
+    }).pipe(Effect.provide(layerWebRelaySessionStore), Effect.runPromise);
+    expect(error._tag).toBe("RelaySessionStoreWriteError");
+  });
+
+  it("serializes relay session work across runtimes with the Web Locks API", async () => {
+    await Effect.gen(function* () {
+      const store = yield* RelaySessionStorage.RelaySessionStore;
+      const order: Array<string> = [];
+      const holding = yield* Deferred.make<void>();
+      const releaseFirst = yield* Deferred.make<void>();
+      const first = yield* store
+        .exclusive(
+          Effect.gen(function* () {
+            order.push("first:start");
+            yield* Deferred.succeed(holding, undefined);
+            yield* Deferred.await(releaseFirst);
+            order.push("first:end");
+          }),
+        )
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(holding);
+      const held = yield* Effect.promise(() => navigator.locks.query());
+      expect(held.held?.length).toBe(1);
+
+      const abandoned = yield* store
+        .exclusive(Effect.sync(() => order.push("abandoned")))
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      const second = yield* store
+        .exclusive(Effect.sync(() => order.push("second")))
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      const queued = yield* Effect.promise(() => navigator.locks.query());
+      expect(queued.pending?.length).toBe(2);
+      yield* Fiber.interrupt(abandoned);
+      yield* Deferred.succeed(releaseFirst, undefined);
+      yield* Fiber.join(first);
+      yield* Fiber.join(second);
+
+      expect(order).toEqual(["first:start", "first:end", "second"]);
+      const reacquired = yield* Effect.promise(() =>
+        navigator.locks.request(
+          WEB_RELAY_SESSION_STORAGE_KEY,
+          { signal: AbortSignal.timeout(2_000) },
+          () => true,
+        ),
+      );
+      expect(reacquired).toBe(true);
     }).pipe(Effect.provide(layerWebRelaySessionStore), Effect.runPromise);
   });
 });

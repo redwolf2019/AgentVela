@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts/agentVelaRelay";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -21,14 +22,14 @@ import {
   layerInMemoryRelayConfigStorage,
   layerRelayUrlConfig,
 } from "./relayConfig.ts";
+import { layerCloudSessionFromRelayAuth } from "./relayCloudSession.ts";
+import { RelayAuthSession, layerRelayAuthSession } from "./relaySession.ts";
 import {
-  RelayAuthSession,
   RelaySessionStore,
+  RelaySessionStoreWriteError,
   type StoredRelaySession,
-  layerCloudSessionFromRelayAuth,
   layerInMemoryRelaySessionStore,
-  layerRelayAuthSession,
-} from "./relaySession.ts";
+} from "./relaySessionStore.ts";
 
 const RELAY_URL = "https://relay.example.com";
 const OTHER_RELAY_URL = "https://relay-two.example.com";
@@ -468,5 +469,194 @@ describe("relaySession", () => {
 
         expect(requests.some((req) => new URL(req.url).pathname === "/v1/auth/logout")).toBe(true);
       }),
+  );
+});
+
+const EXPIRED_SESSION: StoredRelaySession = {
+  relayUrl: RELAY_URL,
+  user: ALICE_RECORD,
+  accessToken: "access-expired",
+  accessTokenExpiresAt: "1970-01-01T00:00:05.000Z",
+  refreshToken: "refresh-1",
+  refreshTokenExpiresAt: "1970-01-02T00:00:00.000Z",
+};
+
+function makeRotatingRelay() {
+  const presented: Array<string> = [];
+  let gate: Promise<void> | null = null;
+  let onFirstRefresh = () => {};
+  const firstRefresh = new Promise<void>((resolve) => {
+    onFirstRefresh = resolve;
+  });
+  const logouts: Array<{ readonly authorization: string | null; readonly refreshToken: string }> =
+    [];
+  const fetchFn: typeof globalThis.fetch = async (input, init) => {
+    const req = await readRequestRecord(input, init);
+    const path = new URL(req.url).pathname;
+    if (path === "/v1/auth/me") return jsonResponse(ALICE_RECORD);
+    if (path === "/v1/auth/logout") {
+      const { refreshToken } = req.body as { readonly refreshToken: string };
+      logouts.push({ authorization: req.authorization, refreshToken });
+      return jsonResponse({ ok: true });
+    }
+    if (path !== "/v1/auth/refresh") return jsonResponse({}, 404);
+    const body = req.body as { readonly refreshToken: string };
+    presented.push(body.refreshToken);
+    const n = presented.length + 1;
+    onFirstRefresh();
+    if (gate !== null) await gate;
+    return jsonResponse(
+      makeAuthResponse({ accessToken: `access-${n}`, refreshToken: `refresh-${n}` }),
+    );
+  };
+  return {
+    presented,
+    logouts,
+    fetchFn,
+    firstRefresh,
+    hold: () => {
+      let release = () => {};
+      gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+  };
+}
+
+function makeSessionLayerOverStore(
+  fetchFn: typeof globalThis.fetch,
+  store: Layer.Layer<RelaySessionStore>,
+) {
+  const configLayer = layerRelayUrlConfig({ defaultRelayUrl: RELAY_URL }).pipe(
+    Layer.provide(layerInMemoryRelayConfigStorage()),
+  );
+  return layerRelayAuthSession.pipe(
+    Layer.provideMerge(configLayer),
+    Layer.provide(store),
+    Layer.provide(RpcHttp.layerRemoteHttpClient(fetchFn)),
+  );
+}
+
+describe("relaySession persistence and sharing", () => {
+  it.effect("keeps refreshing with the stored token while the store is unavailable", () =>
+    Effect.gen(function* () {
+      const relay = makeRotatingRelay();
+      let storeLocked = false;
+      const lockableStore = Layer.effect(
+        RelaySessionStore,
+        Effect.map(RelaySessionStore, (inner) =>
+          RelaySessionStore.of({
+            ...inner,
+            load: Effect.suspend(() => (storeLocked ? Effect.succeedNone : inner.load)),
+            save: (session) =>
+              storeLocked
+                ? Effect.fail(new RelaySessionStoreWriteError({ cause: "locked" }))
+                : inner.save(session),
+          }),
+        ),
+      ).pipe(Layer.provide(layerInMemoryRelaySessionStore(EXPIRED_SESSION)));
+      yield* Effect.gen(function* () {
+        const session = yield* RelayAuthSession;
+        storeLocked = true;
+        expect((yield* session.getValidAccessToken()).accessToken).toBe("access-2");
+        yield* session.refresh;
+        expect(relay.presented).toEqual(["refresh-1", "refresh-1"]);
+        expect((yield* SubscriptionRef.get(session.state)).status).toBe("signed_in");
+      }).pipe(Effect.provide(makeSessionLayerOverStore(relay.fetchFn, lockableStore)));
+    }),
+  );
+
+  it.effect("keeps the stored session while the relay URL is unknown and restores it", () =>
+    Effect.gen(function* () {
+      const config = yield* RelayUrlConfig;
+      const session = yield* RelayAuthSession;
+      const store = yield* RelaySessionStore;
+      expect((yield* SubscriptionRef.get(session.state)).status).toBe("signed_out");
+      expect(Option.isSome(yield* store.load)).toBe(true);
+
+      yield* config.setRelayUrl(RELAY_URL);
+      yield* Effect.yieldNow;
+      const restored = yield* SubscriptionRef.get(session.state);
+      expect(restored.status).toBe("signed_in");
+      expect(restored.user?.userId).toBe(USER_1_ID);
+    }).pipe(
+      Effect.provide(
+        makeTestLayer(globalThis.fetch, { initialUrl: null, initialSession: EXPIRED_SESSION }),
+      ),
+    ),
+  );
+
+  it.effect("lets a second session reuse a refresh another session already made", () =>
+    Effect.gen(function* () {
+      const relay = makeRotatingRelay();
+      const storeContext = yield* Layer.build(layerInMemoryRelaySessionStore(EXPIRED_SESSION));
+      const shared = Layer.succeedContext(storeContext);
+      const tabA = Context.get(
+        yield* Layer.build(makeSessionLayerOverStore(relay.fetchFn, shared)),
+        RelayAuthSession,
+      );
+      const tabB = Context.get(
+        yield* Layer.build(makeSessionLayerOverStore(relay.fetchFn, shared)),
+        RelayAuthSession,
+      );
+
+      const release = relay.hold();
+      const first = yield* tabA.getValidAccessToken().pipe(Effect.forkChild);
+      yield* Effect.promise(() => relay.firstRefresh);
+      const second = yield* tabB.getValidAccessToken().pipe(Effect.forkChild);
+      yield* Effect.yieldNow;
+      release();
+
+      expect((yield* Fiber.join(first)).accessToken).toBe("access-2");
+      expect((yield* Fiber.join(second)).accessToken).toBe("access-2");
+      expect(relay.presented).toEqual(["refresh-1"]);
+    }).pipe(Effect.scoped),
+  );
+  it.effect("signs out a stale session with the newest stored tokens", () =>
+    Effect.gen(function* () {
+      const relay = makeRotatingRelay();
+      const storeContext = yield* Layer.build(layerInMemoryRelaySessionStore(EXPIRED_SESSION));
+      const shared = Layer.succeedContext(storeContext);
+      const tabA = Context.get(
+        yield* Layer.build(makeSessionLayerOverStore(relay.fetchFn, shared)),
+        RelayAuthSession,
+      );
+      const tabB = Context.get(
+        yield* Layer.build(makeSessionLayerOverStore(relay.fetchFn, shared)),
+        RelayAuthSession,
+      );
+      yield* tabA.refresh;
+      yield* tabA.refresh;
+
+      yield* tabB.logout;
+      expect(relay.logouts).toEqual([
+        { authorization: "Bearer access-3", refreshToken: "refresh-3" },
+      ]);
+      expect(Option.isNone(yield* Context.get(storeContext, RelaySessionStore).load)).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("never writes a stale in-memory session over a newer stored one", () =>
+    Effect.gen(function* () {
+      const relay = makeRotatingRelay();
+      const fresh = { ...EXPIRED_SESSION, accessTokenExpiresAt: "1970-01-01T00:05:00.000Z" };
+      const storeContext = yield* Layer.build(layerInMemoryRelaySessionStore(fresh));
+      const shared = Layer.succeedContext(storeContext);
+      const tabA = Context.get(
+        yield* Layer.build(makeSessionLayerOverStore(relay.fetchFn, shared)),
+        RelayAuthSession,
+      );
+      const tabB = Context.get(
+        yield* Layer.build(makeSessionLayerOverStore(relay.fetchFn, shared)),
+        RelayAuthSession,
+      );
+      yield* tabA.refresh;
+      yield* tabA.refresh;
+
+      yield* tabB.getMe;
+      const stored = Option.getOrThrow(yield* Context.get(storeContext, RelaySessionStore).load);
+      expect(stored.refreshToken).toBe("refresh-3");
+    }).pipe(Effect.scoped),
   );
 });

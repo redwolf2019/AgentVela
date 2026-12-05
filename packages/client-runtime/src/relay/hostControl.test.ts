@@ -32,12 +32,8 @@ import {
 import { ManagedRelayDpopSigner } from "./managedRelay.ts";
 import { RelayPresenceFetch, layerSelfHostedRelayDiscovery } from "./presence.ts";
 import { layerInMemoryRelayConfigStorage, layerRelayUrlConfig } from "./relayConfig.ts";
-import {
-  RelayAuthSession,
-  type StoredRelaySession,
-  layerInMemoryRelaySessionStore,
-  layerRelayAuthSession,
-} from "./relaySession.ts";
+import { RelayAuthSession, layerRelayAuthSession } from "./relaySession.ts";
+import { type StoredRelaySession, layerInMemoryRelaySessionStore } from "./relaySessionStore.ts";
 
 const RELAY_URL = "https://relay.example.com";
 const HOST_HTTP = "https://host.local:3773";

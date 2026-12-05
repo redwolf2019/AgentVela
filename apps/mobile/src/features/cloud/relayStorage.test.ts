@@ -1,8 +1,9 @@
 import { TrimmedNonEmptyString } from "@t3tools/contracts";
 import { RelayUserId, RelayUsername } from "@t3tools/contracts/agentVelaRelay";
-import { RelayConfig, RelaySession } from "@t3tools/client-runtime/relay";
+import { RelayConfig, RelaySessionStorage } from "@t3tools/client-runtime/relay";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as SecureStore from "expo-secure-store";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const storeMap = vi.hoisted(() => new Map<string, string>());
@@ -24,7 +25,7 @@ import {
   layerMobileRelaySessionStore,
 } from "./relayStorage";
 
-const SAMPLE_SESSION: RelaySession.StoredRelaySession = {
+const SAMPLE_SESSION: RelaySessionStorage.StoredRelaySession = {
   relayUrl: "https://relay.example.com",
   user: {
     userId: RelayUserId.make("user-1"),
@@ -61,7 +62,7 @@ describe("mobile relayStorage", () => {
 
   it("round-trips and resets corrupted relay session JSON in SecureStore", async () => {
     await Effect.gen(function* () {
-      const store = yield* RelaySession.RelaySessionStore;
+      const store = yield* RelaySessionStorage.RelaySessionStore;
       expect(Option.isNone(yield* store.load)).toBe(true);
 
       yield* store.save(SAMPLE_SESSION);
@@ -71,5 +72,14 @@ describe("mobile relayStorage", () => {
       expect(Option.isNone(yield* store.load)).toBe(true);
       expect(storeMap.has(MOBILE_RELAY_SESSION_STORAGE_KEY)).toBe(false);
     }).pipe(Effect.provide(layerMobileRelaySessionStore), Effect.runPromise);
+  });
+
+  it("reports a relay session that SecureStore could not write", async () => {
+    vi.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error("keychain locked"));
+    const error = await Effect.gen(function* () {
+      const store = yield* RelaySessionStorage.RelaySessionStore;
+      return yield* Effect.flip(store.save(SAMPLE_SESSION));
+    }).pipe(Effect.provide(layerMobileRelaySessionStore), Effect.runPromise);
+    expect(error._tag).toBe("RelaySessionStoreWriteError");
   });
 });

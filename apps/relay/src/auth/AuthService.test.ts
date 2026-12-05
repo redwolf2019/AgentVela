@@ -20,7 +20,7 @@ import {
   RELAY_SERVICE_VERSION,
   type ResolvedRelayConfig,
 } from "../config.ts";
-import { layerRelaySqliteLive } from "../persistence/database.ts";
+import { layerRelaySqliteLive, RelayDatabase } from "../persistence/database.ts";
 
 function makeTestConfig(overrides?: Partial<ResolvedRelayConfig["auth"]>): ResolvedRelayConfig {
   return {
@@ -65,6 +65,16 @@ function makeAuthLayer(config = makeTestConfig()) {
     Layer.provideMerge(NodeCryptoLayer.layer),
   );
 }
+
+const loginRootAdmin = Effect.fn("test.loginRootAdmin")(function* (
+  auth: typeof AuthService.Service,
+) {
+  const credentials = { username: "rootadmin", password: "root-admin-secret-phrase" };
+  if ((yield* Effect.result(auth.login(credentials)))._tag === "Failure") {
+    yield* auth.bootstrapAdmin(credentials);
+  }
+  return yield* auth.login(credentials);
+});
 
 function signTestDpopProof(input: {
   readonly method: string;
@@ -160,18 +170,79 @@ describe("AuthService", () => {
 
         const rotated = yield* auth.refresh({ refreshToken: aliceSession.refreshToken });
         expect(rotated.refreshToken).not.toBe(aliceSession.refreshToken);
+        const successor = yield* auth.refresh({ refreshToken: rotated.refreshToken });
 
         const replayErr = yield* Effect.flip(
           auth.refresh({ refreshToken: aliceSession.refreshToken }),
         );
         expect(replayErr.reason).toBe("invalid_token");
 
-        yield* auth.logout({ userId: rotated.user.userId, refreshToken: rotated.refreshToken });
+        yield* auth.logout({ userId: successor.user.userId, refreshToken: successor.refreshToken });
         const loggedOutErr = yield* Effect.flip(
-          auth.refresh({ refreshToken: rotated.refreshToken }),
+          auth.refresh({ refreshToken: successor.refreshToken }),
         );
         expect(loggedOutErr.reason).toBe("invalid_token");
       }).pipe(Effect.provide(makeAuthLayer())),
+  );
+
+  it.effect("keeps a refresh token redeemable until the client uses its successor", () =>
+    Effect.gen(function* () {
+      const auth = yield* AuthService;
+      const login = yield* loginRootAdmin(auth);
+
+      // The client never receives this response, so it retries with the token it still holds.
+      const lost = yield* auth.refresh({ refreshToken: login.refreshToken });
+      const retried = yield* auth.refresh({ refreshToken: login.refreshToken });
+      expect(retried.refreshToken).not.toBe(lost.refreshToken);
+
+      const next = yield* auth.refresh({ refreshToken: retried.refreshToken });
+      const afterNext = yield* auth.refresh({ refreshToken: next.refreshToken });
+      yield* auth.logout({ userId: afterNext.user.userId, refreshToken: next.refreshToken });
+      const loggedOutErr = yield* Effect.flip(
+        auth.refresh({ refreshToken: afterNext.refreshToken }),
+      );
+      expect(loggedOutErr.reason).toBe("invalid_token");
+    }).pipe(Effect.provide(makeAuthLayer())),
+  );
+
+  it.effect("revokes the session when a superseded refresh token is replayed", () =>
+    Effect.gen(function* () {
+      const auth = yield* AuthService;
+      const login = yield* loginRootAdmin(auth);
+
+      const client = yield* auth.refresh({ refreshToken: login.refreshToken });
+      const attacker = yield* auth.refresh({ refreshToken: login.refreshToken });
+      const clientErr = yield* Effect.flip(auth.refresh({ refreshToken: client.refreshToken }));
+      expect(clientErr.reason).toBe("invalid_token");
+      const attackerErr = yield* Effect.flip(auth.refresh({ refreshToken: attacker.refreshToken }));
+      expect(attackerErr.reason).toBe("invalid_token");
+
+      const second = yield* loginRootAdmin(auth);
+      const rotated = yield* auth.refresh({ refreshToken: second.refreshToken });
+      const latest = yield* auth.refresh({ refreshToken: rotated.refreshToken });
+      const replayErr = yield* Effect.flip(auth.refresh({ refreshToken: second.refreshToken }));
+      expect(replayErr.reason).toBe("invalid_token");
+      const latestErr = yield* Effect.flip(auth.refresh({ refreshToken: latest.refreshToken }));
+      expect(latestErr.reason).toBe("invalid_token");
+    }).pipe(Effect.provide(makeAuthLayer())),
+  );
+
+  it.effect("purges retired refresh tokens older than the refresh token lifetime", () =>
+    Effect.gen(function* () {
+      const auth = yield* AuthService;
+      const db = yield* RelayDatabase;
+      const stale = yield* loginRootAdmin(auth);
+      const staleNext = yield* auth.refresh({ refreshToken: stale.refreshToken });
+      yield* auth.refresh({ refreshToken: staleNext.refreshToken });
+
+      yield* TestClock.adjust("31 days");
+      const fresh = yield* loginRootAdmin(auth);
+      const freshNext = yield* auth.refresh({ refreshToken: fresh.refreshToken });
+      yield* auth.refresh({ refreshToken: freshNext.refreshToken });
+
+      const rows = yield* db.sql`SELECT COUNT(*) AS count FROM retired_refresh_tokens`;
+      expect(rows[0]?.["count"]).toBe(1);
+    }).pipe(Effect.provide(makeAuthLayer())),
   );
 
   it.effect("protects last active admin and revokes sessions when disabling users", () =>

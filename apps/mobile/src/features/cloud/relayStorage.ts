@@ -1,5 +1,6 @@
-import { RelayConfig, RelaySession } from "@t3tools/client-runtime/relay";
+import { RelayConfig, RelaySessionStorage } from "@t3tools/client-runtime/relay";
 import * as Effect from "effect/Effect";
+import { identity } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -9,10 +10,10 @@ export const MOBILE_RELAY_CONFIG_STORAGE_KEY = "agentvela.relay.config.v1";
 export const MOBILE_RELAY_SESSION_STORAGE_KEY = "agentvela.relay.session.v1";
 
 const decodeStoredSession = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(RelaySession.StoredRelaySession),
+  Schema.fromJsonString(RelaySessionStorage.StoredRelaySession),
 );
 const encodeStoredSession = Schema.encodeEffect(
-  Schema.fromJsonString(RelaySession.StoredRelaySession),
+  Schema.fromJsonString(RelaySessionStorage.StoredRelaySession),
 );
 
 export class MobileRelayStorageError extends Schema.TaggedError<MobileRelayStorageError>()(
@@ -52,7 +53,7 @@ function secureRead(key: string): Effect.Effect<string | null> {
   );
 }
 
-function secureWrite(key: string, value: string): Effect.Effect<void> {
+function secureWrite(key: string, value: string): Effect.Effect<void, MobileRelayStorageError> {
   return Effect.tryPromise({
     try: () => SecureStore.setItemAsync(key, value),
     catch: (cause) =>
@@ -61,7 +62,7 @@ function secureWrite(key: string, value: string): Effect.Effect<void> {
         storageKey: key,
         cause,
       }),
-  }).pipe(Effect.tapError(logStorageFailure), Effect.ignore);
+  }).pipe(Effect.tapError(logStorageFailure));
 }
 
 function secureDelete(key: string): Effect.Effect<void> {
@@ -87,20 +88,20 @@ export const layerMobileRelayConfigStorage: Layer.Layer<RelayConfig.RelayConfigS
         }),
       ),
       save: Effect.fn("mobile.relayConfigStorage.save")((relayUrl) =>
-        secureWrite(MOBILE_RELAY_CONFIG_STORAGE_KEY, relayUrl),
+        secureWrite(MOBILE_RELAY_CONFIG_STORAGE_KEY, relayUrl).pipe(Effect.ignore),
       ),
       clear: secureDelete(MOBILE_RELAY_CONFIG_STORAGE_KEY),
     }),
   );
 
-export const layerMobileRelaySessionStore: Layer.Layer<RelaySession.RelaySessionStore> =
+export const layerMobileRelaySessionStore: Layer.Layer<RelaySessionStorage.RelaySessionStore> =
   Layer.succeed(
-    RelaySession.RelaySessionStore,
-    RelaySession.RelaySessionStore.of({
+    RelaySessionStorage.RelaySessionStore,
+    RelaySessionStorage.RelaySessionStore.of({
       load: secureRead(MOBILE_RELAY_SESSION_STORAGE_KEY).pipe(
         Effect.flatMap((raw) =>
           raw === null
-            ? Effect.succeed(Option.none<RelaySession.StoredRelaySession>())
+            ? Effect.succeed(Option.none<RelaySessionStorage.StoredRelaySession>())
             : decodeStoredSession(raw).pipe(
                 Effect.asSome,
                 Effect.catch((cause) =>
@@ -112,7 +113,7 @@ export const layerMobileRelaySessionStore: Layer.Layer<RelaySession.RelaySession
                     }),
                   ).pipe(
                     Effect.andThen(secureDelete(MOBILE_RELAY_SESSION_STORAGE_KEY)),
-                    Effect.as(Option.none<RelaySession.StoredRelaySession>()),
+                    Effect.as(Option.none<RelaySessionStorage.StoredRelaySession>()),
                   ),
                 ),
               ),
@@ -120,18 +121,22 @@ export const layerMobileRelaySessionStore: Layer.Layer<RelaySession.RelaySession
       ),
       save: Effect.fn("mobile.relaySessionStore.save")((session) =>
         encodeStoredSession(session).pipe(
-          Effect.flatMap((encoded) => secureWrite(MOBILE_RELAY_SESSION_STORAGE_KEY, encoded)),
-          Effect.catch((cause) =>
-            logStorageFailure(
+          Effect.mapError(
+            (cause) =>
               new MobileRelayStorageError({
                 operation: "encode",
                 storageKey: MOBILE_RELAY_SESSION_STORAGE_KEY,
                 cause,
               }),
-            ),
+          ),
+          Effect.flatMap((encoded) => secureWrite(MOBILE_RELAY_SESSION_STORAGE_KEY, encoded)),
+          Effect.mapError(
+            (cause) => new RelaySessionStorage.RelaySessionStoreWriteError({ cause }),
           ),
         ),
       ),
       clear: secureDelete(MOBILE_RELAY_SESSION_STORAGE_KEY),
+      // One JS runtime owns the session, and RelayAuthSession already serializes it in-process.
+      exclusive: identity,
     }),
   );

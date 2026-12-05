@@ -26,9 +26,11 @@ import { generateRandomToken, hashOpaqueToken, verifyPassword } from "./crypto.t
 import {
   countUsers,
   decodeInviteRows,
+  decodeRetiredRefreshTokenRows,
   decodeSessionRows,
   findUserById,
   findUserByUsername,
+  type SessionRow,
   toRelayUserRecord,
   type UserRow,
 } from "./store.ts";
@@ -173,49 +175,133 @@ export const registerUserOp = Effect.fn("AuthSession.register")(function* (
   return yield* issueSessionForUserOp(deps, created);
 });
 
+type RefreshRotation =
+  | { readonly _tag: "Rotated"; readonly user: UserRow }
+  | { readonly _tag: "Reused"; readonly sessionId: string; readonly userId: RelayUserId };
+
+const revokeSessionOfRetiredToken = Effect.fn("AuthSession.revokeSessionOfRetiredToken")(function* (
+  deps: SessionOpsDeps,
+  presentedHash: string,
+  nowIso: string,
+) {
+  const sql = deps.db.sql;
+  const rows = yield* sql`
+    SELECT r.session_id, s.user_id FROM retired_refresh_tokens r
+    JOIN sessions s ON s.session_id = r.session_id
+    WHERE r.token_hash = ${presentedHash} LIMIT 1
+  `;
+  const retired = (yield* decodeRetiredRefreshTokenRows(rows).pipe(Effect.orDie))[0];
+  if (!retired) {
+    return yield* deps.authError("invalid_token");
+  }
+  yield* sql`
+    UPDATE sessions SET revoked_at = ${nowIso}
+    WHERE session_id = ${retired.session_id} AND revoked_at IS NULL
+  `;
+  const reused: RefreshRotation = {
+    _tag: "Reused",
+    sessionId: retired.session_id,
+    userId: retired.user_id,
+  };
+  return reused;
+});
+
+const requireActiveSessionUser = Effect.fn("AuthSession.requireActiveSessionUser")(function* (
+  deps: SessionOpsDeps,
+  session: SessionRow,
+  nowIso: string,
+) {
+  if (session.revoked_at !== null) {
+    return yield* deps.authError("invalid_token");
+  }
+  if (session.expires_at <= nowIso) {
+    return yield* deps.authError("token_expired");
+  }
+  const user = yield* findUserById(deps.db.sql, session.user_id);
+  if (!user) {
+    return yield* deps.authError("invalid_token");
+  }
+  if (user.disabled !== 0) {
+    return yield* deps.authError("account_disabled");
+  }
+  return user;
+});
+
+const rotateRefreshTokenInTransaction = Effect.fn("AuthSession.rotateRefreshToken")(function* (
+  deps: SessionOpsDeps,
+  input: {
+    readonly presentedHash: string;
+    readonly nextHash: string;
+    readonly nextExpiresAt: string;
+    readonly nowIso: string;
+    readonly retiredCutoffIso: string;
+  },
+) {
+  const sql = deps.db.sql;
+  const { presentedHash, nowIso } = input;
+  const raw = yield* sql`
+    SELECT session_id, user_id, refresh_token_hash, previous_refresh_token_hash, expires_at, revoked_at
+    FROM sessions
+    WHERE refresh_token_hash = ${presentedHash} OR previous_refresh_token_hash = ${presentedHash}
+    LIMIT 1
+  `;
+  const session = (yield* decodeSessionRows(raw).pipe(Effect.orDie))[0];
+  if (!session) {
+    return yield* revokeSessionOfRetiredToken(deps, presentedHash, nowIso);
+  }
+  const user = yield* requireActiveSessionUser(deps, session, nowIso);
+  // The presented token stays redeemable until its successor is used, so a refresh response lost
+  // after this commit cannot end the session. The token it displaces is retired: presenting a
+  // retired token means two holders share this session, so the whole session is revoked.
+  const displacedHash =
+    session.refresh_token_hash === presentedHash
+      ? session.previous_refresh_token_hash
+      : session.refresh_token_hash;
+  if (displacedHash !== null) {
+    yield* sql`
+      INSERT OR IGNORE INTO retired_refresh_tokens (token_hash, session_id, retired_at)
+      VALUES (${displacedHash}, ${session.session_id}, ${nowIso})
+    `;
+  }
+  yield* sql`
+    UPDATE sessions
+    SET refresh_token_hash = ${input.nextHash},
+        previous_refresh_token_hash = ${presentedHash},
+        expires_at = ${input.nextExpiresAt},
+        last_used_at = ${nowIso}
+    WHERE session_id = ${session.session_id}
+  `;
+  yield* sql`DELETE FROM retired_refresh_tokens WHERE retired_at < ${input.retiredCutoffIso}`;
+  return { _tag: "Rotated", user } satisfies RefreshRotation;
+});
+
 export const refreshSessionOp = Effect.fn("AuthSession.refresh")(function* (
   deps: SessionOpsDeps,
   input: RelayRefreshRequest,
 ) {
-  const sql = deps.db.sql;
   const now = yield* DateTime.now;
-  const nowIso = DateTime.formatIso(now);
+  const refreshTtl = { days: deps.config.auth.refreshTokenTtlDays };
   const nextRefresh = generateRandomToken("avr_rt_", 32);
-  const nextRefreshExp = DateTime.formatIso(
-    DateTime.add(now, { days: deps.config.auth.refreshTokenTtlDays }),
-  );
-  const user = yield* deps.db
+  const nextRefreshExp = DateTime.formatIso(DateTime.add(now, refreshTtl));
+  const rotation = yield* deps.db
     .transactionImmediate(
-      Effect.gen(function* () {
-        const raw = yield* sql`
-          SELECT session_id, user_id, refresh_token_hash, expires_at, revoked_at
-          FROM sessions WHERE refresh_token_hash = ${hashOpaqueToken(input.refreshToken)} LIMIT 1
-        `;
-        const session = (yield* decodeSessionRows(raw).pipe(Effect.orDie))[0];
-        if (!session || session.revoked_at !== null) {
-          return yield* deps.authError("invalid_token");
-        }
-        if (session.expires_at <= nowIso) {
-          return yield* deps.authError("token_expired");
-        }
-        const loadedUser = yield* findUserById(sql, session.user_id);
-        if (!loadedUser) {
-          return yield* deps.authError("invalid_token");
-        }
-        if (loadedUser.disabled !== 0) {
-          return yield* deps.authError("account_disabled");
-        }
-        yield* sql`
-          UPDATE sessions
-          SET refresh_token_hash = ${hashOpaqueToken(nextRefresh)},
-              expires_at = ${nextRefreshExp},
-              last_used_at = ${nowIso}
-          WHERE session_id = ${session.session_id}
-        `;
-        return loadedUser;
+      rotateRefreshTokenInTransaction(deps, {
+        presentedHash: hashOpaqueToken(input.refreshToken),
+        nextHash: hashOpaqueToken(nextRefresh),
+        nextExpiresAt: nextRefreshExp,
+        nowIso: DateTime.formatIso(now),
+        retiredCutoffIso: DateTime.formatIso(DateTime.subtract(now, refreshTtl)),
       }),
     )
     .pipe(Effect.catchTags({ SqlError: () => Effect.fail(deps.internalError()) }));
+  if (rotation._tag === "Reused") {
+    yield* Effect.logWarning("Retired relay refresh token replayed; session revoked.", {
+      sessionId: rotation.sessionId,
+      userId: rotation.userId,
+    });
+    return yield* deps.authError("invalid_token");
+  }
+  const user = rotation.user;
 
   const accessExp = DateTime.add(now, { seconds: deps.config.auth.accessTokenTtlSeconds });
   const accessToken = yield* signRelayAccessToken({
@@ -244,11 +330,13 @@ export const logoutUserOp = Effect.fn("AuthSession.logout")(function* (
   input: { readonly userId: RelayUserId; readonly refreshToken?: string },
 ) {
   const nowIso = DateTime.formatIso(yield* DateTime.now);
+  const presentedHash = input.refreshToken ? hashOpaqueToken(input.refreshToken) : null;
   yield* (
-    input.refreshToken
+    presentedHash
       ? deps.db.sql`
           UPDATE sessions SET revoked_at = ${nowIso}
-          WHERE user_id = ${input.userId} AND refresh_token_hash = ${hashOpaqueToken(input.refreshToken)}
+          WHERE user_id = ${input.userId}
+            AND (refresh_token_hash = ${presentedHash} OR previous_refresh_token_hash = ${presentedHash})
         `
       : deps.db.sql`
           UPDATE sessions SET revoked_at = ${nowIso}

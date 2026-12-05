@@ -45,12 +45,8 @@ import {
   layerInMemoryRelayConfigStorage,
   layerRelayUrlConfig,
 } from "./relayConfig.ts";
-import {
-  RelayAuthSession,
-  type StoredRelaySession,
-  layerInMemoryRelaySessionStore,
-  layerRelayAuthSession,
-} from "./relaySession.ts";
+import { RelayAuthSession, layerRelayAuthSession } from "./relaySession.ts";
+import { type StoredRelaySession, layerInMemoryRelaySessionStore } from "./relaySessionStore.ts";
 
 const RELAY_URL = "https://relay.example.com";
 const OTHER_RELAY_URL = "https://relay-two.example.com";

@@ -21,65 +21,24 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
-import type { ConnectionAttemptError } from "../connection/model.ts";
-import * as ClientCapabilities from "../platform/capabilities.ts";
 import { RelayUrlConfig } from "./relayConfig.ts";
 import {
   RelaySessionUnavailableError,
   type SelfHostedRelayError,
-  mapSelfHostedRelayError,
   toRelayApiRequestError,
   withRelayTimeout,
 } from "./relayErrors.ts";
+import { RelaySessionStore, type StoredRelaySession } from "./relaySessionStore.ts";
 
 const RELAY_AUTH_TIMEOUT_MS = 10_000;
 const RELAY_LOGOUT_TIMEOUT_MS = 5_000;
 const ACCESS_TOKEN_REFRESH_SKEW_MS = 30_000;
-
-export const StoredRelaySession = Schema.Struct({
-  relayUrl: Schema.String,
-  user: RelayUserRecord,
-  accessToken: Schema.String,
-  accessTokenExpiresAt: Schema.String,
-  refreshToken: Schema.String,
-  refreshTokenExpiresAt: Schema.String,
-});
-export type StoredRelaySession = typeof StoredRelaySession.Type;
-
-export class RelaySessionStore extends Context.Service<
-  RelaySessionStore,
-  {
-    readonly load: Effect.Effect<Option.Option<StoredRelaySession>>;
-    readonly save: (session: StoredRelaySession) => Effect.Effect<void>;
-    readonly clear: Effect.Effect<void>;
-  }
->()("@t3tools/client-runtime/relay/relaySession/RelaySessionStore") {}
-
-export function layerInMemoryRelaySessionStore(
-  initial: StoredRelaySession | null = null,
-): Layer.Layer<RelaySessionStore> {
-  return Layer.effect(
-    RelaySessionStore,
-    Ref.make<Option.Option<StoredRelaySession>>(Option.fromNullishOr(initial)).pipe(
-      Effect.map((stored) =>
-        RelaySessionStore.of({
-          load: Ref.get(stored),
-          save: Effect.fn("RelaySessionStore.save")((session) =>
-            Ref.set(stored, Option.some(session)),
-          ),
-          clear: Ref.set(stored, Option.none()),
-        }),
-      ),
-    ),
-  );
-}
 
 export type RelaySessionState =
   | {
@@ -165,7 +124,7 @@ function parseIsoMillis(iso: string): number {
   return Number.isFinite(millis) ? millis : 0;
 }
 
-function relayAccountKey(state: RelaySessionState): string | null {
+export function relayAccountKey(state: RelaySessionState): string | null {
   return state.status === "signed_in" ? `${state.relayUrl}:${state.user.userId}` : null;
 }
 
@@ -189,14 +148,9 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
 
   const initialRelayUrl = Option.getOrNull(yield* relayConfig.current)?.origin ?? null;
   const loadedSession = Option.getOrNull(yield* store.load);
-  let initialSession: StoredRelaySession | null = null;
-  if (
-    loadedSession !== null &&
-    initialRelayUrl !== null &&
-    loadedSession.relayUrl === initialRelayUrl
-  ) {
-    initialSession = loadedSession;
-  } else if (loadedSession !== null) {
+  const initialSession = loadedSession?.relayUrl === initialRelayUrl ? loadedSession : null;
+  // An unknown relay URL (e.g. a failed platform read) must not destroy the stored session.
+  if (initialSession === null && loadedSession !== null && initialRelayUrl !== null) {
     yield* store.clear;
   }
 
@@ -222,18 +176,50 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
     return (yield* relayConfig.requireCurrent).origin;
   });
 
+  const adoptLocked = Effect.fn("RelayAuthSession.adoptLocked")(function* (
+    next: StoredRelaySession,
+  ) {
+    yield* Ref.set(storedRef, next);
+    yield* SubscriptionRef.set(state, toSignedInState(next));
+    return next;
+  });
+
+  const saveOrWarn = (session: StoredRelaySession) =>
+    store.save(session).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.logWarning("Could not persist the relay session.", { errorTag: error._tag }).pipe(
+          Effect.as(false),
+        ),
+      ),
+    );
+
+  // A rotated refresh token is only used once it is durable; until then the relay keeps
+  // accepting the presented one, which is also what a restart would load from the store.
   const persistIfSameRelay = Effect.fn("RelayAuthSession.persistIfSameRelay")(function* (
     expectedRelayUrl: string,
     next: StoredRelaySession,
+    presented?: StoredRelaySession,
   ) {
     const active = Option.getOrNull(yield* relayConfig.current)?.origin ?? null;
     if (active !== expectedRelayUrl) {
       return yield* new RelaySessionUnavailableError({ reason: "relay_mismatch" });
     }
-    yield* store.save(next);
-    yield* Ref.set(storedRef, next);
-    yield* SubscriptionRef.set(state, toSignedInState(next));
-    return next;
+    if ((yield* saveOrWarn(next)) || presented === undefined) return yield* adoptLocked(next);
+    const { refreshToken, refreshTokenExpiresAt } = presented;
+    return yield* adoptLocked({ ...next, refreshToken, refreshTokenExpiresAt });
+  });
+
+  const adoptNewerStoredLocked = Effect.fn("RelayAuthSession.adoptNewerStoredLocked")(function* (
+    current: StoredRelaySession,
+  ) {
+    const stored = Option.getOrNull(yield* store.load);
+    const refreshedElsewhere =
+      stored !== null &&
+      stored.relayUrl === current.relayUrl &&
+      stored.user.userId === current.user.userId &&
+      stored.refreshToken !== current.refreshToken;
+    return refreshedElsewhere ? yield* adoptLocked(stored) : current;
   });
 
   const clearSessionLocked = Effect.fn("RelayAuthSession.clearSessionLocked")(function* (
@@ -244,9 +230,17 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
     yield* SubscriptionRef.set(state, toSignedOutState(relayUrl));
   });
 
+  const followRelayLocked = Effect.fn("RelayAuthSession.followRelayLocked")(function* (
+    relayUrl: string | null,
+  ) {
+    const stored = relayUrl === null ? null : Option.getOrNull(yield* store.load);
+    if (stored !== null && stored.relayUrl === relayUrl) return yield* adoptLocked(stored);
+    yield* clearSessionLocked(relayUrl);
+  });
+
   yield* relayConfig.changes.pipe(
     Stream.runForEach((nextParsed) =>
-      sessionLock.withPermits(1)(clearSessionLocked(Option.getOrNull(nextParsed)?.origin ?? null)),
+      sessionLock.withPermits(1)(followRelayLocked(Option.getOrNull(nextParsed)?.origin ?? null)),
     ),
     Effect.forkScoped({ startImmediately: true }),
   );
@@ -256,14 +250,15 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
     readonly force?: boolean;
   }): Effect.fn.Return<StoredRelaySession, SelfHostedRelayError> {
     const relayUrl = yield* activeClientContext();
-    const current = yield* Ref.get(storedRef);
-    if (current === null) {
+    const inMemory = yield* Ref.get(storedRef);
+    if (inMemory === null) {
       return yield* new RelaySessionUnavailableError({ reason: "signed_out" });
     }
-    if (current.relayUrl !== relayUrl) {
+    if (inMemory.relayUrl !== relayUrl) {
       yield* clearSessionLocked(relayUrl);
       return yield* new RelaySessionUnavailableError({ reason: "relay_mismatch" });
     }
+    const current = yield* adoptNewerStoredLocked(inMemory);
     const nowMs = yield* Clock.currentTimeMillis;
     if (
       options?.force !== true &&
@@ -288,8 +283,11 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
       }
       return yield* result.failure;
     }
-    return yield* persistIfSameRelay(relayUrl, toStoredSession(relayUrl, result.success));
+    return yield* persistIfSameRelay(relayUrl, toStoredSession(relayUrl, result.success), current);
   });
+
+  const refreshExclusive = (options?: Parameters<typeof refreshLocked>[0]) =>
+    sessionLock.withPermits(1)(store.exclusive(refreshLocked(options)));
 
   const getValidAccessToken = Effect.fn("RelayAuthSession.getValidAccessToken")(
     function* (options?: {
@@ -310,10 +308,8 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
       if (isFresh) {
         return { relayUrl, userId: current.user.userId, accessToken: current.accessToken };
       }
-      const refreshed = yield* sessionLock.withPermits(1)(
-        refreshLocked(
-          options?.forceRefresh === true ? { failedAccessToken: current.accessToken } : undefined,
-        ),
+      const refreshed = yield* refreshExclusive(
+        options?.forceRefresh === true ? { failedAccessToken: current.accessToken } : undefined,
       );
       return { relayUrl, userId: refreshed.user.userId, accessToken: refreshed.accessToken };
     },
@@ -390,20 +386,23 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
       api.authSession.getMe({ headers: bearerHeader(token.accessToken) }),
     );
     yield* sessionLock.withPermits(1)(
-      Effect.gen(function* () {
-        const current = yield* Ref.get(storedRef);
-        if (current !== null && current.user.userId === user.userId) {
-          const updated: StoredRelaySession = { ...current, user };
-          yield* store.save(updated);
-          yield* Ref.set(storedRef, updated);
-          yield* SubscriptionRef.set(state, toSignedInState(updated));
-        }
-      }),
+      store.exclusive(
+        Effect.gen(function* () {
+          const inMemory = yield* Ref.get(storedRef);
+          if (inMemory === null || inMemory.user.userId !== user.userId) return;
+          const updated = { ...(yield* adoptNewerStoredLocked(inMemory)), user };
+          yield* saveOrWarn(updated);
+          yield* adoptLocked(updated);
+        }),
+      ),
     );
     return user;
   }).pipe(Effect.withSpan("RelayAuthSession.getMe"));
 
   const logout = Effect.gen(function* () {
+    // Another tab may have rotated the session since this one last refreshed; revoke with the
+    // newest tokens, or the relay rejects the stale bearer and the session survives.
+    yield* refreshExclusive().pipe(Effect.ignore);
     const captured = yield* sessionLock.withPermits(1)(
       Effect.gen(function* () {
         const current = yield* Ref.get(storedRef);
@@ -434,7 +433,7 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
     checkHealth,
     login,
     register,
-    refresh: sessionLock.withPermits(1)(refreshLocked({ force: true })),
+    refresh: refreshExclusive({ force: true }),
     getValidAccessToken,
     getMe,
     logout,
@@ -466,35 +465,3 @@ const makeRelayAuthSession = Effect.fn("RelayAuthSession.make")(function* () {
 });
 
 export const layerRelayAuthSession = Layer.effect(RelayAuthSession, makeRelayAuthSession());
-
-export const layerCloudSessionFromRelayAuth = Layer.effect(
-  ClientCapabilities.CloudSession,
-  Effect.gen(function* () {
-    const session = yield* RelayAuthSession;
-    // Reference identity must remain stable across token refreshes for RemoteEnvironmentAuthorization.
-    let cachedIdentity: {
-      readonly key: string;
-      readonly value: ClientCapabilities.CloudSessionIdentity;
-    } | null = null;
-
-    return ClientCapabilities.CloudSession.of({
-      identity: SubscriptionRef.get(session.state).pipe(
-        Effect.map((current) => {
-          const key = relayAccountKey(current);
-          if (key === null) {
-            cachedIdentity = null;
-            return Option.none();
-          }
-          if (cachedIdentity?.key !== key) {
-            cachedIdentity = { key, value: { accountId: key } };
-          }
-          return Option.some(cachedIdentity.value);
-        }),
-      ),
-      clerkToken: session.getValidAccessToken().pipe(
-        Effect.map((token) => token.accessToken),
-        Effect.mapError((error): ConnectionAttemptError => mapSelfHostedRelayError(error)),
-      ),
-    });
-  }),
-);

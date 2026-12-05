@@ -80,7 +80,7 @@ sequenceDiagram
   H-->>C: "Host DPoP Session (reusable on LAN or Tailscale)"
 ```
 
-**Built-in relay accounts.** `agent-vela-relay` replaces Clerk with a local account store in SQLite WAL. Deployments initialize one admin account at bootstrap and leave public registration closed by default; admins create additional users or issue invite codes. Logins issue short-lived Access Tokens paired with revocable, server-hashed Refresh Tokens.
+**Built-in relay accounts.** `agent-vela-relay` replaces Clerk with a local account store in SQLite WAL. Deployments initialize one admin account at bootstrap and leave public registration closed by default; admins create additional users or issue invite codes. Logins issue short-lived Access Tokens paired with revocable, server-hashed Refresh Tokens. Every refresh rotates the Refresh Token, but the relay keeps accepting the token the client presented until the client redeems its successor. A refresh response lost after commit (client timeout, dropped connection, interrupted fiber on wake) would otherwise leave the client holding a dead token and sign it out at the next refresh. The token a rotation displaces is retired for one Refresh Token lifetime. Presenting a retired token means two holders share the session, so the relay revokes the whole session and logs a warning.
 
 **Host onboarding.** Servers link to a relay user in three ways: one-click from local Web or Desktop Settings, interactively via `t3 relay login` and `t3 relay link`, or headlessly via a short-TTL one-time enrollment token generated in the client (`t3 relay link --url https://relay.example.com --token <enroll-token>`). Once linked, the host keeps only its `environmentCredential` and Ed25519 keypair to reconnect on restart—never a user's Refresh Token.
 
@@ -97,6 +97,8 @@ sequenceDiagram
 ## Clients, CLI & Admin Telemetry
 
 Clients configure a single active Relay URL at runtime (with an optional build/env default, or `window.location.origin` on hosted Web). Changing or signing out of a relay clears only relay-discovered environments while leaving directly paired LAN, Tailscale, and SSH hosts untouched.
+
+Clients start using a rotated Refresh Token only after the platform store has saved it. If the write fails (a locked iOS keychain, full `localStorage`), they keep presenting the stored token, which the relay still accepts, so a restart cannot load a retired one. Browser tabs share one stored session: refreshes run under a Web Lock and re-read the store first, so a tab adopts another tab's rotation instead of replaying the old token. Plain-HTTP LAN origins have no Web Locks and fall back to per-tab ordering. A relay URL that cannot be read at startup never deletes the stored session.
 
 Naming splits along role boundaries: the Linux relay package, binary, and container image are `agent-vela-relay` (`apps/relay`), while the host-side CLI replaces `t3 connect` with `t3 relay` (`login`, `logout`, `link`, `unlink`, `status`) and `t3 up --relay`.
 

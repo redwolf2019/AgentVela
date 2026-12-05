@@ -2,6 +2,7 @@ import {
   AgentVelaRelay,
   DpopProof,
   ManagedRelayBridge,
+  RelayCloudSession,
   RelayConfig,
   RelaySession,
 } from "@t3tools/client-runtime/relay";
@@ -31,6 +32,6 @@ export function makeLayer(defaultRelayUrl: string | null = null) {
 
   return Layer.mergeAll(
     ManagedRelayBridge.layerManagedRelayBridge,
-    RelaySession.layerCloudSessionFromRelayAuth,
+    RelayCloudSession.layerCloudSessionFromRelayAuth,
   ).pipe(Layer.provideMerge(layerRelayClient));
 }
