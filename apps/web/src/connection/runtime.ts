@@ -31,6 +31,7 @@ const layerSnapshotLoader = Layer.mergeAll(
 
 const layerConnectionCore = Connection.layerWithSelfHostedRelay({
   environmentThemes: true,
+  modelCapabilityProfiles: true,
 });
 
 type ConnectionLayerSource =

@@ -68,6 +68,7 @@ import type { RpcSession } from "../rpc/session.ts";
 import { followStreamInEnvironment } from "./runtime.ts";
 import {
   applyServerConfigProjection,
+  expandServerConfigStreamEvent,
   reuseUnchanged,
   type ServerConfigProjection,
   withoutEnvironmentThemes,
@@ -457,10 +458,12 @@ const cachedConfigSnapshotEvent = (config: ServerConfig): ServerConfigStreamEven
 });
 
 export interface ServerConfigSubscriptionOptions {
+  readonly omitKeybindings?: boolean;
   readonly environmentThemes?: boolean;
   readonly providerCatalogsOnDemand?: boolean;
   readonly providerCatalogDigests?: boolean;
   readonly providerStatusDeltas?: boolean;
+  readonly modelCapabilityProfiles?: boolean;
 }
 
 type ServerProviderEntry = ServerConfig["providers"][number];
@@ -626,13 +629,15 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
     // Written and read inside the one update loop below.
     let fetchedCatalogs: ReadonlyArray<FetchedMachineCatalog> = [];
     const configUpdates = subscribe(WS_METHODS.subscribeServerConfig, {
+      ...(subscription.omitKeybindings === true ? { omitKeybindings: true } : {}),
       ...(subscription.environmentThemes === true ? { environmentThemes: true } : {}),
       ...(subscription.providerCatalogsOnDemand === true ? { providerCatalogsOnDemand: true } : {}),
       ...(subscription.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
       ...(subscription.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
+      ...(subscription.modelCapabilityProfiles === true ? { modelCapabilityProfiles: true } : {}),
     }).pipe(
       Stream.map((event): Update => (current) => {
-        const next = applyServerConfigProjection(current, event);
+        const next = applyServerConfigProjection(current, expandServerConfigStreamEvent(event));
         return fetchedCatalogs.length === 0
           ? next
           : Option.map(next, (projection) =>
@@ -931,10 +936,12 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly initialConfigValueAtom: (
       environmentId: EnvironmentId,
     ) => Atom.Atom<ServerConfig | null>;
+    readonly omitKeybindings?: boolean;
     readonly environmentThemes?: boolean;
     readonly providerCatalogsOnDemand?: boolean;
     readonly providerCatalogDigests?: boolean;
     readonly providerStatusDeltas?: boolean;
+    readonly modelCapabilityProfiles?: boolean;
     /** Machine refresh replies carry no providers; the config stream already delivers them. */
     readonly omitRefreshedProviders?: boolean;
   },
@@ -957,12 +964,14 @@ export function createServerEnvironmentAtoms<R, E>(
         serverConfigStateChanges(
           environmentId,
           {
+            ...(options.omitKeybindings === true ? { omitKeybindings: true } : {}),
             ...(options.environmentThemes === true ? { environmentThemes: true } : {}),
             ...(options.providerCatalogsOnDemand === true
               ? { providerCatalogsOnDemand: true }
               : {}),
             ...(options.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
             ...(options.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
+            ...(options.modelCapabilityProfiles === true ? { modelCapabilityProfiles: true } : {}),
           },
           // Scoped to the stream, which restarts with every new session.
           AtomRegistry.toStream(get.registry, fetchedMachineCatalogsAtom(environmentId)),
