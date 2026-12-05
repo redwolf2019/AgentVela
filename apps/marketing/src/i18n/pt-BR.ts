@@ -94,7 +94,6 @@ export const ptBR: Messages = {
     mobile: "Mobile",
     iphoneIpad: "iPhone e iPad",
     terminal: "Terminal",
-    tryOnce: "Ou experimente uma vez sem instalar:",
     allBuilds: "Todas as versões estão na {link}",
     releasesPage: "página de releases do GitHub",
     builtAgo: "Compilado {age}",

@@ -94,7 +94,6 @@ export const de: Messages = {
     mobile: "Mobil",
     iphoneIpad: "iPhone & iPad",
     terminal: "Terminal",
-    tryOnce: "Oder einmal ohne Installation ausprobieren:",
     allBuilds: "Alle Builds findest du auf der {link}",
     releasesPage: "GitHub-Releases-Seite",
     builtAgo: "Erstellt {age}",

@@ -90,7 +90,6 @@ export const ru: Messages = {
     mobile: "Мобильные приложения",
     iphoneIpad: "iPhone и iPad",
     terminal: "Терминал",
-    tryOnce: "Или попробуйте без установки:",
     allBuilds: "Все сборки на {link}",
     releasesPage: "странице релизов GitHub",
     builtAgo: "Собрано {age}",

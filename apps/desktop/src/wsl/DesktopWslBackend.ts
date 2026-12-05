@@ -128,7 +128,7 @@ export const layer = Layer.effect(
                 Ref.set(
                   preflightErrorRef,
                   Option.some(
-                    "Another AgentVela server is using this distro's AgentVela home, or an older background service is set up for it. Stop that server or pair with it, or try `agentvela update` in the distro. If the older launcher cannot update, run `agentvela service uninstall` and optionally reinstall with `agentvela service install` from a current CLI in the distro. Use `npx t3@latest` if `agentvela` is missing or outdated, and pass `--base-dir` with the service's AgentVela home to each command.",
+                    "Another AgentVela server is using this distro's AgentVela home, or an older background service is set up for it. Stop that server or pair with it, or try `agentvela update` in the distro. If the older launcher cannot update, run `agentvela service uninstall` and optionally reinstall with `agentvela service install` from a current CLI in the distro. If `agentvela` is missing or outdated, install the latest AgentVela release, and pass `--base-dir` with the service's AgentVela home to each command.",
                   ),
                 ),
               ),

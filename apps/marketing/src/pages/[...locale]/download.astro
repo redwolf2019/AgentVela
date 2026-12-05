@@ -176,9 +176,6 @@ const imageProps = {
         <code class="cli-line cli-line--stable">irm https://raw.githubusercontent.com/redwolf2019/AgentVela/main/scripts/install.ps1 | iex</code>
         <code class="cli-line cli-line--nightly">curl -fsSL https://raw.githubusercontent.com/redwolf2019/AgentVela/main/scripts/install.sh | T3CODE_CHANNEL=nightly sh</code>
         <code class="cli-line cli-line--nightly">$env:T3CODE_CHANNEL="nightly"; irm https://raw.githubusercontent.com/redwolf2019/AgentVela/main/scripts/install.ps1 | iex</code>
-        <p class="cli-note">{t.tryOnce}</p>
-        <code class="cli-line cli-line--stable">npx t3@latest</code>
-        <code class="cli-line cli-line--nightly">npx t3@nightly</code>
       </section>
     </div>
 
@@ -477,12 +474,6 @@ const imageProps = {
     font-weight: 500;
     font-size: 1.1rem;
     letter-spacing: -0.01em;
-  }
-
-  .cli-note {
-    color: var(--fg-muted);
-    font-size: 0.85rem;
-    margin-top: 0.5rem;
   }
 
   .cli-line {

@@ -90,7 +90,6 @@ export const ko: Messages = {
     mobile: "모바일",
     iphoneIpad: "iPhone & iPad",
     terminal: "터미널",
-    tryOnce: "설치 없이 한 번 실행해 보려면:",
     allBuilds: "모든 빌드: {link}",
     releasesPage: "GitHub 릴리스 페이지",
     builtAgo: "{age} 빌드됨",

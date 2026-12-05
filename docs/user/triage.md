@@ -8,13 +8,13 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Triage an issue**. A no-projec
 
 ## In a terminal
 
-If the app won't start or in-app triage fails, run:
+If the app won't start or in-app triage fails, run this with the `agentvela` command ([install](./install.md)):
 
 ```sh
-npx t3 triage
+agentvela triage
 # Or choose a specific CLI agent and model:
-npx t3 triage --agent codex --model <model-id>
-npx t3 triage --agent antigravity
+agentvela triage --agent codex --model <model-id>
+agentvela triage --agent antigravity
 ```
 
 Supports Claude Code, Codex, and standalone Antigravity (`agy` on `PATH` with its own sign-in; the ACP runtime installed through AgentVela does not include the standalone terminal CLI).

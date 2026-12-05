@@ -90,7 +90,6 @@ export const en = {
     mobile: "Mobile",
     iphoneIpad: "iPhone & iPad",
     terminal: "Terminal",
-    tryOnce: "Or try it once without installing:",
     allBuilds: "All builds are on the {link}",
     releasesPage: "GitHub releases page",
     builtAgo: "Built {age}",

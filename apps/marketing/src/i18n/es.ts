@@ -92,7 +92,6 @@ export const es: Messages = {
     mobile: "Móvil",
     iphoneIpad: "iPhone y iPad",
     terminal: "Terminal",
-    tryOnce: "O pruébalo sin instalar nada:",
     allBuilds: "Todas las compilaciones están en la {link}",
     releasesPage: "página de versiones de GitHub",
     builtAgo: "Compilada {age}",

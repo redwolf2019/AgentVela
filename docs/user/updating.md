@@ -43,8 +43,7 @@ A client and server must speak the same orchestration protocol. If they do not, 
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Update server**          | Keep the client open while it installs and reconnects. Supported background services update remotely. For a desktop-hosted server, this also closes and relaunches the desktop app on the host. |
 | **Update the desktop app** | Update the desktop app on the machine running the server, then reopen it if needed.                                                                                                             |
-| **Copy update command**    | Run the command on the named host to update the detected install, then restart the server with your usual options.                                                                              |
-| **Copy relaunch command**  | Stop the command-line server on its host and relaunch with the copied command, keeping your usual subcommand and options.                                                                       |
+| **Copy update command**    | Run the command on the named host, then restart the server with your usual options.                                                                                                             |
 
 For a server you started by hand, stop it and start it again afterwards with your usual options such as `--host` or `--tailscale-serve`. Only one server can use an AgentVela home directory (`~/.agentvela` by default) at a time.
 

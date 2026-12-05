@@ -88,7 +88,6 @@ export const zh: Messages = {
     mobile: "移动端",
     iphoneIpad: "iPhone 和 iPad",
     terminal: "终端",
-    tryOnce: "或者无需安装，直接试用一次：",
     allBuilds: "所有版本都在 {link}",
     releasesPage: "GitHub 发布页面",
     builtAgo: "{age}构建",

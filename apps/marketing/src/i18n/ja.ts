@@ -94,7 +94,6 @@ export const ja: Messages = {
     mobile: "モバイル",
     iphoneIpad: "iPhone と iPad",
     terminal: "ターミナル",
-    tryOnce: "インストールせずに試すなら：",
     allBuilds: "すべてのビルド：{link}",
     releasesPage: "GitHub のリリースページ",
     builtAgo: "{age}にビルド",

@@ -500,7 +500,7 @@ describe("t3 pair", () => {
           if (Exit.isFailure(exit)) {
             assert.include(
               String(Cause.squash(exit.cause)),
-              `t3@0.0.45 pair --base-dir ${baseDir}`,
+              `agentvela pair --base-dir ${baseDir}\` from AgentVela 0.0.45`,
             );
           }
         }),
