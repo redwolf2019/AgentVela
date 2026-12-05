@@ -3054,6 +3054,10 @@ it.effect.each([
             ].join("\0");
             return Effect.succeed(makeSuccessfulHandle(config));
           }
+          if (command.args.includes("set-head")) {
+            networkCommands.push(command);
+            return Effect.succeed(makeSuccessfulHandle(""));
+          }
           if (command.args.includes("fetch")) {
             networkCommands.push(command);
             const handle = makeSuccessfulHandle("");
@@ -3085,17 +3089,24 @@ it.effect.each([
         }),
       );
 
-      // An unreadable setting stops the background fetch, leaving only the explicit one.
-      assert.equal(networkCommands.length, scenario.expected === null ? 1 : 3);
+      assert.deepEqual(
+        networkCommands.map((command) =>
+          command.args.includes("set-head") ? "set-head" : "fetch",
+        ),
+        scenario.expected === null
+          ? ["fetch", "set-head"]
+          : ["fetch", "fetch", "set-head", "fetch", "set-head"],
+      );
       if (scenario.expected !== null) {
-        for (const command of networkCommands.slice(0, 2)) {
+        for (const command of networkCommands.slice(0, 3)) {
           assert.equal(command.options.env?.GIT_SSH_COMMAND, scenario.expected[0]);
           assert.equal(command.options.env?.GIT_SSH_VARIANT, scenario.expected[1]);
         }
       }
-      const explicitFetch = networkCommands.at(-1)!;
-      assert.equal(explicitFetch.options.env?.GIT_SSH_COMMAND, scenario.inherited?.[0]);
-      assert.equal(explicitFetch.options.env?.GIT_SSH_VARIANT, scenario.inherited?.[1]);
+      for (const command of networkCommands.slice(-2)) {
+        assert.equal(command.options.env?.GIT_SSH_COMMAND, scenario.inherited?.[0]);
+        assert.equal(command.options.env?.GIT_SSH_VARIANT, scenario.inherited?.[1]);
+      }
     }),
   ).pipe(Effect.provide(layerTest)),
 );
@@ -8911,6 +8922,55 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           yield* driver.resolveWorktreeBaseRemote({ cwd, refName: "feature/a\u00a0b" }),
           { remoteName: "origin", branchName: "feature/a\u00a0b" },
         );
+      }),
+    );
+
+    it.effect("follows a remote that changed its default branch to one that still exists", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const remote = yield* makeTmpDir("git-vcs-driver-origin-");
+        yield* initRepoWithCommit(cwd);
+        yield* git(remote, ["init", "--bare"]);
+        yield* git(cwd, ["branch", "-M", "main"]);
+        yield* git(cwd, ["remote", "add", "origin", remote]);
+        yield* git(cwd, ["push", "origin", "main", "main:develop"]);
+        yield* git(cwd, ["remote", "set-head", "origin", "main"]);
+        yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/develop"]);
+        yield* git(cwd, ["fetch", "origin"]);
+
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        assert.equal(yield* driver.resolveDefaultBranchName(cwd, "origin"), "main");
+
+        yield* driver.fetchRemote({ cwd, remoteName: "origin" });
+
+        assert.equal(yield* driver.resolveDefaultBranchName(cwd, "origin"), "develop");
+      }),
+    );
+
+    it.effect("background status fetch moves the default in listed refs", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const remote = yield* makeTmpDir("git-vcs-driver-origin-");
+        yield* initRepoWithCommit(cwd);
+        yield* git(remote, ["init", "--bare"]);
+        yield* git(cwd, ["branch", "-M", "main"]);
+        yield* git(cwd, ["remote", "add", "origin", remote]);
+        yield* git(cwd, ["push", "origin", "main", "main:develop", "main:feature"]);
+        yield* git(cwd, ["remote", "set-head", "origin", "main"]);
+        yield* git(cwd, ["checkout", "-b", "feature", "--track", "origin/feature"]);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const isDefault = (refs: ReadonlyArray<VcsRef>, name: string) =>
+          refs.find((ref) => ref.name === name)?.isDefault;
+        assert.isTrue(isDefault((yield* driver.listRefs({ cwd })).refs, "main"));
+
+        yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/develop"]);
+        yield* driver
+          .statusDetailsRemote(cwd)
+          .pipe(Effect.provideService(GitVcsDriver.AwaitStatusFetch, true));
+
+        const refs = (yield* driver.listRefs({ cwd })).refs;
+        assert.isFalse(isDefault(refs, "main"));
+        assert.isTrue(isDefault(refs, "origin/develop"));
       }),
     );
 
