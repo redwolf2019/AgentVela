@@ -7,7 +7,7 @@ Links **never** auto-send or change your permission mode, branch, or worktree. T
 ## Create a link
 
 - **From the composer**: Open the command palette and choose **Copy prompt link** (or **Copy prompt link with repo and model** on GitHub projects).
-- **From a sent message**: Click **Copy prompt link**.
+- **From a sent message**: Click **Copy prompt link**. A mobile build without a hosted web UI copies an `agentvela://new?prompt=…` link, which opens the installed app.
 - **By hand**, targeting your hosted or local web UI origin (for example `https://relay.example.com`; URL-encode the prompt, e.g. with `encodeURIComponent`):
 
 ```text
@@ -38,4 +38,4 @@ AgentVela strips invisible characters (such as zero-width and hidden tag charact
 
 ## Share a thread
 
-**Copy thread** copies a link (`https://relay.example.com/threads/<environment>/<thread>`) that opens in AgentVela on desktop, web, or mobile and pastes into any composer as a thread chip. Only someone connected to the machine running that thread can view it.
+**Copy thread** copies a link (`https://relay.example.com/threads/<environment>/<thread>`) that opens in AgentVela on desktop, web, or mobile and pastes into any composer as a thread chip. Only someone connected to the machine running that thread can view it. Without a hosted web UI configured, it copies a `t3-thread://` link that works inside AgentVela only.

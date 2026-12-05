@@ -1,8 +1,9 @@
-import { parseNewThreadLink } from "@t3tools/shared/promptLinks";
+import { parseNewThreadLink, promptLinkAppPath } from "@t3tools/shared/promptLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   promptLinkSearchFromParams,
+  promptLinkToCopy,
   stepPendingPromptLink,
   withoutPromptLinkParams,
 } from "./prompt-link-model";
@@ -63,5 +64,20 @@ describe("withoutPromptLinkParams", () => {
     expect(withoutPromptLinkParams({ prompt: "hi", repo: "a/b", incomingShareId: "1" })).toEqual({
       incomingShareId: "1",
     });
+  });
+});
+
+describe("promptLinkToCopy", () => {
+  it("targets the configured hosted app, or the installed app when there is none", () => {
+    const prompt = "Fix the bug & add tests = done?";
+    expect(new URL(promptLinkToCopy(prompt, "https://app.example.com")).origin).toBe(
+      "https://app.example.com",
+    );
+    const deepLink = promptLinkToCopy(prompt, null);
+    expect(deepLink.startsWith("agentvela://new?prompt=")).toBe(true);
+    const parsed = parseNewThreadLink(
+      new URL(promptLinkAppPath(deepLink)!, "https://a.invalid").search,
+    );
+    expect(parsed.ok && parsed.value.kind === "new" && parsed.value.prompt.text).toBe(prompt);
   });
 });

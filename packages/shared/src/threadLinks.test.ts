@@ -23,6 +23,7 @@ const ref = (environmentId: string, threadId = "chat-1") => ({
 });
 const v1 = (threadId: string) => ({ environmentId: null, threadId: ThreadId.make(threadId) });
 const local = EnvironmentId.make("local");
+const legacyOrigin = "https://app.t3.codes";
 const titlesIn =
   (titles: Record<string, Record<string, string>>) =>
   ({ environmentId, threadId }: ScopedThreadRef) =>
@@ -553,7 +554,7 @@ describe("thread links", () => {
 describe("hosted thread links", () => {
   it("escapes every id character a sentence or path could claim, and reads it back", () => {
     const thread = ref("env.1", "thread:delegated/mcp%3A1.");
-    const link = hostedThreadLink(thread);
+    const link = hostedThreadLink(thread, legacyOrigin);
     expect(link).toBe("https://app.t3.codes/threads/env%2E1/thread%3Adelegated%2Fmcp%253A1%2E");
     expect(parseThreadLinkHref(link)).toEqual({ ...thread, hosted: true });
     expect(hostedThreadLink(thread, "https://preview.t3.codes/")).toMatch(
@@ -561,7 +562,7 @@ describe("hosted thread links", () => {
     );
 
     const literal = ref("local", "task%3A1");
-    const literalUrl = hostedThreadLink(literal);
+    const literalUrl = hostedThreadLink(literal, legacyOrigin);
     expect(literalUrl).toBe("https://app.t3.codes/threads/local/task%253A1");
     expect(threadLinkCandidates(parseThreadLinkHref(literalUrl)!, local)).toEqual([literal]);
     expect(threadLinkRefs(literalUrl, local)).toEqual([literal]);
@@ -595,10 +596,12 @@ describe("hosted thread links", () => {
   });
 
   it("writes a copied link a reader can follow, labeled when it has a title", () => {
-    expect(formatHostedThreadLink(ref("e", "t1"), "Fix [ci]")).toBe(
+    expect(formatHostedThreadLink(ref("e", "t1"), "Fix [ci]", legacyOrigin)).toBe(
       "[Fix ci](https://app.t3.codes/threads/e/t1)",
     );
-    expect(formatHostedThreadLink(ref("e", "t1"), " ")).toBe("https://app.t3.codes/threads/e/t1");
+    expect(formatHostedThreadLink(ref("e", "t1"), " ", legacyOrigin)).toBe(
+      "https://app.t3.codes/threads/e/t1",
+    );
   });
 
   it("titles hosted links in every Markdown form and writes them as v2 links", () => {
@@ -718,7 +721,8 @@ describe("hosted thread links", () => {
     const thread = ref("local", "work item");
     const titles = titlesIn({ local: { "work item": "Review", "work%20item": "Encoded" } });
 
-    const relabeled = relabelThreadLinks(hostedThreadLink(thread), local, titles);
+    const relabeled = relabelThreadLinks(hostedThreadLink(thread, legacyOrigin), local, titles);
+    expect(linkUrl(relabeled)).toBe("https://thread.invalid/threads/local/work%20item");
     expect(parseThreadLinkHref(linkUrl(relabeled) ?? "")).toEqual({ ...thread, hosted: true });
     expect(threadLinkRefs(relabeled, local)).toEqual([thread]);
 

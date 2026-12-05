@@ -1,7 +1,6 @@
 import * as NodeModule from "node:module";
 
 import { computeAndroidVersionCode } from "@t3tools/shared/releaseManifest";
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
 import appleAppSiteAssociation from "../web/public/.well-known/apple-app-site-association.json";
@@ -79,10 +78,11 @@ it("derives android.versionCode from T3CODE_MOBILE_VERSION overrides", async () 
 });
 
 it("enables universal/app links only when T3CODE_HOSTED_APP_URL is configured", async () => {
-  vi.stubEnv("T3CODE_HOSTED_APP_URL", DEFAULT_HOSTED_APP_URL);
+  const hostedAppUrl = "https://app.example.com";
+  vi.stubEnv("T3CODE_HOSTED_APP_URL", hostedAppUrl);
   const config = await loadConfig("production");
-  const host = new URL(DEFAULT_HOSTED_APP_URL).host;
-  expect(config.extra?.hostedAppUrl).toBe(DEFAULT_HOSTED_APP_URL);
+  const host = new URL(hostedAppUrl).host;
+  expect(config.extra?.hostedAppUrl).toBe(hostedAppUrl);
   expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
   expect(config.android?.intentFilters?.[0]?.data).toEqual([
     { scheme: "https", host, pathPrefix: "/threads/" },

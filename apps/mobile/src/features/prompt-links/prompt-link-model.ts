@@ -1,4 +1,8 @@
-import type { PromptLinkRepository } from "@t3tools/shared/promptLinks";
+import {
+  buildNewThreadLink,
+  promptLinkDeepLink,
+  type PromptLinkRepository,
+} from "@t3tools/shared/promptLinks";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -18,6 +22,13 @@ export function promptLinkSearchFromParams(
     if (typeof value === "string") search.set(key, value);
   }
   return search.size > 0 ? search.toString() : null;
+}
+
+/** Without a hosted app the link opens the installed app, so the prompt reaches no other server. */
+export function promptLinkToCopy(prompt: string, hostedAppUrl: string | null): string {
+  return hostedAppUrl
+    ? buildNewThreadLink({ prompt, origin: hostedAppUrl })
+    : promptLinkDeepLink(`/new?${new URLSearchParams({ prompt })}`);
 }
 
 export function withoutPromptLinkParams(params: object | undefined): Record<string, unknown> {

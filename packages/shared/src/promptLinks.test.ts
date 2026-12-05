@@ -93,15 +93,20 @@ describe("thread links", () => {
 });
 
 describe("link round trips", () => {
+  const origin = "https://app.example.com";
+
   it("builds a link that parses back to the same prompt", () => {
     const link = buildNewThreadLink({
+      origin,
       prompt: "Swear count & rating?",
       repository: { owner: "pingdotgg", name: "t3code" },
       provider: "claudeAgent",
       model: "opus",
     });
-    const path = promptLinkAppPath(link);
+    const path = promptLinkAppPath(link, origin);
     expect(path).toBe(new URL(link).pathname + new URL(link).search);
+    // Another deployment's link is not ours to open.
+    expect(promptLinkAppPath(link)).toBeNull();
     const parsed = parseNewThreadLink(new URL(link).search);
     expect(parsed.ok && parsed.value.kind === "new" && parsed.value.prompt.text).toBe(
       "Swear count & rating?",
@@ -109,11 +114,11 @@ describe("link round trips", () => {
   });
 
   it("opens a copied thread link in the app at that thread", () => {
-    const link = hostedThreadLink({
-      environmentId: EnvironmentId.make("env-1"),
-      threadId: ThreadId.make("mcp:1"),
-    });
-    const path = promptLinkAppPath(link);
+    const link = hostedThreadLink(
+      { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("mcp:1") },
+      origin,
+    );
+    const path = promptLinkAppPath(link, origin);
     expect(path).toBe("/env-1/mcp%3A1");
     const deepLink = promptLinkDeepLink(path!);
     expect(deepLink).toBe("agentvela://threads/env-1/mcp%3A1");

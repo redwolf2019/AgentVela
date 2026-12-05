@@ -7,7 +7,8 @@ const CONNECT_LOOPBACK_CALLBACK_PATH = "/callback";
 
 const CONNECT_AUTHORIZE_PATH = "/connect";
 
-export const DEFAULT_HOSTED_APP_URL = "https://app.t3.codes";
+// Upstream's hosted app. Copied links still point here: open them in-app, never build new ones.
+export const LEGACY_HOSTED_APP_URL = "https://app.t3.codes";
 
 export interface ConnectAuthorizeRequest {
   readonly state: string;
