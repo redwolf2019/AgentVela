@@ -1,6 +1,10 @@
 import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
-import { thrownErrorMessage, wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
+import {
+  thrownErrorMessage,
+  wasBootstrapThreadDeleted,
+  wasLaunchThreadIdTaken,
+} from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
@@ -1652,10 +1656,11 @@ export function useComposerSend(input: ComposerSendInput) {
 
     if (failure !== null) {
       if (isLocalDraftThread && draftId && draftThread) {
+        const failureError = squashAtomCommandFailure(failure);
         restoreFailedDraftThread(
           draftId,
           draftThread,
-          wasBootstrapThreadDeleted(squashAtomCommandFailure(failure))
+          wasBootstrapThreadDeleted(failureError) || wasLaunchThreadIdTaken(failureError)
             ? newThreadId()
             : threadIdForSend,
         );
