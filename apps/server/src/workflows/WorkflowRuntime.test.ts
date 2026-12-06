@@ -657,6 +657,7 @@ it.effect("cleanup waits for the first recovery stop after cancellation is inter
     const recoveryEntered = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
     const swept = yield* Deferred.make<void>();
+    const cleaned = yield* Deferred.make<void>();
     const clock = yield* Latch.make(true);
     let first = true;
     let checking = false;
@@ -670,6 +671,17 @@ it.effect("cleanup waits for the first recovery stop after cancellation is inter
               .pruneSkipped(...args)
               .pipe(
                 Effect.tap(() => (checking ? Deferred.succeed(swept, undefined) : Effect.void)),
+              ),
+          // The sweep forks the cleanup, so the test waits for its last step instead of timing it.
+          stepEnded: (...args) =>
+            real
+              .stepEnded(...args)
+              .pipe(
+                Effect.tap(() =>
+                  args[1] === "onEnd" && args[2] === "completed"
+                    ? Deferred.succeed(cleaned, undefined)
+                    : Effect.void,
+                ),
               ),
         }),
       ),
@@ -714,6 +726,7 @@ it.effect("cleanup waits for the first recovery stop after cancellation is inter
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(sweep);
       yield* workflows.sweep;
+      yield* Deferred.await(cleaned);
       const cleanup = (yield* workflows.get(runId)).steps.find((step) => step.name === "onEnd");
       assert.deepStrictEqual([cleanup?.status, cleanup?.attempts], ["completed", 1]);
     }).pipe(
