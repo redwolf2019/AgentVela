@@ -155,7 +155,7 @@ const asksParent = (thread: OrchestrationV2ThreadShell) =>
  * environment's threads delegated to linked environments, with what each one, or its
  * own subagents, asks.
  */
-function pendingSubagentRequestsByThread(
+export function pendingSubagentRequestsByThread(
   threads: ReadonlyArray<OrchestrationV2ThreadShell>,
   delegated: ReadonlyArray<{
     readonly parentThreadId: ThreadId;
@@ -228,7 +228,7 @@ export function childThreadInputsTitle(
   );
 }
 
-const sameWireThreadShell = Schema.toEquivalence(OrchestrationV2ThreadShell);
+export const sameWireThreadShell = Schema.toEquivalence(OrchestrationV2ThreadShell);
 
 // While a run streams, the server bumps the shell's timestamps, item counts and
 // latest message several times a second. Only the zero crossing of the counts
@@ -238,16 +238,27 @@ function sameApartFromStreaming(
   previous: EnvironmentThreadShell,
   next: EnvironmentThreadShell,
 ): boolean {
-  if (
-    previous.environmentId !== next.environmentId ||
-    previous.connectionPhase !== next.connectionPhase ||
-    previous.pendingSubagentRequest !== next.pendingSubagentRequest ||
-    !threadRuntimeIsActive(next.runtime)
-  ) {
-    return false;
+  return (
+    previous.environmentId === next.environmentId &&
+    previous.connectionPhase === next.connectionPhase &&
+    previous.pendingSubagentRequest === next.pendingSubagentRequest &&
+    sameQuietThread(previous.source, next.source, threadRuntimeIsActive(next.runtime))
+  );
+}
+
+/** The server's side of `sameApartFromStreaming`. `running`: the run of `after` is active. */
+export function sameQuietThread(
+  before: OrchestrationV2ThreadShell,
+  after: OrchestrationV2ThreadShell,
+  running: boolean,
+): boolean {
+  if (!running) {
+    const { opens: _beforeOpens, ...beforeRest } = before;
+    return sameWireThreadShell(
+      { ...beforeRest, ...(after.opens === undefined ? {} : { opens: after.opens }) },
+      after,
+    );
   }
-  const before = previous.source;
-  const after = next.source;
   return (
     before.itemCount > 0 === after.itemCount > 0 &&
     before.visibleItemCount > 0 === after.visibleItemCount > 0 &&
