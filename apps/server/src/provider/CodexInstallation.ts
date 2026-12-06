@@ -503,7 +503,11 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
     }
     return null;
   });
-  const localCache = new Map<string, { fingerprint: string; executable: CodexExecutable | null }>();
+  const failedLocalProbeRetryMs = 60_000;
+  const localCache = new Map<
+    string,
+    { fingerprint: string; executable: CodexExecutable | null; expiresAt: number | null }
+  >();
   const resolveLocal = Effect.fn("CodexInstallation.resolveLocal")(
     function* () {
       const executablePath = yield* resolveCommandPath("codex", { env: environment }).pipe(
@@ -563,11 +567,17 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
         Effect.timeout("5 seconds"),
         Effect.orElseSucceed(() => null),
       );
-      const executable =
-        cached?.fingerprint === fingerprint
-          ? cached.executable
-          : ((yield* persisted) ?? (yield* probe));
-      localCache.set(executablePath, { fingerprint, executable });
+      const now = yield* Clock.currentTimeMillis;
+      const cacheHit =
+        cached?.fingerprint === fingerprint &&
+        (cached.expiresAt === null || now < cached.expiresAt);
+      const executable = cacheHit ? cached.executable : ((yield* persisted) ?? (yield* probe));
+      if (!cacheHit) {
+        // A failed or timed-out check can be temporary, so it is retried instead of cached until restart.
+        const expiresAt =
+          executable === null ? (yield* Clock.currentTimeMillis) + failedLocalProbeRetryMs : null;
+        localCache.set(executablePath, { fingerprint, executable, expiresAt });
+      }
       if (!executable) return null;
       const advisory = yield* compatibility(executable.version);
       return advisory?.status === "supported" ? executable : null;
