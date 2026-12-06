@@ -1,41 +1,51 @@
 # Upstream Sync Runbook
 
-AgentVela tracks its own `origin` (`redwolf2019/AgentVela`) while occasionally merging vetted improvements from `pingdotgg/t3code`. Always preserve Git's two-parent merge history so future syncs keep an accurate merge-base.
+AgentVela tracks its own `origin` (`redwolf2019/AgentVela`) and takes vetted fixes from `pingdotgg/t3code` one commit at a time. Do not merge upstream.
 
-## One-time remote setup
+## Why commits, not merges
 
-```sh
-git remote add upstream https://github.com/pingdotgg/t3code.git
-```
+The last two sync merges (`fb8bd606a0`, `50b07ed8c5`) recorded upstream ancestry but took 14 commits. Git therefore reports `50b07ed8c5` as the merge-base while about 806 upstream commits between `defcc4d77a` and `50b07ed8c5` are not in the tree. A plain `git merge` reads those as reverted on purpose and never brings them back. Against that base it also conflicts in about 1,100 files, against about 810 for the true base. Treat `defcc4d77a` as the last full merge, and decide whether a fix is already here from the code, not from ancestry.
 
-## Standard incremental merge
+## Workflow
 
-1. Fetch and inspect incoming commits against `HEAD`, then pin a specific audited commit SHA:
+1. Fetch the upstream head you audit and pin it:
 
 ```sh
+git remote add upstream https://github.com/pingdotgg/t3code.git # once
 git fetch upstream main
-git log --oneline HEAD..upstream/main
+git update-ref refs/upstream-sync/pinned <audited-sha>
 ```
 
-2. Start an uncommitted merge to the pinned SHA so exclusions and checks complete in a single atomic merge commit:
+2. Sort the commits in `defcc4d77a..<audited-sha>` by what they fix: security, data loss, crash or hang first; resource use and performance next; ordinary UI fixes later; new features only when someone names them. Read each candidate's diff against this tree and record a verdict (`port`, `adapt`, `skip`, `absent`, `present`). Keep that table outside the repository, since it is a working record. Before porting, list later commits that touch the same files (`git log --oneline <sha>..<audited-sha> -- <files>`) to find prerequisites and follow-up fixes.
+3. Port in a worktree beside the main checkout, one branch per batch, and remove the worktree after review:
 
 ```sh
-git merge --no-commit --no-ff <audited-sha>
+git worktree add -b sync/<batch> ../AgentVela-<batch> <base>
 ```
 
-For a batch limited to an explicit list of fixes, keep the current tree when starting the merge:
+4. Cherry-pick in upstream order with `git cherry-pick -x <sha>`, one upstream fix per commit. Keep the original author and the `(cherry picked from ...)` line. Drop AI `Co-authored-by` trailers. When part of a fix stays out, say so in the message body (`Not ported: ...`).
+5. Run the checks below. Do not push or open a PR before a person has read the diff.
 
-```sh
-git merge --no-commit --no-ff -s ours <audited-sha>
-```
+## Fork precedence
 
-Then port only the reviewed fixes and their regression tests. Before committing, record the starting
-upstream SHA, the selected commits, and the deferred range. Both merge strategies record every
-ancestor of the audited SHA; deferred changes will no longer appear in `HEAD..upstream/main`.
+Where AgentVela has its own implementation, AgentVela wins.
+
+- The same bug exists in the fork: fix it on the fork's structure. Rewrite the patch instead of copying upstream's file layout.
+- Upstream changes a default, a layout or a trade-off the fork decided differently: keep the fork.
+- Upstream fixes something the fork deleted or replaced (the always-exclude list below): skip it, and do not look for an analogue in `apps/relay`.
+- Wholesale upstream changes (General Translation v12, Effect 4.2.0, the upstream test purge) are not prerequisites. A fix that needs a newer Effect API is flagged and decided case by case.
+
+## Migrations
+
+AgentVela's migration `121` is `QuickReplies`. The migrator only runs ids above the highest recorded one, so an upstream migration copied under its own number is skipped without an error. Renumber from `122`, add the migration test, and get each migration-bearing fix approved before porting it.
+
+## Current state
+
+Audited upstream head: `797fc4471c`. Batch 1 (security and high-severity fixes, 24 commits plus 3 fork-side follow-ups) is ported. Later batches follow the order in the workflow above.
 
 ## Always-exclude checklist
 
-Several excluded upstream changes may auto-merge without Git conflict markers. Audit `git diff --name-status HEAD` and `git log --oneline <merge-base>..<audited-sha>` explicitly before committing:
+A cherry-pick can apply cleanly and still bring excluded code in, such as a dependency entry, a file the fork deleted, or a branch of a shared function. Read `git diff --name-status HEAD~1` after each pick and check it against this list:
 
 - **Clerk authentication**: Remove `@clerk/*` from `package.json`, `pnpm-workspace.yaml` (including `catalog`, `overrides`, `patchedDependencies`, and `minimumReleaseAgeExclude`), and any `patches/@clerk*` files.
 - **Built-in telemetry and feedback**: Keep `AnalyticsService`, `relayTracing`, `FeedbackReport.ts`, `expo-observe`, and upstream telemetry docs deleted; revert upstream `DO_NOT_TRACK` / `isCiEnvironment` / `isRelayTracingEnabled` additions while keeping user-configured OTLP export in `packages/shared/src/otelEnvironment.ts`.
@@ -52,35 +62,18 @@ Several excluded upstream changes may auto-merge without Git conflict markers. A
 - **Simlock device pool enhancements**: Exclude `SimlockDeviceHost` updates, device toolkit/panel Simlock pool changes, and `docs/user/devices.md` Simlock additions.
 - **Self-hosted network defaults**: Preserve fail-closed privacy and mirror controls documented in [07_self-hosted-network-hardening.md](07_self-hosted-network-hardening.md) (no `app.t3.codes` fallbacks, no Google Favicon proxy, `enableProviderUpdateChecks: false` default, Expo OTA disabled by default, `ManagedPolicy` telemetry/SSH enforcement, custom vendor endpoint guards, and MCP connector disclosures).
 
-## Selected changes through `50b07ed8c5`
+## Earlier selective ports
 
-Of the 459 commits in `fb8bd606a0..50b07ed8c5`, this merge ports five:
+These upstream commits were applied by hand before the commit-by-commit workflow, so Git does not show them as ported:
 
-- `d089b47919` and `2f3b4e0d6b` add project folder mentions and citations from proposed plans.
-- `90e07c699e` and `141853beda` fix slow folding in large mobile reviews and save the model effort chosen in the mobile picker.
-- `87e2c1b38b` keeps subscriptions alive when an RPC client interrupts its stream, so the next session can deliver events.
+- `d089b47919`, `2f3b4e0d6b`: project folder mentions and citations from proposed plans.
+- `90e07c699e`, `141853beda`: slow folding in large mobile reviews; the model effort chosen in the mobile picker.
+- `87e2c1b38b`: subscriptions stay alive when an RPC client interrupts its stream.
+- `eeb12a1bf4`, `28b572c589`, `d9515395e2`, `fb8bd606a0`: durable subscriptions, late route responses, offline snooze replay, project settings scoped by environment and project ID.
+- `d8f480add0`, `bf0a0cebda`, `399e8087a0`: private Codex model caches, task-folder rollback, disabled auto-settle defaults when settings cannot be decoded.
+- `a39f9b57cb`, `acd9812dca`: terminal startup retention, metadata removals, bounded subscription delivery with snapshot recovery.
 
-The other 454 commits remain deferred. Use the original range to find them in future syncs.
-The file-size exception for this batch covers the wiring and regression tests in existing oversized files.
-
-## Selective fixes through `fb8bd606a0`
-
-The range `defcc4d77a..fb8bd606a0` contains 361 commits. This batch ports only these nine:
-
-- `eeb12a1bf4`, `28b572c589`, `d9515395e2`, `fb8bd606a0`: durable subscriptions, late route
-  responses, offline snooze replay, and project settings scoped by environment and project ID.
-- `d8f480add0`, `bf0a0cebda`, `399e8087a0`: private Codex model caches, task-folder rollback,
-  and disabled auto-settle defaults when settings cannot be decoded.
-- `a39f9b57cb`, `acd9812dca`: terminal startup retention, metadata removals, and bounded
-  subscription delivery with snapshot recovery.
-
-The other 352 commits in that range remain unported. Inspect the original range when selecting
-later fixes; ancestry alone does not show whether a change is implemented. This includes the
-performance fixes `589c443725`, `369c0a6e74`, `f891a3cb8c`, and `aaad3eb474`, which remain deferred.
-
-This batch keeps existing module boundaries under an approved exception for necessary growth in
-oversized implementation and test files. The exception applies only to these fixes; new files and
-functions retain the normal size limits.
+Ancestry does not show whether a change is implemented. The performance fixes `589c443725`, `369c0a6e74`, `f891a3cb8c` and `aaad3eb474` remain deferred. The ports above kept existing module boundaries under an approved size exception for necessary growth in oversized files; the same exception applies to the fixes in a batch and to their regression tests, not to new files or functions.
 
 ## Earlier deferred features
 
@@ -93,16 +86,16 @@ The merge history includes these upstream commits, but their features remain exc
 
 Reintroducing these features requires an explicit port of the excluded changes and their later fixes; merging a newer upstream commit alone will not bring them back. Keep the existing process resource monitor and unrelated MCP tools.
 
-## Post-merge verification
+## Post-port verification
 
-1. **Dependencies and licenses**: Reset `pnpm-lock.yaml` from `HEAD` (`git checkout HEAD -- pnpm-lock.yaml`), regenerate with `vp i`, and run `vp run licenses:sync`.
-2. **Translations**: Merge `apps/{web,mobile}/src/i18n/translations/*.json` at the JSON key level so deleted telemetry/T3 Connect keys are not resurrected, then run `vp run i18n:generate` in `apps/web` and `apps/mobile` to drop keys whose source was excluded, format with `vp fmt`, and verify with `vp run i18n:check`.
-3. **MCP context budget**: Run `vp test run apps/server/src/provider/AgentContextBudget.test.ts` and update `apps/server/src/provider/agentContextBudget.json` only for expected intentional tool schema deltas.
-4. **Migrations and hygiene**: Confirm zero unmerged paths, zero `@clerk/` references, and run `Migrations.test.ts` whenever new SQLite migrations arrive.
-5. **Changed checks**: Ensure the Node version pinned in root `package.json` (`engines.node`) is active on `PATH` ahead of older Node binaries, then run:
+1. **Dependencies and licenses**: when a ported fix changes manifests, reset `pnpm-lock.yaml` from `HEAD`, regenerate it with `vp i`, and run `vp run licenses:sync`. A fix that only edits a pnpm patch or a catalog entry still changes the lockfile.
+2. **Translations**: translation keys are hashes of the source text and differ between General Translation versions. Keep AgentVela's catalogs, run `vp run i18n:generate` in `apps/web` and `apps/mobile` to create the new key, copy upstream's translated strings in by source text for the retained locales (`de`, `en`, `es`, `fr`, `ja`, `ko`, `pt-BR`, `ru`, `sv`, `zh`), and drop `pl`. The Chinese catalogs say 会话 for a thread. Verify with `vp run i18n:check`.
+3. **MCP context budget**: run `vp test run apps/server/src/provider/AgentContextBudget.test.ts` and update `apps/server/src/provider/agentContextBudget.json` only for expected tool schema changes.
+4. **Migrations**: run `Migrations.test.ts` whenever a migration lands.
+5. **Changed checks**: put the Node version pinned in root `package.json` (`engines.node`) ahead of any older Node on `PATH`, then run:
 
 ```sh
-vp run check:changed origin/main
+CHECK_CHANGED_TIMEOUT=3300 vp run check:changed origin/main
 ```
 
-Pass `origin/main` explicitly because adding `upstream` introduces a second remote `main` ref. Set `GIT_CONFIG_GLOBAL=/dev/null` for the run when your global Git config has `url.*.insteadOf` rewrites; they change remote URLs that `GitVcsDriver` tests assert. Compare any remaining failures with the same test files on the pre-merge `HEAD` before treating them as merge regressions. Do not push automatically; review the merge commit locally first.
+Pass `origin/main` explicitly because adding `upstream` introduces a second remote `main` ref. The default 900-second limit kills the test step on a large batch. Set `GIT_CONFIG_GLOBAL=/dev/null` when your global Git config has `url.*.insteadOf` rewrites, because they change remote URLs that `GitVcsDriver` tests assert. A timeout is not a failure; a red test is, so compare it with the same file on the pre-batch `HEAD`. Under load, the SSH tunnel tests can pass 5 seconds and fail only on the default per-test timeout; rerun them with `--testTimeout=30000` before treating them as regressions. The browser tests need Playwright's Chromium; with a system Chromium, point Playwright's `executablePath` at it for a local run and do not commit that change.
