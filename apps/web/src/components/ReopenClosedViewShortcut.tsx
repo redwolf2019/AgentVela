@@ -17,6 +17,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
+import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
@@ -193,13 +194,25 @@ export function ReopenClosedViewShortcut() {
         request.location = location;
       }
     });
-    try {
-      await navigate({ ...destination, state: { reopenedViewId: restore.id } });
-    } catch (error) {
+    // TanStack leaves navigate pending when a history blocker declines the push.
+    const canceled = Promise.withResolvers<void>();
+    const unsubscribeBlocked = onNavigationBlocked(history, (state) => {
+      if (state.reopenedViewId === restore.id) canceled.resolve();
+    });
+    const stopWatching = () => {
+      unsubscribeBlocked();
       unsubscribe();
+    };
+    try {
+      await Promise.race([
+        navigate({ ...destination, state: { reopenedViewId: restore.id } }),
+        canceled.promise,
+      ]);
+    } catch (error) {
+      stopWatching();
       throw error;
     }
-    unsubscribe();
+    stopWatching();
   });
 
   const enqueueReopen = useEffectEvent(() => {

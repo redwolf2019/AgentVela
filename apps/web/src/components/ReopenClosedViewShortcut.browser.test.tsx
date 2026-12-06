@@ -92,6 +92,7 @@ import {
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { writePullRequestListPreferences } from "./pullRequest/pullRequestListPreferences";
 import { ReopenClosedViewShortcut } from "./ReopenClosedViewShortcut";
+import { observeNavigationBlockers } from "../lib/navigationBlockers";
 
 const ref = { environmentId: "remote", threadId: "thread-1" } as ScopedThreadRef;
 const snapshot = {
@@ -271,6 +272,53 @@ describe("root reopen shortcut", () => {
 
     expect(useClosedViewStore.getState().entries).toEqual([]);
     expect(history.location.pathname).toBe("/remote/thread-2");
+  });
+
+  it("lets the next reopen through after a navigation blocker declines one", async () => {
+    setup();
+    const olderRef = { ...ref, threadId: "thread-2" } as ScopedThreadRef;
+    const store = useClosedViewStore.getState();
+    store.remember({
+      kind: "panel-tab",
+      threadRef: olderRef,
+      surface: { kind: "diff", id: "diff" },
+    });
+    store.remember({
+      kind: "panel-tab",
+      threadRef: olderRef,
+      surface: { kind: "files", id: "files" },
+    });
+
+    const history = observeNavigationBlockers(
+      createMemoryHistory({ initialEntries: ["/welcome"] }),
+    );
+    const root = createRootRoute({
+      component: () => (
+        <>
+          <ReopenClosedViewShortcut />
+          <Outlet />
+        </>
+      ),
+    });
+    const router = createRouter({
+      history,
+      routeTree: root.addChildren([
+        createRoute({ getParentRoute: () => root, path: "welcome" }),
+        createRoute({ getParentRoute: () => root, path: "$environmentId/$threadId" }),
+      ]),
+    });
+    state.navigate.mockImplementation(router.navigate);
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    // The test supplies its own routes and history.
+    await using _view = await render(<RouterProvider router={router} />, { router: false });
+    const unblock = history.block({ blockerFn: () => true, enableBeforeUnload: false });
+
+    await act(() => press());
+    expect(history.location.pathname).toBe("/welcome");
+
+    unblock();
+    await act(() => press());
+    await vi.waitFor(() => expect(history.location.pathname).toBe("/remote/thread-2"));
   });
 
   it("does not create a second browser when navigation fails after restoring it", async () => {
