@@ -217,6 +217,7 @@ import * as ProjectService from "./project/ProjectService.ts";
 import {
   layerWsRpc,
   resolveOpenDiscoveryForConfig,
+  sameProvidersIgnoringCheckedAt,
   subscribeOrchestrationV2Shell,
   subscribeOrchestrationV2Thread,
   WS_RPC_SERVER_OPTIONS,
@@ -328,6 +329,69 @@ it.effect("runs editor, remote open target and direct endpoint discovery side by
   }),
 );
 
+it("sameProvidersIgnoringCheckedAt ignores volatile check stamps but catches real and legacy snapshot changes", () => {
+  const base: ServerProvider = {
+    instanceId: ProviderInstanceId.make("codex"),
+    driver: ProviderDriverKind.make("codex"),
+    enabled: true,
+    installed: true,
+    version: "1.0.0",
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-10-25T00:00:00.000Z",
+    models: [{ slug: "gpt", name: "GPT", isCustom: false, capabilities: null }],
+    slashCommands: [],
+    skills: [],
+    versionAdvisory: {
+      status: "current",
+      currentVersion: "1.0.0",
+      latestVersion: "1.0.0",
+      updateCommand: null,
+      canUpdate: false,
+      checkedAt: null,
+      message: null,
+    },
+    workspaceSnapshots: [
+      { cwd: "/repo", checkedAt: "2026-10-25T00:00:00.000Z", slashCommands: [], skills: [] },
+    ],
+  };
+
+  assert.isTrue(
+    sameProvidersIgnoringCheckedAt(
+      [base],
+      [
+        {
+          ...base,
+          checkedAt: "2026-10-25T00:05:00.000Z",
+          versionAdvisory: {
+            ...base.versionAdvisory!,
+            checkedAt: "2026-10-25T00:05:00.000Z",
+          },
+        },
+      ],
+    ),
+  );
+  assert.isFalse(sameProvidersIgnoringCheckedAt([base], [{ ...base, status: "warning" }]));
+  assert.isFalse(
+    sameProvidersIgnoringCheckedAt(
+      [base],
+      [{ ...base, versionAdvisory: { ...base.versionAdvisory!, latestVersion: "1.1.0" } }],
+    ),
+  );
+  assert.isFalse(
+    sameProvidersIgnoringCheckedAt(
+      [base],
+      [
+        {
+          ...base,
+          workspaceSnapshots: [
+            { cwd: "/repo", checkedAt: "2026-10-25T00:05:00.000Z", slashCommands: [], skills: [] },
+          ],
+        },
+      ],
+    ),
+  );
+});
 const ReplayTestLayer = OrchestrationEventStore.layer.pipe(
   Layer.provideMerge(SqlitePersistence.layerMemory),
 );
@@ -1363,6 +1427,155 @@ it.effect.each([
     ),
 );
 
+it.effect(
+  "subscribeServerConfig with discoveryDeltas emits compact discoveryUpdated events instead of full snapshots",
+  () =>
+    Effect.gen(function* () {
+      const editorsStarted = yield* Deferred.make<void>();
+      const finishEditors = yield* Deferred.make<void>();
+      const finishRemote = yield* Deferred.make<void>();
+      const finishDirect = yield* Deferred.make<void>();
+      const targets = [{ kind: "mdns" as const, host: "test.local" }];
+      const bound = [{ kind: "lan" as const, httpBaseUrl: "http://192.168.1.10:3773/" }];
+      const endpoints = [
+        ...bound,
+        { kind: "tailnet" as const, httpBaseUrl: "https://test.ts.net/" },
+      ];
+      const responses = yield* Queue.unbounded<ServerConfigStreamEvent>();
+      const configRpcServices = Layer.mergeAll(
+        layerUnusedConfigRpcServices,
+        Layer.mock(ExternalLauncher.ExternalLauncher)({
+          resolveAvailableEditors: () =>
+            Deferred.succeed(editorsStarted, undefined).pipe(
+              Effect.andThen(Deferred.await(finishEditors)),
+              Effect.as(["file-manager"] as const),
+            ),
+          resolveFileManagerRevealKind: () => Effect.succeed("file-explorer"),
+        }),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({
+          getProviders: Effect.succeed([]),
+          streamChanges: Stream.never,
+        }),
+        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({
+          resolveTargets: () => Deferred.await(finishRemote).pipe(Effect.as(targets)),
+        }),
+        Layer.mock(DirectEndpoints.DirectEndpoints)({
+          resolveAvailable: () => Effect.succeed(bound),
+          resolve: () => Deferred.await(finishDirect).pipe(Effect.as(endpoints)),
+        }),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+          scratchRoot: Effect.succeedNone,
+          namedProjectsRoot: process.cwd(),
+        }),
+        Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getDescriptor: Effect.succeed({
+            environmentId: EnvironmentId.make("config-delta-test"),
+            label: "Config delta test",
+            platform: { os: "linux", arch: "x64" },
+            serverVersion: "0.0.0",
+            capabilities: { repositoryIdentity: false },
+          }),
+        }),
+        Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+          getDescriptor: () =>
+            Effect.succeed({
+              policy: "loopback-browser",
+              bootstrapMethods: [],
+              sessionMethods: ["browser-session-cookie"],
+              sessionCookieName: "config-delta-test-session",
+            }),
+        }),
+      );
+      const server = yield* RpcServer.makeNoSerialization(
+        RpcGroup.make(WsSubscribeServerConfigRpc),
+        {
+          ...WS_RPC_SERVER_OPTIONS,
+          onFromServer: (response) =>
+            response._tag === "Chunk"
+              ? Effect.forEach(response.values, (event) => Queue.offer(responses, event), {
+                  discard: true,
+                })
+              : Effect.void,
+        },
+      ).pipe(
+        Effect.provide(
+          layerWsRpc(
+            {
+              sessionId: AuthSessionId.make("config-delta-test"),
+              subject: "config-delta-test",
+              method: "browser-session-cookie",
+              scopes: [],
+            },
+            yield* ServerBrowser.ServerBrowser,
+            () => Effect.void,
+            { secretReferences: true },
+          ).pipe(Layer.provide(configRpcServices)),
+        ),
+      );
+      const requestId = RpcMessage.RequestId("config-delta");
+      const acknowledge = server.write(0, { _tag: "Ack", requestId });
+      yield* server.write(0, {
+        _tag: "Request",
+        id: requestId,
+        tag: WS_METHODS.subscribeServerConfig,
+        payload: { discoveryDeltas: true },
+        headers: Headers.empty,
+      });
+
+      yield* Deferred.await(editorsStarted);
+      yield* TestClock.adjust("6 seconds");
+      const snapshot = yield* Queue.take(responses);
+      assert.equal(snapshot.type, "snapshot");
+      const snapshotBytes = JSON.stringify(snapshot).length;
+      yield* acknowledge;
+
+      yield* Deferred.succeed(finishRemote, undefined);
+      const remoteEvent = yield* Queue.take(responses);
+      assert.deepEqual(remoteEvent, {
+        version: 1,
+        type: "discoveryUpdated",
+        payload: { remoteOpenTargets: targets },
+      });
+      yield* acknowledge;
+
+      yield* Deferred.succeed(finishDirect, undefined);
+      const directEvent = yield* Queue.take(responses);
+      assert.deepEqual(directEvent, {
+        version: 1,
+        type: "discoveryUpdated",
+        payload: { directEndpoints: endpoints },
+      });
+      yield* acknowledge;
+
+      yield* Deferred.succeed(finishEditors, undefined);
+      const editorsEvent = yield* Queue.take(responses);
+      assert.deepEqual(editorsEvent, {
+        version: 1,
+        type: "discoveryUpdated",
+        payload: {
+          availableEditors: ["file-manager"],
+          shellRevealInFileManager: true,
+          shellRevealInFileManagerKind: "file-explorer",
+        },
+      });
+      yield* acknowledge;
+
+      const deltaBytes = JSON.stringify([remoteEvent, directEvent, editorsEvent]).length;
+      assert.isBelow(deltaBytes, snapshotBytes * 0.25);
+
+      yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.fresh(layerConfigSources),
+          Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+          Layer.mock(ServerBrowser.ServerBrowser)({}),
+        ),
+      ),
+    ),
+);
+
 it.effect("access changes made while the snapshot loads reach the client after it", () =>
   Effect.gen(function* () {
     const pairingChanges = yield* PubSub.unbounded<PairingGrantStore.BootstrapCredentialChange>();
@@ -2071,6 +2284,219 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
       ),
     ),
   ),
+);
+
+it.effect(
+  "subscribeServerConfig with checkStampDeltas emits compact checkStampsUpdated deltas without resending catalogs",
+  () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("claudeAgent");
+      const initialProvider: ServerProvider = {
+        instanceId,
+        driver: ProviderDriverKind.make("claudeAgent"),
+        enabled: true,
+        installed: true,
+        version: "1.0.0",
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: "2026-10-25T00:00:00.000Z",
+        models: Array.from({ length: 40 }, (_, index) => ({
+          slug: `model-${index}`,
+          name: `Model ${index}`,
+          isCustom: false,
+          capabilities: null,
+        })),
+        slashCommands: Array.from({ length: 80 }, (_, index) => ({
+          name: `command-${index}`,
+          description: "d".repeat(200),
+        })),
+        skills: Array.from({ length: 60 }, (_, index) => ({
+          name: `skill-${index}`,
+          description: "s".repeat(200),
+          path: `/home/user/.claude/skills/skill-${index}/SKILL.md`,
+          enabled: true,
+        })),
+        versionAdvisory: {
+          status: "current",
+          currentVersion: "1.0.0",
+          latestVersion: "1.0.0",
+          updateCommand: null,
+          canUpdate: false,
+          checkedAt: "2026-10-25T00:00:00.000Z",
+          message: null,
+        },
+      };
+
+      const providerChanges = yield* Queue.unbounded<ReadonlyArray<ServerProvider>>();
+      const providerPulled = yield* Queue.unbounded<void>();
+      const responses = yield* Queue.unbounded<ServerConfigStreamEvent>();
+      const configRpcServices = Layer.mergeAll(
+        layerUnusedConfigRpcServices,
+        Layer.mock(ExternalLauncher.ExternalLauncher)({
+          resolveAvailableEditors: () => Effect.succeed([]),
+          resolveFileManagerRevealKind: () => Effect.undefined,
+        }),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({
+          getProviders: Effect.succeed([initialProvider]),
+          streamChanges: Stream.fromQueue(providerChanges).pipe(
+            Stream.tap(() => Queue.offer(providerPulled, undefined)),
+          ),
+        }),
+        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+          listInstances: Effect.succeed([
+            {
+              instanceId,
+              snapshotForCwd: () => Effect.undefined,
+            } as unknown as ProviderInstance,
+          ]),
+        }),
+        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({
+          resolveTargets: () => Effect.succeed([]),
+        }),
+        Layer.mock(DirectEndpoints.DirectEndpoints)({
+          resolveAvailable: () => Effect.succeed([]),
+          resolve: () => Effect.succeed([]),
+        }),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+          scratchRoot: Effect.succeedNone,
+          namedProjectsRoot: process.cwd(),
+        }),
+        Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getDescriptor: Effect.succeed({
+            environmentId: EnvironmentId.make("check-stamp-delta-test"),
+            label: "Check stamp delta test",
+            platform: { os: "linux", arch: "x64" },
+            serverVersion: "0.0.0",
+            capabilities: { repositoryIdentity: false },
+          }),
+        }),
+        Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+          getDescriptor: () =>
+            Effect.succeed({
+              policy: "loopback-browser",
+              bootstrapMethods: [],
+              sessionMethods: ["browser-session-cookie"],
+              sessionCookieName: "check-stamp-delta-test-session",
+            }),
+        }),
+      );
+
+      const server = yield* RpcServer.makeNoSerialization(
+        RpcGroup.make(WsSubscribeServerConfigRpc),
+        {
+          ...WS_RPC_SERVER_OPTIONS,
+          onFromServer: (response) =>
+            response._tag === "Chunk"
+              ? Effect.forEach(response.values, (event) => Queue.offer(responses, event), {
+                  discard: true,
+                })
+              : Effect.void,
+        },
+      ).pipe(
+        Effect.provide(
+          layerWsRpc(
+            {
+              sessionId: AuthSessionId.make("check-stamp-delta-test"),
+              subject: "check-stamp-delta-test",
+              method: "browser-session-cookie",
+              scopes: [],
+            },
+            yield* ServerBrowser.ServerBrowser,
+            () => Effect.void,
+            { secretReferences: true },
+          ).pipe(Layer.provide(configRpcServices)),
+        ),
+      );
+
+      const requestId = RpcMessage.RequestId("check-stamps");
+      const ack = server.write(0, { _tag: "Ack", requestId });
+      yield* server.write(0, {
+        _tag: "Request",
+        id: requestId,
+        tag: WS_METHODS.subscribeServerConfig,
+        payload: {
+          workspaceSnapshotsOnDemand: true,
+          providerCatalogsOnDemand: true,
+          providerCatalogDigests: true,
+          providerStatusDeltas: true,
+          discoveryDeltas: true,
+          checkStampDeltas: true,
+        },
+        headers: Headers.empty,
+      });
+
+      const snapshot = yield* Queue.take(responses);
+      assert.equal(snapshot.type, "snapshot");
+      yield* ack;
+
+      // 1. Provider health tick with only checkedAt changes sends a tiny checkStampsUpdated delta.
+      yield* Queue.offer(providerChanges, [
+        {
+          ...initialProvider,
+          checkedAt: "2026-10-25T00:05:00.000Z",
+          versionAdvisory: {
+            ...initialProvider.versionAdvisory!,
+            checkedAt: "2026-10-25T00:05:00.000Z",
+          },
+        },
+      ]);
+      yield* Queue.take(providerPulled);
+      yield* TestClock.adjust("1 second");
+      const providerStampEvent = yield* Queue.take(responses);
+      assert.deepEqual(providerStampEvent, {
+        version: 1,
+        type: "checkStampsUpdated",
+        payload: {
+          providers: [
+            {
+              instanceId,
+              checkedAt: "2026-10-25T00:05:00.000Z",
+              versionAdvisoryCheckedAt: "2026-10-25T00:05:00.000Z",
+            },
+          ],
+        },
+      });
+      assert.isBelow(JSON.stringify(providerStampEvent).length, 256);
+      yield* ack;
+
+      // 2. A real advisory change still delivers providerStatusDeltas (still omitting unchanged catalogs).
+      yield* Queue.offer(providerChanges, [
+        {
+          ...initialProvider,
+          checkedAt: "2026-10-25T00:10:00.000Z",
+          versionAdvisory: {
+            ...initialProvider.versionAdvisory!,
+            status: "behind_latest",
+            latestVersion: "1.1.0",
+            checkedAt: "2026-10-25T00:10:00.000Z",
+          },
+        },
+      ]);
+      yield* Queue.take(providerPulled);
+      yield* TestClock.adjust("1 second");
+      const realProviderDelta = yield* Queue.take(responses);
+      assert.equal(realProviderDelta.type, "providerStatusDeltas");
+      if (realProviderDelta.type === "providerStatusDeltas") {
+        assert.equal(realProviderDelta.payload.providers[0]?.models, undefined);
+        assert.equal(realProviderDelta.payload.providers[0]?.slashCommands, undefined);
+        assert.equal(realProviderDelta.payload.providers[0]?.skills, undefined);
+        assert.equal(
+          realProviderDelta.payload.providers[0]?.versionAdvisory?.latestVersion,
+          "1.1.0",
+        );
+      }
+
+      yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.fresh(layerConfigSources),
+          Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+          Layer.mock(ServerBrowser.ServerBrowser)({}),
+        ),
+      ),
+    ),
 );
 
 it.effect(

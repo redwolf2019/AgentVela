@@ -54,6 +54,7 @@ import {
   createEnvironmentSubscriptionAtomFamily,
   createRuntimeCommand,
 } from "./runtime.ts";
+import type { ConnectionTarget } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
@@ -468,7 +469,7 @@ export interface ServerConfigSubscriptionOptions {
   readonly omitKeybindings?: boolean;
   readonly keybindingsOverridesOnly?: boolean;
   readonly sparseSettings?: boolean;
-  readonly environmentThemes?: boolean;
+  readonly environmentThemes?: boolean | ((target: ConnectionTarget) => boolean);
   readonly providerCatalogsOnDemand?: boolean;
   readonly providerCatalogDigests?: boolean;
   readonly providerStatusDeltas?: boolean;
@@ -639,6 +640,10 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
     let fetchedCatalogs: ReadonlyArray<FetchedMachineCatalog> = [];
     const keybindingsOverridesOnly =
       subscription.omitKeybindings !== true && subscription.keybindingsOverridesOnly === true;
+    const environmentThemes =
+      typeof subscription.environmentThemes === "function"
+        ? subscription.environmentThemes(supervisor.target)
+        : subscription.environmentThemes === true;
     const configUpdates = subscribe(WS_METHODS.subscribeServerConfig, {
       ...(subscription.omitKeybindings === true ? { omitKeybindings: true } : {}),
       ...(keybindingsOverridesOnly
@@ -653,7 +658,7 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
             settingsDefaultsDigest: SERVER_SETTINGS_DEFAULTS_DIGEST,
           }
         : {}),
-      ...(subscription.environmentThemes === true ? { environmentThemes: true } : {}),
+      ...(environmentThemes ? { environmentThemes: true } : {}),
       ...(subscription.providerCatalogsOnDemand === true ? { providerCatalogsOnDemand: true } : {}),
       ...(subscription.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
       ...(subscription.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
@@ -1003,7 +1008,7 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly omitKeybindings?: boolean;
     readonly keybindingsOverridesOnly?: boolean;
     readonly sparseSettings?: boolean;
-    readonly environmentThemes?: boolean;
+    readonly environmentThemes?: ServerConfigSubscriptionOptions["environmentThemes"];
     readonly providerCatalogsOnDemand?: boolean;
     readonly providerCatalogDigests?: boolean;
     readonly providerStatusDeltas?: boolean;
@@ -1035,7 +1040,9 @@ export function createServerEnvironmentAtoms<R, E>(
             ...(options.omitKeybindings === true ? { omitKeybindings: true } : {}),
             ...(requestKeybindingsOverridesOnly ? { keybindingsOverridesOnly: true } : {}),
             ...(options.sparseSettings === true ? { sparseSettings: true } : {}),
-            ...(options.environmentThemes === true ? { environmentThemes: true } : {}),
+            ...(options.environmentThemes !== undefined
+              ? { environmentThemes: options.environmentThemes }
+              : {}),
             ...(options.providerCatalogsOnDemand === true
               ? { providerCatalogsOnDemand: true }
               : {}),

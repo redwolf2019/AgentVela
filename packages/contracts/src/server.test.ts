@@ -8,6 +8,7 @@ import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 import type { ProviderOptionDescriptor } from "./model.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import {
+  applyServerProviderCheckStamps,
   applyServerProviderDeltas,
   compactProviderModelCapabilities,
   expandCompactServerConfig,
@@ -18,6 +19,7 @@ import {
   ServerConfigStreamEvent,
   ServerObservability,
   ServerProvider,
+  serverProviderCheckStamps,
   serverProviderDeltas,
   ServerProviders,
 } from "./server.ts";
@@ -102,6 +104,53 @@ describe("provider status deltas", () => {
     // Without the provider the delta builds on, its lists are unknown.
     expect(applyServerProviderDeltas([], received)).toEqual([claude]);
   });
+
+  it("extracts, round-trips, and reapplies provider check stamps", () => {
+    const codex = decodeServerProvider({
+      ...baseProviderSnapshot,
+      models: [{ slug: "gpt", name: "GPT", isCustom: false, capabilities: null }],
+      versionAdvisory: {
+        status: "current",
+        currentVersion: "1.0.0",
+        latestVersion: "1.0.0",
+        updateCommand: null,
+        canUpdate: false,
+        checkedAt: "2026-04-10T00:00:00.000Z",
+        message: null,
+      },
+    });
+    const claude = decodeServerProvider({ ...baseProviderSnapshot, instanceId: "claudeAgent" });
+    const nextProviders = [
+      {
+        ...codex,
+        checkedAt: "2026-04-10T00:05:00.000Z",
+        versionAdvisory: { ...codex.versionAdvisory!, checkedAt: "2026-04-10T00:05:00.000Z" },
+      },
+      claude,
+    ];
+    const providerStamps = serverProviderCheckStamps([codex, claude], nextProviders);
+    expect(providerStamps).toEqual([
+      {
+        instanceId: "codex",
+        checkedAt: "2026-04-10T00:05:00.000Z",
+        versionAdvisoryCheckedAt: "2026-04-10T00:05:00.000Z",
+      },
+    ]);
+
+    const codec = Schema.toCodecJson(ServerConfigStreamEvent);
+    const event = {
+      version: 1 as const,
+      type: "checkStampsUpdated" as const,
+      payload: { providers: providerStamps },
+    };
+    const roundTripped = Schema.decodeSync(codec)(Schema.encodeSync(codec)(event));
+    expect(roundTripped).toEqual(event);
+
+    const rebuiltProviders = applyServerProviderCheckStamps([codex, claude], providerStamps);
+    expect(rebuiltProviders).toEqual(nextProviders);
+    expect(rebuiltProviders[0]?.models).toBe(codex.models);
+    expect(rebuiltProviders[1]).toBe(claude);
+  });
 });
 
 describe("server config forward compatibility", () => {
@@ -114,6 +163,39 @@ describe("server config forward compatibility", () => {
     ]);
 
     expect(parsed).toEqual([decodedBase]);
+  });
+  it("round-trips discoveryUpdated events and drops unknown future discovery entries", () => {
+    const codec = Schema.toCodecJson(ServerConfigStreamEvent);
+    const decoded = Schema.decodeSync(codec)({
+      version: 1,
+      type: "discoveryUpdated",
+      payload: {
+        availableEditors: ["zed", "future-editor", "file-manager"],
+        shellRevealInFileManager: true,
+        shellRevealInFileManagerKind: "finder",
+        remoteOpenTargets: [
+          { kind: "mdns", host: "box.local" },
+          { kind: "future-kind", host: "ignored" },
+        ],
+        directEndpoints: [
+          { kind: "tailnet", httpBaseUrl: "https://box.ts.net/" },
+          { kind: "future-kind", httpBaseUrl: "https://ignored/" },
+        ],
+      },
+    });
+
+    expect(decoded).toEqual({
+      version: 1,
+      type: "discoveryUpdated",
+      payload: {
+        availableEditors: ["zed", "file-manager"],
+        shellRevealInFileManager: true,
+        shellRevealInFileManagerKind: "finder",
+        remoteOpenTargets: [{ kind: "mdns", host: "box.local" }],
+        directEndpoints: [{ kind: "tailnet", httpBaseUrl: "https://box.ts.net/" }],
+      },
+    });
+    expect(Schema.decodeSync(codec)(Schema.encodeSync(codec)(decoded))).toEqual(decoded);
   });
 });
 

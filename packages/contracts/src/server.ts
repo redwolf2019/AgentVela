@@ -534,6 +534,71 @@ export function expandProviderModelCapabilities<T extends ProviderWithModelCatal
   return anyProviderChanged ? expanded : providers;
 }
 
+export const ServerProviderCheckStamp = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  checkedAt: Schema.optionalKey(IsoDateTime),
+  versionAdvisoryCheckedAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
+});
+export type ServerProviderCheckStamp = typeof ServerProviderCheckStamp.Type;
+
+/** Extracts only the `checkedAt` timestamps that changed between otherwise identical provider snapshots. */
+export function serverProviderCheckStamps(
+  previous: ReadonlyArray<ServerProvider>,
+  next: ReadonlyArray<ServerProvider>,
+): ServerProviderCheckStamp[] {
+  const stamps: ServerProviderCheckStamp[] = [];
+  for (let index = 0; index < next.length; index += 1) {
+    const before = previous[index];
+    const after = next[index]!;
+    if (before === undefined || before.instanceId !== after.instanceId) continue;
+    const checkedAtChanged = before.checkedAt !== after.checkedAt;
+    const versionAdvisoryChanged =
+      before.versionAdvisory !== undefined &&
+      after.versionAdvisory !== undefined &&
+      before.versionAdvisory.checkedAt !== after.versionAdvisory.checkedAt;
+    if (!checkedAtChanged && !versionAdvisoryChanged) continue;
+    stamps.push({
+      instanceId: after.instanceId,
+      ...(checkedAtChanged ? { checkedAt: after.checkedAt } : {}),
+      ...(versionAdvisoryChanged
+        ? { versionAdvisoryCheckedAt: after.versionAdvisory!.checkedAt }
+        : {}),
+    });
+  }
+  return stamps;
+}
+
+/** Applies `serverProviderCheckStamps` in place while keeping unchanged providers and catalogs by reference. */
+export function applyServerProviderCheckStamps(
+  previous: ReadonlyArray<ServerProvider>,
+  stamps: ReadonlyArray<ServerProviderCheckStamp>,
+): ReadonlyArray<ServerProvider> {
+  if (stamps.length === 0) return previous;
+  const byInstanceId = new Map(stamps.map((stamp) => [stamp.instanceId, stamp]));
+  let changed = false;
+  const next = previous.map((provider) => {
+    const stamp = byInstanceId.get(provider.instanceId);
+    if (stamp === undefined) return provider;
+    const checkedAt = stamp.checkedAt ?? provider.checkedAt;
+    const versionAdvisory =
+      stamp.versionAdvisoryCheckedAt !== undefined &&
+      provider.versionAdvisory !== undefined &&
+      provider.versionAdvisory.checkedAt !== stamp.versionAdvisoryCheckedAt
+        ? { ...provider.versionAdvisory, checkedAt: stamp.versionAdvisoryCheckedAt }
+        : provider.versionAdvisory;
+    if (checkedAt === provider.checkedAt && versionAdvisory === provider.versionAdvisory) {
+      return provider;
+    }
+    changed = true;
+    return {
+      ...provider,
+      checkedAt,
+      ...(versionAdvisory === undefined ? {} : { versionAdvisory }),
+    };
+  });
+  return changed ? next : previous;
+}
+
 export const ServerProviders = ForwardCompatibleArray(ServerProvider);
 export type ServerProviders = typeof ServerProviders.Type;
 
@@ -1172,6 +1237,37 @@ export const ServerConfigStreamUpdateStateUpdatedEvent = Schema.Struct({
 export type ServerConfigStreamUpdateStateUpdatedEvent =
   typeof ServerConfigStreamUpdateStateUpdatedEvent.Type;
 
+export const ServerConfigDiscoveryUpdatedPayload = Schema.Struct({
+  availableEditors: Schema.optionalKey(ForwardCompatibleArray(EditorId)),
+  shellRevealInFileManager: Schema.optionalKey(Schema.Boolean),
+  shellRevealInFileManagerKind: Schema.optionalKey(FileManagerRevealKind),
+  remoteOpenTargets: Schema.optionalKey(ForwardCompatibleArray(RemoteOpenTarget)),
+  directEndpoints: Schema.optionalKey(ForwardCompatibleArray(ServerDirectEndpoint)),
+});
+export type ServerConfigDiscoveryUpdatedPayload = typeof ServerConfigDiscoveryUpdatedPayload.Type;
+
+export const ServerConfigStreamDiscoveryUpdatedEvent = Schema.Struct({
+  version: Schema.Literal(1),
+  type: Schema.Literal("discoveryUpdated"),
+  payload: ServerConfigDiscoveryUpdatedPayload,
+});
+export type ServerConfigStreamDiscoveryUpdatedEvent =
+  typeof ServerConfigStreamDiscoveryUpdatedEvent.Type;
+
+export const ServerConfigCheckStampsUpdatedPayload = Schema.Struct({
+  providers: Schema.optionalKey(ForwardCompatibleArray(ServerProviderCheckStamp)),
+});
+export type ServerConfigCheckStampsUpdatedPayload =
+  typeof ServerConfigCheckStampsUpdatedPayload.Type;
+
+export const ServerConfigStreamCheckStampsUpdatedEvent = Schema.Struct({
+  version: Schema.Literal(1),
+  type: Schema.Literal("checkStampsUpdated"),
+  payload: ServerConfigCheckStampsUpdatedPayload,
+});
+export type ServerConfigStreamCheckStampsUpdatedEvent =
+  typeof ServerConfigStreamCheckStampsUpdatedEvent.Type;
+
 export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamSnapshotEvent,
   ServerConfigStreamCompactSnapshotEvent,
@@ -1182,6 +1278,8 @@ export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamSettingsPatchedEvent,
   ServerConfigStreamEnvironmentThemesUpdatedEvent,
   ServerConfigStreamUpdateStateUpdatedEvent,
+  ServerConfigStreamDiscoveryUpdatedEvent,
+  ServerConfigStreamCheckStampsUpdatedEvent,
 ]);
 export type ServerConfigStreamEvent = typeof ServerConfigStreamEvent.Type;
 
