@@ -1,11 +1,12 @@
 import { createRouter, RouterHistory } from "@tanstack/react-router";
 
 import { routeTree } from "./routeTree.gen";
+import { observeNavigationBlockers } from "./lib/navigationBlockers";
 
 export function getRouter(history: RouterHistory) {
   return createRouter({
     routeTree,
-    history,
+    history: observeNavigationBlockers(history),
     context: {},
     defaultPreload: "intent",
   });
