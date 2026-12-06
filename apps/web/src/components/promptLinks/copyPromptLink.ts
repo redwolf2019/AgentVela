@@ -9,6 +9,7 @@ import {
   repositoryGroupingKeyOf,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { trimMessageText } from "@t3tools/shared/model";
 import {
   buildNewThreadLink,
   parsePromptLinkRepository,
@@ -46,7 +47,7 @@ export function promptLinkFor(
     readonly model: string | null;
   },
 ): string | null {
-  const trimmed = isAttachmentOnlyBootstrapPrompt(prompt) ? "" : prompt.trim();
+  const trimmed = isAttachmentOnlyBootstrapPrompt(prompt) ? "" : trimMessageText(prompt);
   if (trimmed.length === 0 || trimmed.length > PROMPT_LINK_MAX_PROMPT_LENGTH) return null;
   const origin = promptLinkOrigin();
   return origin ? buildNewThreadLink({ prompt: trimmed, ...context, origin }) : null;
