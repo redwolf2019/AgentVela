@@ -12983,5 +12983,6 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "f73f0d9c207b9109": "Impossible de charger l’activité de la {term, select, cr {demande de modification} mr {merge request} other {pull request}}"
 }

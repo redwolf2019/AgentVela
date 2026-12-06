@@ -12990,5 +12990,6 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "f73f0d9c207b9109": "Kunde inte läsa in aktivitet för {term, select, cr {ändringsbegäran} mr {merge requesten} other {pull requesten}}"
 }

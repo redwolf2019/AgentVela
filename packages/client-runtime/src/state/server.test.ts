@@ -19,6 +19,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -52,9 +53,11 @@ import type { RpcSession } from "../rpc/session.ts";
 import {
   applyServerLifecycleEvent,
   createServerEnvironmentAtoms,
+  diagnosticsHistorySinceTimestamp,
   type FetchedMachineCatalog,
   makeEnvironmentServerWelcomeState,
   makeEnvironmentServerConfigState,
+  mergeIncrementalDiagnosticsBuckets,
   isLegacyUpdateHandoffLoss,
   recordFetchedWorkspaceSnapshot,
   withFetchedWorkspaceSnapshots,
@@ -2146,4 +2149,260 @@ describe("shared server lifecycle stream", () => {
         );
       }),
   );
+});
+
+describe("resource telemetry history", () => {
+  it.effect.each([
+    ["resourceTelemetryHistory", WS_METHODS.serverGetResourceTelemetryHistory],
+    ["processResourceHistory", WS_METHODS.serverGetProcessResourceHistory],
+  ] as const)(
+    "%s merges recomputed leading partial and trailing incremental buckets, and falls back to full reads when leading buckets are missing",
+    ([atomKey, method]) =>
+      Effect.gen(function* () {
+        vi.useFakeTimers();
+        try {
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const baseMs = Date.parse("2026-06-17T12:00:00.000Z");
+              const bucket = (
+                startOffsetMs: number,
+                endOffsetMs: number,
+                avgCpuPercent: number,
+              ) => ({
+                startedAt: DateTime.makeUnsafe(baseMs + startOffsetMs),
+                endedAt: DateTime.makeUnsafe(baseMs + endOffsetMs),
+                avgCpuPercent,
+                maxCpuPercent: avgCpuPercent,
+                maxRssBytes: 1_024,
+                ioReadBytes: 0,
+                ioWriteBytes: 0,
+                maxProcessCount: 1,
+              });
+              const requests: Array<{
+                readonly windowMs: number;
+                readonly bucketMs: number;
+                readonly sinceTimestamp?: number;
+              }> = [];
+              const client = {
+                [method]: (input: {
+                  readonly windowMs: number;
+                  readonly bucketMs: number;
+                  readonly sinceTimestamp?: number;
+                }) =>
+                  Effect.sync(() => {
+                    requests.push(input);
+                    if (requests.length === 1) {
+                      return {
+                        readAt: DateTime.makeUnsafe(baseMs + 63_000),
+                        windowMs: 60_000,
+                        bucketMs: 10_000,
+                        sampleIntervalMs: 1_000,
+                        retainedSampleCount: 7,
+                        buckets: [
+                          bucket(3_000, 10_000, 99),
+                          bucket(10_000, 20_000, 10),
+                          bucket(20_000, 30_000, 20),
+                          bucket(30_000, 40_000, 30),
+                          bucket(40_000, 50_000, 40),
+                          bucket(50_000, 60_000, 50),
+                          bucket(60_000, 63_000, 60),
+                        ],
+                        topProcesses: [],
+                      };
+                    }
+                    if (requests.length === 2) {
+                      // Rolling 63s -> 68s: server recomputes partial leading [8s, 10s) and trailing [60s, 68s].
+                      return {
+                        readAt: DateTime.makeUnsafe(baseMs + 68_000),
+                        windowMs: 60_000,
+                        bucketMs: 10_000,
+                        sampleIntervalMs: 1_000,
+                        retainedSampleCount: 8,
+                        incremental: true,
+                        buckets: [bucket(8_000, 10_000, 12), bucket(60_000, 68_000, 65)],
+                        topProcesses: [],
+                      };
+                    }
+                    if (requests.length === 3) {
+                      // Rolling 68s -> 73s without recomputed leading [13s, 20s) must trigger a full-read fallback.
+                      return {
+                        readAt: DateTime.makeUnsafe(baseMs + 73_000),
+                        windowMs: 60_000,
+                        bucketMs: 10_000,
+                        sampleIntervalMs: 1_000,
+                        retainedSampleCount: 8,
+                        incremental: true,
+                        buckets: [bucket(60_000, 70_000, 66), bucket(70_000, 73_000, 70)],
+                        topProcesses: [],
+                      };
+                    }
+                    // Full fallback read (no sinceTimestamp) returns the exact rolling window.
+                    return {
+                      readAt: DateTime.makeUnsafe(baseMs + 73_000),
+                      windowMs: 60_000,
+                      bucketMs: 10_000,
+                      sampleIntervalMs: 1_000,
+                      retainedSampleCount: 8,
+                      buckets: [
+                        bucket(13_000, 20_000, 15),
+                        bucket(20_000, 30_000, 20),
+                        bucket(30_000, 40_000, 30),
+                        bucket(40_000, 50_000, 40),
+                        bucket(50_000, 60_000, 50),
+                        bucket(60_000, 70_000, 66),
+                        bucket(70_000, 73_000, 70),
+                      ],
+                      topProcesses: [],
+                    };
+                  }),
+              } as unknown as WsRpcProtocolClient;
+              const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+                target: TARGET,
+                state: yield* SubscriptionRef.make<SupervisorConnectionState>({
+                  ...AVAILABLE_CONNECTION_STATE,
+                  phase: "connected",
+                }),
+                session: yield* SubscriptionRef.make(Option.some(session(client))),
+                prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
+                connect: Effect.void,
+                disconnect: Effect.void,
+                retryNow: Effect.void,
+              });
+              const environments = EnvironmentRegistry.EnvironmentRegistry.of({
+                run: (_id, effect) =>
+                  Effect.provideService(
+                    effect,
+                    EnvironmentSupervisor.EnvironmentSupervisor,
+                    supervisor,
+                  ),
+                followStream: (_id, stream) =>
+                  Stream.provideService(
+                    stream,
+                    EnvironmentSupervisor.EnvironmentSupervisor,
+                    supervisor,
+                  ),
+              } as EnvironmentRegistry.EnvironmentRegistry["Service"]);
+              const runtime = Atom.runtime(
+                Layer.merge(
+                  Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environments),
+                  Layer.succeed(Persistence.EnvironmentCacheStore, {
+                    loadServerConfig: () => Effect.succeedNone,
+                  } as unknown as Persistence.EnvironmentCacheStore["Service"]),
+                ),
+              );
+              const atoms = createServerEnvironmentAtoms(runtime, {
+                initialConfigValueAtom: () => Atom.make(CONFIG),
+              });
+              const registry = yield* Effect.acquireRelease(
+                Effect.sync(AtomRegistry.make),
+                (value) => Effect.sync(() => value.dispose()),
+              );
+              const history: Atom.Atom<
+                AsyncResult.AsyncResult<
+                  {
+                    readonly buckets: ReadonlyArray<{
+                      readonly startedAt: DateTime.Utc;
+                      readonly endedAt: DateTime.Utc;
+                      readonly avgCpuPercent: number;
+                    }>;
+                    readonly incremental?: boolean | undefined;
+                  },
+                  Error
+                >
+              > = atoms[atomKey]({
+                environmentId: TARGET.environmentId,
+                input: { windowMs: 60_000, bucketMs: 10_000 },
+              });
+              const unmount = registry.mount(history);
+              const first = yield* AtomRegistry.getResult(registry, history, {
+                suspendOnWaiting: true,
+              });
+              expect(requests[0]).toEqual({ windowMs: 60_000, bucketMs: 10_000 });
+              expect(first.buckets.map((entry) => entry.avgCpuPercent)).toEqual([
+                99, 10, 20, 30, 40, 50, 60,
+              ]);
+
+              yield* Effect.promise(() => vi.advanceTimersByTimeAsync(5_000));
+              const merged = yield* AtomRegistry.getResult(registry, history, {
+                suspendOnWaiting: true,
+              });
+              expect(requests[1]).toEqual({
+                windowMs: 60_000,
+                bucketMs: 10_000,
+                sinceTimestamp: baseMs + 60_000,
+              });
+              expect(merged.incremental).toBe(false);
+              // Old [3s, 10s) (avg 99) is replaced by recomputed [8s, 10s) (avg 12); interior [10s..60s) retained.
+              expect(merged.buckets.map((entry) => entry.avgCpuPercent)).toEqual([
+                12, 10, 20, 30, 40, 50, 65,
+              ]);
+              expect(DateTime.toEpochMillis(merged.buckets[0]!.startedAt)).toBe(baseMs + 8_000);
+
+              // Next tick: server omits recomputed leading [13s, 20s) -> client refuses stale [10s, 20s) and falls back to full read.
+              yield* Effect.promise(() => vi.advanceTimersByTimeAsync(5_000));
+              const fallback = yield* AtomRegistry.getResult(registry, history, {
+                suspendOnWaiting: true,
+              });
+              expect(requests[2]).toEqual({
+                windowMs: 60_000,
+                bucketMs: 10_000,
+                sinceTimestamp: baseMs + 60_000,
+              });
+              expect(requests[3]).toEqual({
+                windowMs: 60_000,
+                bucketMs: 10_000,
+              });
+              expect(fallback.buckets.map((entry) => entry.avgCpuPercent)).toEqual([
+                15, 20, 30, 40, 50, 66, 70,
+              ]);
+              expect(DateTime.toEpochMillis(fallback.buckets[0]!.startedAt)).toBe(baseMs + 13_000);
+              unmount();
+            }),
+          );
+        } finally {
+          vi.useRealTimers();
+        }
+      }),
+  );
+
+  it("requests full history after a read with no retained samples so recovered samples backfill", () => {
+    const lastBucketStartMs = Date.parse("2026-06-17T12:00:50.000Z");
+    const previous = (retainedSampleCount: number) =>
+      Option.some({
+        windowMs: 60_000,
+        bucketMs: 10_000,
+        retainedSampleCount,
+        buckets: [{ startedAt: DateTime.makeUnsafe(lastBucketStartMs) }],
+      });
+    expect(diagnosticsHistorySinceTimestamp(previous(0), {})).toBeUndefined();
+    expect(diagnosticsHistorySinceTimestamp(previous(3), {})).toBe(lastBucketStartMs);
+  });
+
+  it("rejects incremental merge when windowStartMs cuts through a retained bucket without replacement", () => {
+    const baseMs = Date.parse("2026-06-17T12:00:00.000Z");
+    const bucket = (startOffsetMs: number, endOffsetMs: number, avgCpuPercent: number) => ({
+      startedAt: DateTime.makeUnsafe(baseMs + startOffsetMs),
+      endedAt: DateTime.makeUnsafe(baseMs + endOffsetMs),
+      avgCpuPercent,
+    });
+    const merged = mergeIncrementalDiagnosticsBuckets(
+      Option.some({
+        windowMs: 30_000,
+        bucketMs: 10_000,
+        buckets: [bucket(0, 10_000, 10), bucket(10_000, 20_000, 50), bucket(20_000, 30_000, 30)],
+      }),
+      {
+        readAt: DateTime.makeUnsafe(baseMs + 42_000),
+        windowMs: 30_000,
+        bucketMs: 10_000,
+        incremental: true,
+        buckets: [
+          bucket(20_000, 30_000, 30),
+          bucket(30_000, 40_000, 40),
+          bucket(40_000, 42_000, 42),
+        ],
+      },
+    );
+    expect(merged).toBeNull();
+  });
 });

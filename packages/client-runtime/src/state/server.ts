@@ -30,6 +30,7 @@ import {
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import * as Deferred from "effect/Deferred";
@@ -85,6 +86,132 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 export type { ServerConfigProjection } from "./serverConfigProjection.ts";
+
+export function diagnosticsHistorySinceTimestamp(
+  previous: Option.Option<{
+    readonly windowMs: number;
+    readonly bucketMs: number;
+    readonly retainedSampleCount: number;
+    readonly buckets: ReadonlyArray<{ readonly startedAt: DateTime.Utc }>;
+  }>,
+  input: { readonly sinceTimestamp?: number | undefined },
+): number | undefined {
+  if (input.sinceTimestamp !== undefined || Option.isNone(previous)) {
+    return undefined;
+  }
+  const prev = previous.value;
+  // A failed native read returns zero-filled buckets with no samples. Request full history next
+  // so recovered samples backfill those buckets instead of only the incremental tail.
+  if (
+    !(prev.retainedSampleCount > 0) ||
+    !Array.isArray(prev.buckets) ||
+    prev.buckets.length === 0 ||
+    typeof prev.windowMs !== "number" ||
+    typeof prev.bucketMs !== "number"
+  ) {
+    return undefined;
+  }
+  const lastBucket = prev.buckets[prev.buckets.length - 1];
+  if (lastBucket === undefined || !DateTime.isDateTime(lastBucket.startedAt)) {
+    return undefined;
+  }
+  const ms = DateTime.toEpochMillis(lastBucket.startedAt);
+  return Number.isSafeInteger(ms) && ms >= 0 ? ms : undefined;
+}
+
+function alignedDiagnosticsBucketStart(ms: number, bucketMs: number): number {
+  return Math.floor(ms / bucketMs) * bucketMs;
+}
+
+export function mergeIncrementalDiagnosticsBuckets<
+  Bucket extends { readonly startedAt: DateTime.Utc; readonly endedAt: DateTime.Utc },
+>(
+  previous: Option.Option<{
+    readonly windowMs: number;
+    readonly bucketMs: number;
+    readonly buckets: ReadonlyArray<Bucket>;
+  }>,
+  incoming: {
+    readonly readAt: DateTime.Utc;
+    readonly windowMs: number;
+    readonly bucketMs: number;
+    readonly buckets: ReadonlyArray<Bucket>;
+    readonly incremental?: boolean | undefined;
+  },
+): ReadonlyArray<Bucket> | null {
+  if (
+    incoming.incremental !== true ||
+    Option.isNone(previous) ||
+    !Array.isArray(previous.value.buckets) ||
+    !Array.isArray(incoming.buckets) ||
+    !DateTime.isDateTime(incoming.readAt) ||
+    typeof incoming.windowMs !== "number" ||
+    typeof incoming.bucketMs !== "number" ||
+    incoming.bucketMs <= 0
+  ) {
+    return null;
+  }
+  const prev = previous.value;
+  if (prev.windowMs !== incoming.windowMs || prev.bucketMs !== incoming.bucketMs) {
+    return null;
+  }
+  const readAtMs = DateTime.toEpochMillis(incoming.readAt);
+  const windowStartMs = readAtMs - incoming.windowMs;
+  const bucketMs = incoming.bucketMs;
+
+  const mergedBySlot = new Map<number, Bucket>();
+  for (const bucket of incoming.buckets) {
+    if (!DateTime.isDateTime(bucket.startedAt) || !DateTime.isDateTime(bucket.endedAt)) {
+      return null;
+    }
+    const startMs = DateTime.toEpochMillis(bucket.startedAt);
+    const endMs = DateTime.toEpochMillis(bucket.endedAt);
+    if (startMs < windowStartMs || endMs <= startMs || endMs > readAtMs) {
+      return null;
+    }
+    mergedBySlot.set(alignedDiagnosticsBucketStart(startMs, bucketMs), bucket);
+  }
+
+  // Only retain prior buckets fully inside [windowStartMs, readAtMs]; any bucket starting before
+  // windowStartMs holds expired samples and must come recomputed from `incoming` (or a full read).
+  for (const bucket of prev.buckets) {
+    if (!DateTime.isDateTime(bucket.startedAt) || !DateTime.isDateTime(bucket.endedAt)) {
+      continue;
+    }
+    const startMs = DateTime.toEpochMillis(bucket.startedAt);
+    const endMs = DateTime.toEpochMillis(bucket.endedAt);
+    if (startMs < windowStartMs || endMs <= startMs || endMs > readAtMs) {
+      continue;
+    }
+    const slot = alignedDiagnosticsBucketStart(startMs, bucketMs);
+    if (!mergedBySlot.has(slot)) {
+      mergedBySlot.set(slot, bucket);
+    }
+  }
+
+  const merged = [...mergedBySlot.values()].sort(
+    (left, right) =>
+      DateTime.toEpochMillis(left.startedAt) - DateTime.toEpochMillis(right.startedAt),
+  );
+  if (merged.length === 0) {
+    return null;
+  }
+  if (
+    DateTime.toEpochMillis(merged[0]!.startedAt) !== windowStartMs ||
+    DateTime.toEpochMillis(merged[merged.length - 1]!.endedAt) !== readAtMs
+  ) {
+    return null;
+  }
+  for (let index = 1; index < merged.length; index += 1) {
+    if (
+      DateTime.toEpochMillis(merged[index - 1]!.endedAt) !==
+      DateTime.toEpochMillis(merged[index]!.startedAt)
+    ) {
+      return null;
+    }
+  }
+  return merged;
+}
 
 export type ServerUpdateStage = "downloading" | "installing" | "resuming";
 
@@ -1697,6 +1824,23 @@ export function createServerEnvironmentAtoms<R, E>(
       staleTimeMs: 5_000,
       refreshIntervalMs: 5_000,
       idleTtlMs: 0,
+      execute: (input, _emit, previous) => {
+        const sinceTimestamp = diagnosticsHistorySinceTimestamp(previous, input);
+        return request(
+          WS_METHODS.serverGetProcessResourceHistory,
+          sinceTimestamp === undefined ? input : { ...input, sinceTimestamp },
+        ).pipe(
+          Effect.flatMap((incoming) => {
+            if (incoming.incremental !== true) {
+              return Effect.succeed(incoming);
+            }
+            const merged = mergeIncrementalDiagnosticsBuckets(previous, incoming);
+            return merged !== null
+              ? Effect.succeed({ ...incoming, buckets: merged, incremental: false })
+              : request(WS_METHODS.serverGetProcessResourceHistory, input);
+          }),
+        );
+      },
     }),
     scheduledTaskWebhookDeliveries: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:scheduled-task:webhook-deliveries",
@@ -1746,6 +1890,23 @@ export function createServerEnvironmentAtoms<R, E>(
       staleTimeMs: 5_000,
       refreshIntervalMs: 5_000,
       idleTtlMs: 0,
+      execute: (input, _emit, previous) => {
+        const sinceTimestamp = diagnosticsHistorySinceTimestamp(previous, input);
+        return request(
+          WS_METHODS.serverGetResourceTelemetryHistory,
+          sinceTimestamp === undefined ? input : { ...input, sinceTimestamp },
+        ).pipe(
+          Effect.flatMap((incoming) => {
+            if (incoming.incremental !== true) {
+              return Effect.succeed(incoming);
+            }
+            const merged = mergeIncrementalDiagnosticsBuckets(previous, incoming);
+            return merged !== null
+              ? Effect.succeed({ ...incoming, buckets: merged, incremental: false })
+              : request(WS_METHODS.serverGetResourceTelemetryHistory, input);
+          }),
+        );
+      },
     }),
     searchAcpRegistry: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:acp-registry:search",
