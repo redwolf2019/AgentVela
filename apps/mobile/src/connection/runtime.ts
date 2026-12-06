@@ -33,6 +33,7 @@ const layerSnapshotLoader = Layer.mergeAll(
 
 const layerConnectionCore = Connection.layerWithSelfHostedRelay({
   omitKeybindings: true,
+  sparseSettings: true,
   providerCatalogsOnDemand: true,
   providerCatalogDigests: true,
   providerStatusDeltas: true,

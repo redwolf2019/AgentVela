@@ -30,6 +30,8 @@ const layerSnapshotLoader = Layer.mergeAll(
 );
 
 const layerConnectionCore = Connection.layerWithSelfHostedRelay({
+  keybindingsOverridesOnly: true,
+  sparseSettings: true,
   environmentThemes: true,
   modelCapabilityProfiles: true,
 });
