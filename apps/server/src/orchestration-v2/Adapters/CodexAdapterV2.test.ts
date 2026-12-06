@@ -1203,7 +1203,6 @@ describe("CodexAdapterV2 process exit", () => {
       oomKilled: () => Effect.succeed(false),
       stop: (unit) => Effect.sync(() => void stoppedUnits.push(unit)),
       kill: () => Effect.succeed(false),
-      controlGroups: Effect.undefined,
       clear: () => Effect.void,
     };
     const factoryLayer = CodexAdapterV2.layerAppServerClientFactory.pipe(
