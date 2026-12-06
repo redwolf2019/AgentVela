@@ -1315,6 +1315,14 @@ describe("EnvironmentThreads", () => {
         });
         expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
         expect(requests).toEqual(expected);
+        if ((expected as ReadonlyArray<string>).includes("1")) {
+          const state = yield* SubscriptionRef.get(harness.threadState);
+          expect(
+            Option.getOrThrow(state.data).messages.some(
+              (entry) => entry.id === MessageId.make("opener") && entry.text === "Run every check",
+            ),
+          ).toBe(true);
+        }
       }),
     );
     it.effect("loads deferred work on demand and resumes a failed page", () =>
