@@ -117,6 +117,8 @@ interface ShellSubscription {
   readonly input: ShellSubscribeInput;
   /** What a snapshot from this subscription descends from; null when the server did not say. */
   readonly identity: ShellOriginIdentity | null;
+  /** Once an authoritative WS snapshot lands on this attempt, throughSequence must not advance past it. */
+  readonly receivedAuthoritativeSnapshot?: boolean;
 }
 
 function shellIdentity(
@@ -222,7 +224,12 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   const persistence = yield* Queue.sliding<OrchestrationV2ShellSnapshot>(1);
 
   const persistenceLock = yield* Semaphore.make(1);
-  let lastPersisted: LiveShell | undefined;
+  let lastPersisted: LiveShell | undefined =
+    Option.isSome(cachedSnapshot) &&
+    Option.isSome(cached) &&
+    cached.value.loadPullRequests === undefined
+      ? { snapshot: cachedSnapshot.value, origin: cachedOrigin }
+      : undefined;
   // Rows still waiting for their deferred pull request links, which must not be saved:
   // the cache would keep them without links until the next server refresh.
   let pendingLinkRows: ReadonlySet<OrchestrationV2ThreadShell> = new Set();
@@ -321,6 +328,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     identity: ShellOriginIdentity | null,
     /** Set for an HTTP snapshot: the rows that still wait for their pull request links. */
     pendingLinkIds?: ReadonlySet<ThreadId>,
+    allowThroughSequence = false,
   ) {
     const initial = yield* SubscriptionRef.get(state);
     // No socket has confirmed an HTTP snapshot, so it never makes the shell live.
@@ -406,10 +414,21 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         break;
       }
       if (item.kind === "synchronized") {
+        const wasWaiting = waiting;
         waiting = false;
         if (Option.isSome(next.snapshot)) {
+          const currentSnapshot = next.snapshot.value;
+          const snapshot =
+            wasWaiting &&
+            allowThroughSequence &&
+            !receivedAuthoritativeSnapshot &&
+            item.throughSequence !== undefined &&
+            item.throughSequence > currentSnapshot.snapshotSequence
+              ? { ...currentSnapshot, snapshotSequence: item.throughSequence }
+              : currentSnapshot;
           next = {
             ...next,
+            snapshot: snapshot === currentSnapshot ? next.snapshot : Option.some(snapshot),
             status: "live",
             error: Option.none(),
             // A cache resume that caught up is as current as a snapshot for generation readers.
@@ -453,7 +472,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         identity === null ? undefined : { ...identity, snapshotAt: yield* Clock.currentTimeMillis };
       yield* Ref.set(origin, nextOrigin);
     }
-    if (next === initial) return;
+    if (next === initial) return receivedAuthoritativeSnapshot;
     if (pendingLinkIds !== undefined && Option.isSome(next.snapshot)) {
       pendingLinkRows = new Set(
         next.snapshot.value.threads.filter((thread) => pendingLinkIds.has(thread.id)),
@@ -469,6 +488,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     if (next.snapshot !== initial.snapshot && Option.isSome(next.snapshot)) {
       yield* Queue.offer(persistence, next.snapshot.value);
     }
+    return receivedAuthoritativeSnapshot;
   });
 
   const applyItems = Effect.fn("EnvironmentShellState.applyItems")(function* (
@@ -477,10 +497,24 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     // Read under the lock: items buffered across a resubscribe or session change must not land
     // on the rows the next attempt loaded.
     const subscription = yield* Ref.get(activeSubscription);
-    yield* applyLocked(
-      entries.flatMap(([input, item]) => (input === subscription?.input ? [item] : [])),
-      subscription?.identity ?? null,
+    const matchedItems = entries.flatMap(([input, item]) =>
+      input === subscription?.input ? [item] : [],
     );
+    if (matchedItems.length === 0 || subscription === null) return;
+    const receivedAuthoritativeSnapshot = yield* applyLocked(
+      matchedItems,
+      subscription.identity,
+      undefined,
+      subscription.input.afterSequence !== undefined &&
+        subscription.receivedAuthoritativeSnapshot !== true,
+    );
+    if (receivedAuthoritativeSnapshot) {
+      yield* Ref.update(activeSubscription, (active) =>
+        active?.input === subscription.input
+          ? { ...active, receivedAuthoritativeSnapshot: true }
+          : active,
+      );
+    }
   }, snapshotWriteLock.withPermit);
 
   const stateScope = yield* Effect.scope;
