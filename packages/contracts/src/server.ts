@@ -1014,6 +1014,8 @@ export const ServerConfig = Schema.Struct({
   threadSnapshotPagination: Schema.optionalKey(Schema.Boolean),
   threadFind: Schema.optionalKey(Schema.Boolean),
   threadFindProgressive: Schema.optionalKey(Schema.Boolean),
+  /** Server resolves skill labels from its provider catalog when `searchThread` omits `skills`. */
+  threadFindServerSkills: Schema.optionalKey(Schema.Boolean),
   featureFlags: Schema.optionalKey(ServerFeatureFlags),
   secretProviderSettings: Schema.optionalKey(Schema.Boolean),
   chatTranslationAvailable: Schema.optionalKey(Schema.Boolean),
