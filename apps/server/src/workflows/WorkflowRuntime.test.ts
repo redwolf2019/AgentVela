@@ -451,6 +451,11 @@ it.effect("loads a workflow edited on disk after the folder watch recovers", () 
     const { fileSystem, at, runtime } = yield* setup(
       (real) => ({
         ...real,
+        // Probing the folder takes real time, as it does on a slow disk.
+        stat: (path) =>
+          TestClock.withLive(Effect.sleep("40 millis")).pipe(Effect.andThen(real.stat(path))),
+        readLink: (path) =>
+          TestClock.withLive(Effect.sleep("40 millis")).pipe(Effect.andThen(real.readLink(path))),
         watch: (directory, options) =>
           Stream.unwrap(
             Effect.suspend(() => {
@@ -480,10 +485,12 @@ it.effect("loads a workflow edited on disk after the folder watch recovers", () 
       const before = (yield* definitions.read).revision;
       yield* Deferred.await(lost);
       yield* fileSystem.writeFileString(at("greet.ts"), greet("hello"));
-      yield* TestClock.adjust("2 minutes");
+      // The watch is reopened after a probe of the folder that takes real time, so the clock
+      // is moved on until the reload shows rather than once.
       yield* Workflows.wholeLists(workflows.watch).pipe(
         Stream.filter((snapshot) => (snapshot.definition?.revision ?? 0) > before),
         Stream.runHead,
+        Effect.raceFirst(Effect.forever(TestClock.adjust("1 second"))),
       );
       const loaded = (yield* definitions.read).files.find((file) => file.name === "greet.ts");
       assert.deepStrictEqual(loaded?.workflows, ["greet@1"]);
