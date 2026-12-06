@@ -687,6 +687,10 @@
     "./localUsageTime": {
       "types": "./src/localUsageTime.ts",
       "import": "./src/localUsageTime.ts"
+    },
+    "./turnFoldReplies": {
+      "types": "./src/turnFoldReplies.ts",
+      "import": "./src/turnFoldReplies.ts"
     }
   },
   "scripts": {
