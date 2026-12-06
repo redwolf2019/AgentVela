@@ -251,7 +251,8 @@ function registerThreadUndoCommands(
           event,
           appAtomRegistry.get(primaryServerKeybindingsAtom),
           {
-            context: {
+            matchCommand: (candidate) => candidate === "thread.undo",
+            readContext: () => ({
               terminalFocus: isTerminalFocused(),
               previewFocus: isPreviewFocused(),
               ...readRoutePanelsOpen(router),
@@ -260,7 +261,7 @@ function registerThreadUndoCommands(
                 isEditableFocused(event.target) &&
                 !(readSidebarVisible() && threadUndoClaimsShortcut()),
               modelPickerOpen: isModelPickerOpen(),
-            },
+            }),
           },
         );
         if (command !== "thread.undo") {
@@ -343,11 +344,11 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       }
       if (
         !isSidebarToggleShortcut(event, keybindings, {
-          context: {
+          readContext: () => ({
             terminalFocus: isTerminalFocused(),
             previewFocus: isPreviewFocused(),
             ...readRoutePanelsOpen(router),
-          },
+          }),
         })
       )
         return;
