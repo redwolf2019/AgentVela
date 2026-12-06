@@ -41,7 +41,7 @@ AgentVela's migration `121` is `QuickReplies`. The migrator only runs ids above 
 
 ## Current state
 
-Audited upstream head: `797fc4471c`. Batch 1 (security and high-severity fixes, 24 commits plus 3 fork-side follow-ups) is ported. Later batches follow the order in the workflow above.
+Audited upstream head: `797fc4471c`. Batch 1 (security and high-severity fixes, 24 commits plus 3 fork-side follow-ups) and batch 2 (Claude, Codex and scheduling fixes, 27 commits plus 1 test fix) are ported. Batch 2 leaves out `e3cfabeaf9`, which rewrites an Effect 4.2.0 pnpm patch and needs a decision on dependency files. Later batches follow the order in the workflow above.
 
 ## Always-exclude checklist
 
