@@ -305,6 +305,54 @@ function fingerprintStatusPart(status: unknown): string {
   return JSON.stringify(status);
 }
 
+function workingTreeFilesDigest(
+  files: ReadonlyArray<VcsStatusLocalResult["workingTree"]["files"][number]>,
+): string {
+  return NodeCrypto.createHash("sha256")
+    .update(JSON.stringify(files.map((file) => [file.path, file.insertions, file.deletions])))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+function projectLocalStatusForSubscriber(
+  local: VcsStatusLocalResult,
+  omitWorkingTreeFiles: boolean,
+): VcsStatusLocalResult {
+  if (!omitWorkingTreeFiles) return local;
+  const { files } = local.workingTree;
+  return {
+    ...local,
+    workingTree: {
+      ...local.workingTree,
+      files: [],
+      filesOmitted: true,
+      fileCount: files.length,
+      ...(files.length === 0 ? {} : { filesDigest: workingTreeFilesDigest(files) }),
+    },
+  };
+}
+
+function projectStatusEventForSubscriber(
+  event: VcsStatusStreamEvent,
+  omitWorkingTreeFiles: boolean,
+): VcsStatusStreamEvent {
+  if (!omitWorkingTreeFiles) return event;
+  switch (event._tag) {
+    case "snapshot":
+      return {
+        ...event,
+        local: projectLocalStatusForSubscriber(event.local, true),
+      };
+    case "localUpdated":
+      return {
+        ...event,
+        local: projectLocalStatusForSubscriber(event.local, true),
+      };
+    case "remoteUpdated":
+      return event;
+  }
+}
+
 const normalizeCwd = (cwd: string) =>
   Effect.service(FileSystem.FileSystem).pipe(
     Effect.flatMap((fs) => fs.realPath(cwd)),
@@ -1398,6 +1446,7 @@ export const make = Effect.gen(function* () {
             ? Effect.void
             : releaseRemotePoller(cwd, input.cwd).pipe(Effect.ignore, Effect.asVoid);
 
+        const omitWorkingTreeFiles = input.omitWorkingTreeFiles === true;
         const initial = { local: initialLocal, remote: initialRemote };
         return withBoundedBacklog(
           Stream.fromSubscription(subscription).pipe(
@@ -1422,7 +1471,10 @@ export const make = Effect.gen(function* () {
               ...(remote ? [{ _tag: "remoteUpdated" as const, remote }] : []),
             ],
           },
-        ).pipe(Stream.ensuring(release));
+        ).pipe(
+          Stream.map((event) => projectStatusEventForSubscriber(event, omitWorkingTreeFiles)),
+          Stream.ensuring(release),
+        );
       }),
     );
 
