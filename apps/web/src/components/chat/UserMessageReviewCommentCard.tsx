@@ -10,6 +10,8 @@ import {
 } from "../../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import ChatMarkdown from "../ChatMarkdown";
+import type { MarkdownExtensions } from "../../markdown/wordsHast";
+import { isUserAuthoredReviewComment } from "@t3tools/shared/composerContextLegacy";
 import { reviewCommentRangeText, reviewCommentSectionText } from "~/lib/composerContextRecords";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import {
@@ -18,6 +20,8 @@ import {
   type ReviewCommentContext,
 } from "../../reviewCommentContext";
 import { TimelineRowCtx } from "./timelineRowContext";
+
+const USER_MESSAGE_MARKDOWN: MarkdownExtensions = { userMessage: true };
 
 export default function UserMessageReviewCommentCard({
   comment,
@@ -55,6 +59,7 @@ export default function UserMessageReviewCommentCard({
             skills={ctx.skills}
             parseRawHtml={false}
             lineBreaks
+            extensions={isUserAuthoredReviewComment(comment) ? USER_MESSAGE_MARKDOWN : undefined}
           />
         </div>
       )}

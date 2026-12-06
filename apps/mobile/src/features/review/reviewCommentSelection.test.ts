@@ -1,6 +1,9 @@
 import { decodeOptions, mFallback } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
-import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
+import {
+  isUserAuthoredReviewComment,
+  upgradeLegacyContextMessage,
+} from "@t3tools/shared/composerContextLegacy";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 
 import { pullRequestComposerContext } from "../../lib/composerContext";
@@ -257,6 +260,46 @@ describe("review comment serialization", () => {
 
     expect(serialized).toContain('sectionTitle="Changes &gt; 5"');
     expect(comment?.sectionTitle).toBe("Changes > 5");
+  });
+
+  it("recognizes user-authored comments after local-record and legacy PR parsing", () => {
+    const localDraft = upgradeLegacyContextMessage(
+      formatReviewCommentContext(makeTarget(), "Keep $x^2$ literal"),
+    );
+    const prSelectionTarget: ReviewCommentTarget = {
+      ...makeTarget(),
+      sectionId: "pull-request:42",
+      sectionTitle: "PR #42 review",
+    };
+    const [legacyPrSegment] = parseReviewCommentMessageSegments(
+      formatReviewCommentContext(prSelectionTarget, "Keep $x^2$ literal"),
+    );
+    const [localComment] = parseReviewInlineComments(localDraft.text, {
+      version: 1,
+      records: localDraft.records,
+    });
+    expect(localComment).toBeDefined();
+    expect(isUserAuthoredReviewComment(localComment!)).toBe(true);
+    expect(legacyPrSegment?.kind).toBe("review-comment");
+    if (legacyPrSegment?.kind === "review-comment") {
+      expect(isUserAuthoredReviewComment(legacyPrSegment.comment)).toBe(true);
+    }
+    const generatedPr = pullRequestComposerContext(
+      {
+        number: 42,
+        title: "Keep $x^2$ literal",
+        repository: "org/repo",
+        host: "github.com",
+        provider: "github",
+        url: "https://github.com/org/repo/pull/42",
+        headBranch: "fix/math",
+        baseBranch: "main",
+        state: "open",
+        isDraft: false,
+      },
+      "550e8400-e29b-41d4-a716-446655440001",
+    );
+    expect(isUserAuthoredReviewComment(generatedPr)).toBe(false);
   });
 });
 
