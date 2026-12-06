@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { CLI_RELEASE_BASE_URL_ENV, CLI_RELEASES_PAGE_URL } from "@t3tools/shared/cliRelease";
+import * as HttpObservability from "@t3tools/shared/httpObservability";
 import {
   isNewerStableVersion,
   parseReleaseManifestJson,
@@ -142,9 +143,12 @@ const fetchManifestFromCandidateUrls = Effect.fn("ServerReleaseMonitor.fetchMani
 > {
   let lastErrorMessage = "Could not read a valid release manifest.";
   for (const url of urls) {
-    const responseResult = yield* httpClient
-      .get(url)
-      .pipe(Effect.timeout(MANIFEST_REQUEST_TIMEOUT), Effect.result);
+    const responseResult = yield* httpClient.get(url).pipe(
+      // A mirror's query can sign the request under any name, such as a token or signature.
+      HttpObservability.redactingEveryUrlParam,
+      Effect.timeout(MANIFEST_REQUEST_TIMEOUT),
+      Effect.result,
+    );
     if (responseResult._tag === "Failure") {
       const error = responseResult.failure;
       lastErrorMessage =

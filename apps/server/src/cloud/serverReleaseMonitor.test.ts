@@ -8,6 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Tracer from "effect/Tracer";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -97,6 +98,35 @@ const makeHarness = Effect.fn("test.make_server_release_monitor_harness")(functi
 });
 
 it.layer(NodeServices.layer)("ServerReleaseMonitor", (it) => {
+  it.effect("keeps mirror query secrets out of the request span", () =>
+    Effect.gen(function* () {
+      const spans: Array<unknown> = [];
+      const tracer = Tracer.make({
+        span: (options) => {
+          const span = new Tracer.NativeSpan(options);
+          const end = span.end.bind(span);
+          span.end = (endTime, exit) => {
+            end(endTime, exit);
+            spans.push(Object.fromEntries(span.attributes));
+          };
+          return span;
+        },
+      });
+      const { monitor } = yield* makeHarness({
+        env: {
+          T3CODE_RELEASE_BASE_URL: "https://cdn.example.com/releases?grant=mirror-grant-value",
+        },
+        monitorOptions: { isDevBuild: true },
+        handler: () => Response.json(makeManifest("1.2.0", "Faster indexing")),
+      });
+
+      yield* monitor.checkNow().pipe(Effect.withTracer(tracer));
+
+      assert.include(JSON.stringify(spans), "grant=REDACTED");
+      assert.notInclude(JSON.stringify(spans), "mirror-grant-value");
+    }),
+  );
+
   it.effect(
     "checks release-manifest.json and reports available updates with sanitized releaseUrl",
     () =>
