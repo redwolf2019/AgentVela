@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
+import * as Tracer from "effect/Tracer";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as DesktopReleaseClient from "./DesktopReleaseClient.ts";
@@ -107,6 +108,51 @@ describe("DesktopReleaseClient", () => {
         "https://mirror.example.com/agentvela/latest/download/release-manifest.json",
         "https://mirror.example.com/agentvela/release-manifest.json",
       ]);
+    }).pipe(
+      Effect.provide(
+        DesktopReleaseClient.layer.pipe(
+          Layer.provide(httpLayer),
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    );
+  });
+
+  it.effect("keeps mirror query secrets out of the manifest request span", () => {
+    const spans: Array<unknown> = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        const end = span.end.bind(span);
+        span.end = (endTime, exit) => {
+          end(endTime, exit);
+          spans.push(Object.fromEntries(span.attributes));
+        };
+        return span;
+      },
+    });
+    const httpLayer = Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response(
+              makeManifestPayload("AgentVela-0.1.12-arm64.dmg", new TextEncoder().encode("dmg")),
+              { status: 200 },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Effect.gen(function* () {
+      const client = yield* DesktopReleaseClient.DesktopReleaseClient;
+      yield* client
+        .fetchLatestManifest("https://mirror.example.com/agentvela?grant=mirror-grant-value")
+        .pipe(Effect.withTracer(tracer));
+      assert.include(JSON.stringify(spans), "grant=REDACTED");
+      assert.notInclude(JSON.stringify(spans), "mirror-grant-value");
     }).pipe(
       Effect.provide(
         DesktopReleaseClient.layer.pipe(

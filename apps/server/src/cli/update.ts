@@ -1,6 +1,7 @@
 import { ServerUpdateMirrorUrl } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
+import * as HttpObservability from "@t3tools/shared/httpObservability";
 import {
   isStableReleaseVersion,
   parseReleaseManifestJson,
@@ -93,6 +94,8 @@ export const resolveLatestReleaseVersion = Effect.fn("cli.update.resolve_latest"
     const response = yield* httpClient.get(url).pipe(
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap((res) => res.text),
+      // A mirror's query can sign the request under any name, such as a token or signature.
+      HttpObservability.redactingEveryUrlParam,
       Effect.timeoutOrElse({
         duration: RELEASE_MANIFEST_TIMEOUT,
         orElse: () =>

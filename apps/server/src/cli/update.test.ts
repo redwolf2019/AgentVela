@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Tracer from "effect/Tracer";
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -102,6 +103,40 @@ it.effect("resolves the latest stable version from release-manifest.json and mir
       ),
       "Could not read release-manifest.json from Example Corp's update mirror.",
     );
+  }),
+);
+
+it.effect("keeps mirror query secrets out of the manifest request span", () =>
+  Effect.gen(function* () {
+    const spans: Array<unknown> = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        const end = span.end.bind(span);
+        span.end = (endTime, exit) => {
+          end(endTime, exit);
+          spans.push(Object.fromEntries(span.attributes));
+        };
+        return span;
+      },
+    });
+
+    yield* resolveLatestReleaseVersion(
+      "https://updates.example.com/t3code/?grant=mirror-grant-value",
+    ).pipe(
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(request, Response.json(sampleManifest("1.5.0"))),
+          ),
+        ),
+      ),
+      Effect.withTracer(tracer),
+    );
+
+    assert.include(JSON.stringify(spans), "grant=REDACTED");
+    assert.notInclude(JSON.stringify(spans), "mirror-grant-value");
   }),
 );
 

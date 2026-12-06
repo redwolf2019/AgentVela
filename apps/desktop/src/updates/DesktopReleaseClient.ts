@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
+import * as HttpObservability from "@t3tools/shared/httpObservability";
 import { resolveMirrorUrlOverride } from "@t3tools/shared/url";
 import {
   type ReleaseManifest,
@@ -294,6 +295,8 @@ const make = Effect.gen(function* () {
     const body = yield* httpClient.get(manifestUrl).pipe(
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap((response) => response.text),
+      // A mirror's query can sign the request under any name, such as a token or signature.
+      HttpObservability.redactingEveryUrlParam,
       Effect.timeout(MANIFEST_FETCH_TIMEOUT),
       Effect.mapError(
         (cause) =>
@@ -352,6 +355,7 @@ const make = Effect.gen(function* () {
               )
             : HttpClientRequest.get(input.url);
         const response = yield* httpClient.execute(request).pipe(
+          HttpObservability.redactingEveryUrlParam,
           Effect.timeout(DOWNLOAD_STALL_TIMEOUT),
           Effect.mapError(
             (cause) =>
