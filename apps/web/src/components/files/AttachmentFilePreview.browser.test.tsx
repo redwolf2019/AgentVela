@@ -99,6 +99,7 @@ import type { ReactElement } from "react";
 import type { OfficeWorkerRequest, OfficeWorkerResult } from "./officePreviewProtocol";
 import { previewErrorText } from "./previewFailureMessages";
 import { PreviewPositionKey } from "./previewPosition";
+import { ToastProvider } from "~/components/ui/toast";
 
 // Real worker imports and WASM initialization can exceed waitFor's default second
 // when the full browser project runs concurrently on CI.
@@ -1851,6 +1852,27 @@ it.each([
     expect(await bounded.file(`xl/${target}`)!.async("string")).toContain("worksheet value");
   },
 );
+
+it("reports a denied clipboard write when copying an attached file's contents", async () => {
+  const file = new File(["attached notes\n"], "notes.txt", { type: "text/plain" });
+  await using screen = await render(
+    <ToastProvider timeout={0}>
+      <AttachmentFilePreview
+        name="notes.txt"
+        mimeType="text/plain"
+        sizeBytes={file.size}
+        file={file}
+      />
+    </ToastProvider>,
+  );
+  using write = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError"));
+  await screen.getByRole("button", { name: "Copy contents" }).click();
+  await expect.element(page.getByText("Could not copy file")).toBeVisible();
+  expect(write).toHaveBeenCalledWith("attached notes\n");
+  expect(screen.getByRole("button", { name: "Copied" }).query()).toBeNull();
+});
 
 it("copies every indexed line rather than the mounted preview rows", async () => {
   const text = Array.from({ length: 10_000 }, (_, i) => `line-${i}`).join("\n");
