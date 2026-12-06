@@ -726,34 +726,39 @@ export function selectDeferredWorkPage<Row extends HistoryRow>(input: {
   readonly items: ReadonlyArray<Row>;
   readonly cursor: string;
   readonly throughEntryId?: string | undefined;
+  readonly anchor?: Pick<HistoryRow, "sourceThreadId" | "item"> | undefined;
   readonly snapshotSequence: number;
   readonly rowEncodedBytes?: ((row: Row) => number) | undefined;
 }): SelectTimelinePageResult<Row> {
   const cursor = decodeThreadHistoryCursor(input.cursor);
   const end = findCursorEndIndex(input.items, cursor);
   const anchorIndex = input.items.findIndex((row) => row.sourceItemId === input.throughEntryId);
-  if (anchorIndex < 0 || anchorIndex >= end) {
+  const anchor = anchorIndex >= 0 ? input.items[anchorIndex]! : input.anchor;
+  const start = anchorIndex >= 0 ? anchorIndex : 0;
+  if (anchor === undefined || (anchorIndex >= 0 && anchorIndex >= end)) {
     throw new InvalidThreadHistoryCursorError();
   }
-  const anchor = input.items[anchorIndex]!;
-  const start = anchorIndex;
   let items: ReadonlyArray<Row>;
   // Honor the cursor's issued subagent deferral flag rather than the moving latest run,
   // so undoing a newer run cannot drop subagent rows omitted when this cursor was issued.
   const deferredSubagents = cursor.dt === true ? cursor.ds !== false : undefined;
   if (cursor.dt === true) {
+    if (anchorIndex < 0) {
+      throw new InvalidThreadHistoryCursorError();
+    }
+    const anchorRow = input.items[anchorIndex]!;
     const group = planDeferredWorkGroups(input.items, {
       mode: "turn",
       inlineLimit: 0,
       subagentMode: deferredSubagents ? "include" : "exclude",
       turnFoldRunKeys:
-        anchor.item.runId == null
+        anchorRow.item.runId == null
           ? new Set<string>()
-          : new Set([`${anchor.sourceThreadId}:${anchor.item.runId}`]),
+          : new Set([`${anchorRow.sourceThreadId}:${anchorRow.item.runId}`]),
     }).find(
       (candidate) =>
-        candidate.anchor.sourceThreadId === anchor.sourceThreadId &&
-        candidate.anchor.sourceItemId === anchor.sourceItemId,
+        candidate.anchor.sourceThreadId === anchorRow.sourceThreadId &&
+        candidate.anchor.sourceItemId === anchorRow.sourceItemId,
     );
     if (group === undefined) throw new InvalidThreadHistoryCursorError();
     const allowed = new Set(group.rows);

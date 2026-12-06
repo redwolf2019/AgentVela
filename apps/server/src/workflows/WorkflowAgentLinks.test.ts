@@ -282,7 +282,13 @@ it.effect("returns the whole last reply from an older page of a linked thread", 
       messageRead,
       { ...messageRead, beforePosition: 9 },
       { ...messageRead, beforePosition: 6 },
-      { threadId: "thread-1", itemId: "item-4", textOffset: 7, maxCharsPerItem: 50_000 },
+      {
+        threadId: "thread-1",
+        itemId: "item-4",
+        textOffset: 7,
+        maxCharsPerItem: 50_000,
+        runLimit: 1,
+      },
     ]);
   }),
 );
