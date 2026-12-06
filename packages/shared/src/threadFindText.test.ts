@@ -283,3 +283,12 @@ it("projects carriage-return soft line breaks to a space outside code blocks", (
   expect(assistantSegments("First\rsecond")).toEqual(["First second"]);
   expect(assistantSegments("```text\nFirst\rsecond\n```")).toEqual(["First\rsecond\n"]);
 });
+
+it("searches skill chip labels inside table cells as the chat renders them", () => {
+  const text = "| $design |\n| --- |\n| Use $design |";
+  expect(
+    searchableMessageSegments({ role: "assistant", text, streaming: false }, undefined, [
+      { name: "design", displayName: "Design" },
+    ]),
+  ).toEqual(["Design", "Use Design"]);
+});
