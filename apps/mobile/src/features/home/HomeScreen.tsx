@@ -50,7 +50,7 @@ import {
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspaceModel";
-import type { SavedRemoteConnection } from "../../lib/connection";
+import { useSavedEnvironmentLabels } from "../../state/use-remote-environment-registry";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { nativeHeaderScrollEdgeEffects } from "../../native/scrollEdgeEffects";
@@ -113,7 +113,6 @@ interface HomeScreenProps {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly catalogState: WorkspaceState;
-  readonly savedConnectionsById: Readonly<Record<string, SavedRemoteConnection>>;
   readonly environments: ReadonlyArray<
     HomeListFilterMenuEnvironment & Pick<WorkspaceEnvironment, "connectionState">
   >;
@@ -366,6 +365,7 @@ export function HomeScreen(props: HomeScreenProps) {
       ),
     ),
   );
+  const environmentLabelsById = useSavedEnvironmentLabels();
   const handleSettleThread = props.onSettleThread;
   const handleSnoozeThread = props.onSnoozeThread;
   const handleUnsnoozeThread = props.onUnsnoozeThread;
@@ -400,7 +400,6 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleWorkingShelf,
   } = useThreadListV2ShelfPreferences();
   const now = useThreadListNow(props.threads);
-  const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
     providersByEnvironmentId,
     machineByEnvironmentId,
@@ -412,7 +411,7 @@ export function HomeScreen(props: HomeScreenProps) {
     pinReorderEnvironmentIds,
     activeReorderEnvironmentIds,
     titleRegenerationEnvironmentIds,
-  } = listEnvironments;
+  } = useAtomValue(threadListEnvironmentsAtom);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
   const {
@@ -576,9 +575,7 @@ export function HomeScreen(props: HomeScreenProps) {
         pinningSupported={pinningEnvironmentIds.has(thread.environmentId)}
         autoSettleOptOutSupported={autoSettleOptOutEnvironmentIds.has(thread.environmentId)}
         reorderSupported={
-          item.item.pinned
-            ? pinReorderEnvironmentIds.has(thread.environmentId)
-            : activeOrderManual && activeReorderEnvironmentIds.has(thread.environmentId)
+          item.item.pinned ? item.reorderSupported : activeOrderManual && item.reorderSupported
         }
         canMoveUp={item.canMoveUp}
         canMoveDown={item.canMoveDown}
@@ -598,13 +595,20 @@ export function HomeScreen(props: HomeScreenProps) {
   };
   const v2KeyExtractor = (item: { readonly key: string }) => item.key;
 
-  // extraData changes invalidate every visible row; put the minute clock on items to limit updates.
+  // extraData changes invalidate every visible row; put reorder support and the minute clock on items to limit updates.
   const v2ExtraData = {
     activeNewTask,
     projectByKey,
     projectTitleByProjectKey: v2ProjectTitleByProjectKey,
-    listEnvironments,
-    savedConnectionsById: props.savedConnectionsById,
+    providersByEnvironmentId,
+    machineByEnvironmentId,
+    settlementEnvironmentIds,
+    snoozeEnvironmentIds,
+    pinningEnvironmentIds,
+    autoSettleOptOutEnvironmentIds,
+    titleRegenerationEnvironmentIds,
+    snoozePresetsByEnvironmentId,
+    environmentLabelOf,
     searchQuery: props.searchQuery,
     selectedThreadKey,
     threadSearchMatchByKey,
@@ -624,8 +628,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const selectedEnvironmentLabel =
     props.selectedEnvironmentId === null
       ? null
-      : (props.savedConnectionsById[props.selectedEnvironmentId]?.environmentLabel ??
-        "this environment");
+      : (environmentLabelsById.get(props.selectedEnvironmentId) ?? "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
   if (!hasAnyThreads) {

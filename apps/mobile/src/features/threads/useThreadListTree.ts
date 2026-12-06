@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { useSavedEnvironmentLabels } from "../../state/use-remote-environment-registry";
 import { useWorkspaceEnvironments } from "../../state/workspace";
 import type { HomeProjectScope } from "../home/homeThreadList";
 import { buildThreadListTreeItems, type ThreadListTreeListItem } from "./threadListTree";
@@ -79,10 +79,12 @@ export function useToggleThreadListTreeNode() {
 
 /** Rows name their environment only when several are saved and no tree header names it. */
 export function useThreadListEnvironmentLabel() {
-  const { savedConnectionsById } = useSavedRemoteConnections();
-  const labeled = Object.keys(savedConnectionsById).length > 1;
-  return (environmentId: EnvironmentId, underEnvironment?: true) =>
-    labeled && underEnvironment !== true
-      ? (savedConnectionsById[environmentId]?.environmentLabel ?? null)
-      : null;
+  const environmentLabelsById = useSavedEnvironmentLabels();
+  return useMemo(() => {
+    const labeled = environmentLabelsById.size > 1;
+    return (environmentId: EnvironmentId, underEnvironment?: true) =>
+      labeled && underEnvironment !== true
+        ? (environmentLabelsById.get(environmentId) ?? null)
+        : null;
+  }, [environmentLabelsById]);
 }

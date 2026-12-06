@@ -80,6 +80,7 @@ function row(
     snoozePresetMinute: undefined,
     showTrailingDivider: true,
     hasQueuedMessages: false,
+    reorderSupported: false,
     canMoveUp: false,
     canMoveDown: false,
   };
