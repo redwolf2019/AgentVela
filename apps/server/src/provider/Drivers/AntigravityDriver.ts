@@ -1,5 +1,6 @@
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   AntigravitySettings,
   ProviderDriverKind,
   ProviderSetupError,
@@ -51,6 +52,7 @@ import {
 import {
   antigravityServesT3Code,
   antigravitySessionMode,
+  legacyAntigravityFamily,
   makeAntigravityAcpRuntime,
   OPEN_MODEL_ACCESS_RELEASE,
   type AntigravityAcpRuntimeInput,
@@ -217,7 +219,16 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
     });
     const classifyModels = (draft: ServerProviderDraft) =>
       currentCatalog.pipe(
-        Effect.map((catalog) => stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog))),
+        Effect.map((catalog) => {
+          const listed = draft.models.map((model) => model.slug);
+          return stampIdentity(
+            // The manifest default can be a runtime 1.3 ID; it marks the listed model it belongs to.
+            ModelCatalog.applyModelCatalog(draft, catalog, {
+              family: (slug) =>
+                listed.includes(slug) ? slug : (legacyAntigravityFamily(listed, slug) ?? slug),
+            }),
+          );
+        }),
       );
 
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
@@ -671,7 +682,15 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
           }),
       ),
     );
-    const defaultModel = currentCatalog.pipe(Effect.map((catalog) => catalog?.defaultChatModel));
+    // The alias requests the model the picker shows as the default. The manifest default covers a
+    // snapshot that has no default yet.
+    const defaultModel = Effect.all([provider.snapshot.getSnapshot, currentCatalog]).pipe(
+      Effect.map(
+        ([snapshot, catalog]) =>
+          snapshot.models.find((model) => model.aliases?.includes(ANTIGRAVITY_DEFAULT_MODEL))
+            ?.slug ?? catalog?.defaultChatModel,
+      ),
+    );
     const orchestrationAdapter = yield* makeAntigravityAdapterV2({
       instanceId,
       selfInvocation,
