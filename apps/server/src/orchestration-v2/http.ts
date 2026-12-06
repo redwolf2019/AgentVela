@@ -44,7 +44,7 @@ import {
 } from "./ShellStream.ts";
 import { encodeThreadSnapshotBody } from "./threadSnapshotBody.ts";
 import { boundedSnapshotResponseFields } from "./ThreadStream.ts";
-import { projectThreadProjectionForWire } from "./WireProjection.ts";
+import { compactHistoryPageForWire, projectThreadProjectionForWire } from "./WireProjection.ts";
 
 const isInvalidThreadHistoryCursorError = Schema.is(InvalidThreadHistoryCursorError);
 
@@ -278,6 +278,7 @@ export const layer = HttpApiBuilder.group(
           const dedupeBodies = args.query.dedupeBodies === "1";
           const compactIds = args.query.compactIds === "1";
           const pruneOffWindowMessages = args.query.pruneOffWindowMessages === "1";
+          const compactItemBodies = args.query.compactItemBodies === "1";
           const snapshot = yield* loadThreadSnapshotWindow(
             args.params.threadId,
             undefined,
@@ -297,6 +298,7 @@ export const layer = HttpApiBuilder.group(
               compactTurnItems,
               dedupeBodies,
               compactIds,
+              compactItemBodies,
             }),
           };
           const json = yield* encodeBoundedThreadSnapshotJson(payload).pipe(
@@ -348,9 +350,13 @@ export const layer = HttpApiBuilder.group(
                   : undefined,
             )
             .pipe(
-              Effect.map((page) =>
-                args.query.compactIds === "1" ? { ...page, idTable: true as const } : page,
-              ),
+              Effect.map((page) => {
+                const compacted =
+                  args.query.compactItemBodies === "1" ? compactHistoryPageForWire(page) : page;
+                return args.query.compactIds === "1"
+                  ? { ...compacted, idTable: true as const }
+                  : compacted;
+              }),
               Effect.catch(
                 Effect.fnUntraced(function* (cause) {
                   if (isThreadNotFound(cause))
