@@ -6,6 +6,7 @@ import {
   type ContextWindowSnapshot,
 } from "@t3tools/client-runtime/state/context-window";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { useQuietThreadProjection } from "../../state/entities";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
@@ -44,7 +45,8 @@ function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
-  const usedTokens = formatContextWindowTokens(usage.usedTokens);
+  const formattingLocale = useFormattingLocale();
+  const usedTokens = formatContextWindowTokens(usage.usedTokens, formattingLocale);
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
@@ -60,7 +62,7 @@ function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot
           muted
           value={
             maxTokens !== null
-              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens)}`
+              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, formattingLocale)}`
               : usedTokens
           }
           ariaValue={
