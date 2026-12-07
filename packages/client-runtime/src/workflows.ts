@@ -1076,8 +1076,9 @@ export function workflowOneLine(text: string): string {
   const plain = stripMarkdownLinks(stripped)
     .replace(/(?<![\p{L}\p{M}\p{N}_/])(__|_)(\S(?:.*?\S)?)\1(?![\p{L}\p{M}\p{N}_/])/gu, "$2")
     .replace(/(\*\*|\*)(\S(?:.*?\S)?)\1/g, "$2");
+  // CJK sentences end in full-width marks with no space after them, before any closing quote.
   // Code is still a placeholder here, so its punctuation never ends the sentence.
-  const end = /[.!?]["'”’]?(?=\s|$)/.exec(plain);
+  const end = /[.!?]["'”’]?(?=\s|$)|[。！？]["'”’）」』]?/.exec(plain);
   const sentence = end === null ? plain : plain.slice(0, end.index + end[0].length);
   return sentence.replace(/\0(\d+)\0/g, (match, index: string) => code[Number(index)] ?? match);
 }
