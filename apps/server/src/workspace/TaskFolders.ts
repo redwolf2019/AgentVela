@@ -530,11 +530,12 @@ const make = Effect.gen(function* () {
   /** The checkout's own Git directory when it is a worktree linked to its repository. */
   const linkedGitDir = Effect.fnUntraced(function* (checkout: TaskFolderCheckout) {
     const resolved = yield* gitDirPointer(checkout.worktreePath);
+    if (resolved === null) return null;
+    const realResolved = yield* real(resolved);
     if (
-      resolved === null ||
       !isWithinRoot(
         path,
-        yield* real(resolved),
+        realResolved,
         path.join(yield* real(yield* commonGitDir(checkout.repositoryPath)), "worktrees"),
       )
     )
@@ -544,7 +545,8 @@ const make = Effect.gen(function* () {
       .readFileString(path.join(resolved, "gitdir"))
       .pipe(Effect.orElseSucceed(() => ""))).trim();
     return registered !== "" &&
-      (yield* real(path.dirname(registered))) === (yield* real(checkout.worktreePath))
+      (yield* real(path.dirname(path.resolve(realResolved, registered)))) ===
+        (yield* real(checkout.worktreePath))
       ? resolved
       : null;
   });
