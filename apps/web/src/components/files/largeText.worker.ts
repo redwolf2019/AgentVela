@@ -1,5 +1,9 @@
 import { createCsvPreviewDetector, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
 import {
+  createLegacyTextEncodingDetector,
+  type LegacyTextEncoding,
+} from "@t3tools/shared/filePreview";
+import {
   LARGE_TEXT_MAX_BYTES,
   LARGE_TEXT_MAX_ROWS,
   LARGE_TEXT_MAX_COLUMNS,
@@ -16,6 +20,11 @@ let size = 0;
 let delimiter: "," | ";" | "\t" | null = null;
 let complete = false;
 let columns = 1;
+// Row and field boundary bytes (\n, \r, \t, ",", ";", '"') never occur inside a GB18030 or
+// CP949 character (trail bytes are 0x30-0x39 or 0x40-0xFE), so each page decodes alone.
+let encoding: "utf-8" | LegacyTextEncoding = "utf-8";
+// Sent or asked for so far; they are sent again when more bytes change the encoding.
+const wantedPages = new Set<number>();
 function reply(value: TextPreviewResult) {
   self.postMessage(value, { transfer: [] });
 }
@@ -36,7 +45,7 @@ function set(index: number, value: number) {
   offsets[index >>> 16] ??= new Uint32Array(65536);
   offsets[index >>> 16]![index & 65535] = value;
 }
-async function read(start: number, end: number) {
+async function read(start: number, end: number, as = encoding) {
   let low = 0;
   let high = chunks.length;
   while (low + 1 < high) {
@@ -50,15 +59,21 @@ async function read(start: number, end: number) {
     if (part.start >= end) break;
     parts.push(part.blob.slice(Math.max(0, start - part.start), end - part.start));
   }
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: start > 0 }).decode(
-    await new Blob(parts).arrayBuffer(),
-  );
+  const bytes = await new Blob(parts).arrayBuffer();
+  try {
+    return new TextDecoder(as, { fatal: true, ignoreBOM: start > 0 }).decode(bytes);
+  } catch {
+    throw new PreviewError({ code: "text-not-utf8" });
+  }
 }
 async function page(index: number) {
   const start = index * PREVIEW_PAGE_ROWS;
   const end = Math.min(entries - 1, start + PREVIEW_PAGE_ROWS);
   if (start >= end) return;
-  const text = await read(at(start), at(end));
+  wantedPages.add(index);
+  const as = encoding;
+  const text = await read(at(start), at(end), as);
+  if (as !== encoding) return page(index);
   const rows = delimiter
     ? parseDelimitedPreview(text, delimiter, {
         maxRows: PREVIEW_PAGE_ROWS,
@@ -102,6 +117,25 @@ async function open(input: Extract<TextPreviewRequest, { type: "open" }>) {
   let cr = false;
   let rowColumns = 1;
   let first = false;
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
+  let legacy: ReturnType<typeof createLegacyTextEncodingDetector> | undefined;
+  const checkEncoding = async (value?: Uint8Array) => {
+    if (legacy) {
+      if (value) legacy.push(value);
+    } else {
+      try {
+        utf8.decode(value, { stream: value !== undefined });
+        return;
+      } catch {
+        legacy = createLegacyTextEncodingDetector();
+        for (const chunk of chunks) legacy.push(new Uint8Array(await chunk.blob.arrayBuffer()));
+      }
+    }
+    const next = legacy.encoding();
+    if (next === encoding) return;
+    encoding = next;
+    for (const index of wantedPages) await page(index);
+  };
   try {
     let prefix: Uint8Array<ArrayBuffer> | undefined;
     if (delimiter === ",") {
@@ -130,6 +164,7 @@ async function open(input: Extract<TextPreviewRequest, { type: "open" }>) {
       if (size + value.length > LARGE_TEXT_MAX_BYTES)
         throw new PreviewError({ code: "text-too-large" });
       chunks.push({ start: size, blob: new Blob([value]) });
+      await checkEncoding(value);
       for (let i = 0; i < value.length; i++) {
         const byte = value[i]!;
         const pos = size + i;
@@ -188,6 +223,7 @@ async function open(input: Extract<TextPreviewRequest, { type: "open" }>) {
         first = true;
       }
     }
+    await checkEncoding();
     if (total > 0 && size !== total) throw new PreviewError({ code: "text-download-incomplete" });
     if (size > at(entries - 1)) {
       if (entries > LARGE_TEXT_MAX_ROWS) throw new PreviewError({ code: "text-too-many-rows" });
