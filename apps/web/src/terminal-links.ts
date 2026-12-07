@@ -66,7 +66,7 @@ const NUMBER_AFTER_LINE_WORD_PATTERN = /^ (\d+)\b/u;
 const POSITION_BEFORE_FUNCTION_PATTERN = /^.+[^\\/]\(\d+\)(?=[\p{L}\p{M}\p{N}_]+\(\)-?$)/u;
 const TRAILING_PUNCTUATION_PATTERN = /[.,;!?]+$/;
 // Paths also drop a trailing colon: compilers end `file:line:col:` with one.
-const TRAILING_PATH_PUNCTUATION_PATTERN = /[.,;:!?]+$/;
+const TRAILING_PATH_PUNCTUATION_PATTERN = /(?<![.,;:!?])[.,;:!?]+$/;
 // A question mark is legal in filenames; only exclude query-bearing request targets.
 const REQUEST_ROUTE_PATTERN =
   /(?:^|[\s"'`])(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE|proxying)\s+["'`]?(?:\/|[A-Za-z0-9_-]+\/)[^\s?]*\?\S*/g;
@@ -77,11 +77,14 @@ const SCHEME_URL_PATTERN = /(?<![A-Za-z\d+.-])[+-]?[A-Za-z][A-Za-z\d+.-]+:\/\/[^
 // path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
 
-function trimClosingDelimiters(value: string, kind: TerminalLinkKind): string {
-  const output = value.replace(
-    kind === "path" ? TRAILING_PATH_PUNCTUATION_PATTERN : TRAILING_PUNCTUATION_PATTERN,
-    "",
-  );
+function trimClosingDelimiters(value: string, kind: TerminalLinkKind, emphasis = ""): string {
+  const trailingPunctuation =
+    kind === "path" ? TRAILING_PATH_PUNCTUATION_PATTERN : TRAILING_PUNCTUATION_PATTERN;
+  const unpunctuated = value.replace(trailingPunctuation, "");
+  const closesEmphasis = emphasis.length > 0 && unpunctuated.endsWith(emphasis);
+  const output = closesEmphasis
+    ? unpunctuated.slice(0, -emphasis.length).replace(trailingPunctuation, "")
+    : unpunctuated;
   if (output.length === 0) return output;
   let end = output.length;
 
@@ -97,7 +100,25 @@ function trimClosingDelimiters(value: string, kind: TerminalLinkKind): string {
   trimUnbalanced("(", ")");
   trimUnbalanced("[", "]");
   trimUnbalanced("{", "}");
-  return output.slice(0, end);
+  const peeled = output.slice(0, end);
+  return !closesEmphasis && end < output.length && emphasis.length > 0 && peeled.endsWith(emphasis)
+    ? trimClosingDelimiters(peeled.slice(0, -emphasis.length), kind, "")
+    : peeled;
+}
+
+// The marks that open `**see (file:///...)**` and are still open at the link.
+function openingEmphasisBefore(line: string, start: number): string {
+  const text = line.slice(0, start).replace(/`[^`]*`/gu, (span) => " ".repeat(span.length));
+  if (text.includes("`") && line.indexOf("`", start) !== -1) return "";
+  const open: string[] = [];
+  for (const run of text.matchAll(/\*+/gu)) {
+    const before = text.charAt(run.index - 1);
+    const after = text.charAt(run.index + run[0].length);
+    if (/^[\s([{]?$/u.test(before)) {
+      if (after !== "" && !/\s/u.test(after)) open.push(run[0]);
+    } else if (open.at(-1) === run[0]) open.pop();
+  }
+  return open.at(-1) ?? "";
 }
 
 function toPosition(_: string, row: string, column?: string): string {
@@ -154,7 +175,7 @@ function separateMarkdownLinkDestinations(line: string): string {
   if (!line.includes("](")) return line;
   const labelOpeners: boolean[] = [];
   let inUrl = false;
-  return line.replace(/\\[\\[\]]|\[|\]\(?|https?:\/\/|[\s"'`<>]+/giu, (token) => {
+  return line.replace(/\\[\\[\]]|\[|\]\(?|(?:https?|file):\/\/|[\s"'`<>]+/giu, (token) => {
     if (token === "[") {
       labelOpeners.push(!inUrl);
     } else if (token.startsWith("]")) {
@@ -163,7 +184,7 @@ function separateMarkdownLinkDestinations(line: string): string {
         return "  ";
       }
     } else if (!token.startsWith("\\")) {
-      inUrl = isTerminalUrl(token);
+      inUrl = token.includes("://");
     }
     return token;
   });
@@ -264,18 +285,33 @@ export function extractTerminalLinks(line: string, folder?: string): TerminalLin
   const promptMatches: TerminalLinkMatch[] = promptPath
     ? [{ kind: "path", text: promptPath, start: 3, end: 3 + promptPath.length }]
     : [];
+  const separatedLine = separateMarkdownLinkDestinations(line);
+  const schemes = [...separatedLine.matchAll(SCHEME_URL_PATTERN)];
   const nonPathRanges = Array.from(
-    [...line.matchAll(REQUEST_ROUTE_PATTERN), ...line.matchAll(SCHEME_URL_PATTERN)],
+    [...line.matchAll(REQUEST_ROUTE_PATTERN), ...schemes],
     (match) => ({ start: match.index, end: match.index + match[0].length }),
   );
   const remoteTails = Array.from(line.matchAll(SCP_REMOTE_PATTERN), (match) => ({
     start: match.index + match[0].indexOf(":") + 1,
     end: match.index + match[0].length,
   }));
+  const fileMatches = schemes.flatMap(({ 0: raw, index: start }): TerminalLinkMatch[] => {
+    if (!/^file:\/\/(?:localhost)?\/(?![\\/])/iu.test(raw)) return [];
+    const emphasis = raw.includes("*")
+      ? (/(?<!\*)\*+$/u.exec(line.slice(0, start))?.[0] ?? openingEmphasisBefore(line, start))
+      : "";
+    const text = trimClosingDelimiters(raw, "path", emphasis);
+    const uri = new URL(text);
+    const position = /:(\d+)(?::(\d+))?$/u.exec(uri.pathname + uri.search + uri.hash);
+    const filename = uri.pathname.slice(0, position?.index).replace(/^\/([a-z])%3a\//iu, "/$1:/");
+    if (filename === "/" || /%00|^\/(?:\/|%2f|%5c)/iu.test(filename)) return [];
+    const hash = position ? `#L${position[1]}${position[2] ? `C${position[2]}` : ""}` : uri.hash;
+    return [{ kind: "path", text: `file://${filename}${hash}`, start, end: start + text.length }];
+  });
   const urlMatches = collectMatches(
     line,
     "url",
-    separateMarkdownLinkDestinations(line).matchAll(URL_PATTERN),
+    separatedLine.matchAll(URL_PATTERN),
     promptMatches,
   );
   const quotedMatches = collectMatches(line, "path", quotedPathCandidates(line), [
@@ -299,10 +335,11 @@ export function extractTerminalLinks(line: string, folder?: string): TerminalLin
   return [...promptMatches, ...urlMatches, ...quotedMatches, ...folderMatches, ...pathMatches]
     .filter(
       (match) =>
-        match.kind === "url" ||
+        (match.kind === "url" && !fileMatches.some((file) => overlaps(match, file))) ||
         (!nonPathRanges.some((range) => overlaps(match, range)) &&
           !remoteTails.some((tail) => match.start >= tail.start && match.end <= tail.end)),
     )
+    .concat(fileMatches)
     .toSorted((a, b) => a.start - b.start);
 }
 
