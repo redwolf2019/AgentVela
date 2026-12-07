@@ -1201,6 +1201,7 @@ const make = Effect.gen(function* () {
               messageRoles: ["user"],
               messageRunIds: laterRuns.map((run) => run.id),
             })).messages;
+      const messagesByRun = Map.groupBy(laterMessages, (message) => message.runId);
       const dropped = new Set<RunId>();
       // Work an earlier run left open is that run's, unless the answering run continues it.
       if (input.runId !== undefined) {
@@ -1222,7 +1223,7 @@ const make = Effect.gen(function* () {
           if (dropped.has(run.restartContinuationOfRunId)) dropped.add(run.id);
           continue;
         }
-        const own = laterMessages.filter((message) => message.runId === run.id);
+        const own = messagesByRun.get(run.id) ?? [];
         const wakes = own.flatMap((message) => {
           if (message.delegatedCompletion !== undefined) {
             return [message.delegatedCompletion.parentRunId];
