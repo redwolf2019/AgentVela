@@ -159,6 +159,8 @@ describe("resolvePathLinkTarget", () => {
     ["./note.txt", "/tmp/photos\\", "/tmp/photos\\/note.txt"],
     ["./note.txt", "/tmp/C:\\files", "/tmp/C:\\files/note.txt"],
     ["~\\note.txt", "/tmp/C:\\files", "/tmp/C:\\files/~\\note.txt"],
+    ["~/notes.md:3", "/root/project", "/root/notes.md:3"],
+    ["~/notes.md:3", "/rootfs/project", "~/notes.md:3"],
   ])("resolves %s using the connected environment cwd %s", (path, cwd, expected) => {
     expect(resolvePathLinkTarget(path, cwd)).toBe(expected);
   });
