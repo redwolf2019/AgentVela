@@ -2,8 +2,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import {
-  pullRequestListLines,
-  resolveThreadPullRequestChains,
+  openFirstPullRequestListLines,
   threadPullRequestKeyOf,
   type PullRequestListLine,
 } from "@t3tools/client-runtime/thread-pull-requests";
@@ -39,16 +38,10 @@ export function useLinkedPullRequestLines(
 ) {
   const supported = (runtime?.serverConfig ?? null) !== null;
   const pullRequests = thread?.pullRequests;
-  return useMemo(() => {
-    const chains = resolveThreadPullRequestChains(supported ? (pullRequests ?? []) : []);
-    const open = chains.filter((chain) => chain.layers.some(isOpenLink));
-    const done = chains.filter((chain) => !chain.layers.some(isOpenLink));
-    return [...pullRequestListLines(open), ...pullRequestListLines(done)];
-  }, [pullRequests, supported]);
-}
-
-function isOpenLink(link: PullRequestListLine["link"]) {
-  return link.snapshot === null || link.snapshot.state === "open";
+  return useMemo(
+    () => openFirstPullRequestListLines(supported ? (pullRequests ?? []) : []),
+    [pullRequests, supported],
+  );
 }
 
 export function linkedPullRequestKey(line: PullRequestListLine) {
