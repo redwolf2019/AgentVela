@@ -1,4 +1,5 @@
 import { useGT } from "gt-react-native";
+import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
@@ -43,17 +44,54 @@ function WorkspaceRoot() {
   const enabled = useEnabledNavigationTabs();
   const insets = useSafeAreaInsets();
   const { fabClearance, fabSize } = useAndroidControlSizing();
-  const context = {
-    ...workspace,
-    bottomClearance: layout.usesSplitView
-      ? workspace.bottomClearance
-      : floatingTabsEnabled
-        ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
-        : workspace.state.selectedTab === "threads"
-          ? fabClearance + 16
-          : 16,
-  };
+  const paneInsets =
+    layout.usesSplitView || floatingTabsEnabled ? insets : { ...insets, bottom: 0 };
+  const bottomClearance = layout.usesSplitView
+    ? workspace.bottomClearance
+    : floatingTabsEnabled
+      ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
+      : fabClearance + 16;
+  const paneContext = { ...workspace, bottomClearance };
   const tab = workspace.state.selectedTab;
+  const renderPane = (paneTab: WorkspaceTab) =>
+    paneTab === "threads" ? (
+      <HomeRouteScreen />
+    ) : paneTab === "workflows" || paneTab === "usage" ? (
+      <WorkspacePageFrame width={workspacePageWidth ?? null}>
+        <WorkspaceExtraTab tab={paneTab} />
+      </WorkspacePageFrame>
+    ) : layout.usesSplitView ? (
+      <>
+        <NativeStackScreenOptions options={{ headerShown: false }} />
+        <AppBar
+          embedded
+          title={
+            paneTab === "issues"
+              ? gt("Issues", { $context: "screen title, list of issues" })
+              : gt("Pull requests")
+          }
+        />
+        <WorkspaceEmptyDetail tab={paneTab} />
+      </>
+    ) : paneTab === "issues" ? (
+      <IssuesScreen
+        renderFrame={(filters, list) => (
+          <>
+            <ListSearchToolbar tab="issues" filters={filters} />
+            <ScreenContent>{list}</ScreenContent>
+          </>
+        )}
+      />
+    ) : (
+      <PullRequestsScreen
+        renderFrame={(filters, list) => (
+          <>
+            <ListSearchToolbar tab="pullRequests" filters={filters} />
+            <ScreenContent>{list}</ScreenContent>
+          </>
+        )}
+      />
+    );
   const selectTab = useSelectWorkspaceTab();
   // Tabs are panes of Home, not routes, so Back has nothing to pop and would leave the app.
   // An open search keeps Back for itself.
@@ -69,77 +107,36 @@ function WorkspaceRoot() {
   );
 
   return (
-    <WorkspaceTabsContext value={context}>
+    <WorkspaceTabsContext value={paneContext}>
       <View className={layout.usesSplitView ? "flex-1 bg-screen" : "flex-1 bg-header"}>
         {!layout.usesSplitView ? (
           <NativeStackScreenOptions options={{ headerShown: false }} />
         ) : null}
-        <SafeAreaInsetsContext
-          value={
-            layout.usesSplitView
-              ? insets
-              : floatingTabsEnabled
-                ? !workspaceUsesColumns(tab)
-                  ? { ...insets, bottom: context.bottomClearance }
-                  : insets
-                : { ...insets, bottom: 0 }
-          }
-        >
-          {enabled.length === 0 ? (
-            layout.usesSplitView ? (
-              <View className="flex-1 bg-screen" />
-            ) : (
-              <WorkspaceNoTabs />
-            )
-          ) : (
-            <WorkspaceAppBarScope enabled={!layout.usesSplitView && tab !== "usage"}>
+        {enabled.length === 0 ? (
+          <SafeAreaInsetsContext value={paneInsets}>
+            {layout.usesSplitView ? <View className="flex-1 bg-screen" /> : <WorkspaceNoTabs />}
+          </SafeAreaInsetsContext>
+        ) : (
+          <WorkspaceAppBarScope enabled={!layout.usesSplitView && tab !== "usage"}>
+            <SafeAreaInsetsContext value={paneInsets}>
               <WorkspaceTabPanes
                 tabs={TABS}
                 selected={tab}
-                renderTab={(tab) =>
-                  tab === "threads" ? (
-                    <HomeRouteScreen />
-                  ) : tab === "workflows" || tab === "usage" ? (
-                    <WorkspacePageFrame width={workspacePageWidth ?? null}>
-                      <WorkspaceExtraTab tab={tab} />
-                    </WorkspacePageFrame>
-                  ) : layout.usesSplitView ? (
-                    <>
-                      <NativeStackScreenOptions options={{ headerShown: false }} />
-                      <AppBar
-                        embedded
-                        title={
-                          tab === "issues"
-                            ? gt("Issues", { $context: "screen title, list of issues" })
-                            : gt("Pull requests")
-                        }
-                      />
-                      <WorkspaceEmptyDetail tab={tab} />
-                    </>
-                  ) : tab === "issues" ? (
-                    <IssuesScreen
-                      renderFrame={(filters, list) => (
-                        <>
-                          <ListSearchToolbar tab="issues" filters={filters} />
-                          <ScreenContent>{list}</ScreenContent>
-                        </>
-                      )}
-                    />
-                  ) : (
-                    <PullRequestsScreen
-                      renderFrame={(filters, list) => (
-                        <>
-                          <ListSearchToolbar tab="pullRequests" filters={filters} />
-                          <ScreenContent>{list}</ScreenContent>
-                        </>
-                      )}
-                    />
-                  )
-                }
+                renderTab={(paneTab) => (
+                  <WorkspaceTabsContext value={paneContext}>
+                    <AndroidHomeFabLayout
+                      disabled={layout.usesSplitView}
+                      reserveSafeAreaBottom={!workspaceUsesColumns(paneTab)}
+                      onStartNewTask={startNewTask}
+                    >
+                      {renderPane(paneTab)}
+                    </AndroidHomeFabLayout>
+                  </WorkspaceTabsContext>
+                )}
               />
-            </WorkspaceAppBarScope>
-          )}
-        </SafeAreaInsetsContext>
+            </SafeAreaInsetsContext>
+          </WorkspaceAppBarScope>
+        )}
         {layout.usesSplitView ? null : floatingTabsEnabled ? (
           <FloatingWorkspaceTabs fillWidth onNewThread={startNewTask} />
         ) : (

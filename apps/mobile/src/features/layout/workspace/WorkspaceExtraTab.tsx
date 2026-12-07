@@ -3,7 +3,9 @@ import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import { WorkflowsScreen } from "../../workflows/WorkflowsScreen";
 import { UsageScreen } from "../../usage/UsageScreen";
 
-export function WorkspaceExtraTab(props: { tab: Extract<NavigationTab, "usage" | "workflows"> }) {
+export function WorkspaceExtraTab(props: {
+  readonly tab: Extract<NavigationTab, "usage" | "workflows">;
+}) {
   return (
     <>
       <NativeStackScreenOptions options={{ headerSearchBarOptions: undefined }} />
