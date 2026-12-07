@@ -23,6 +23,7 @@ import {
   isSameComposerContextPayload,
   previewAnnotationContextRecord,
   previewAnnotationFromRecord,
+  previewAnnotationTargetText,
   pullRequestContextKindLabel,
   resolveUserMessageContext,
   responseContextRecord,
@@ -34,6 +35,7 @@ import {
   terminalContextDraftFromRecord,
   uploadedAttachmentContextRecord,
 } from "./composerContextRecords";
+import { m } from "~/i18n/messages";
 
 const decodeMessageContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
 
@@ -414,6 +416,14 @@ describe("composerContextRecords", () => {
 
     expect(isSameComposerContextPayload(canonical, imported)).toBe(true);
     expect(isSameComposerContextPayload(canonical, { ...canonical, text: "B" })).toBe(false);
+  });
+
+  it("keeps marked regions and drawings that older messages list only in their summary", () => {
+    const targetText = (targetSummary: string) => previewAnnotationTargetText({ targetSummary }, m);
+    expect(targetText("1 selected element, 2 marked regions, 3 drawings.")).toBe(
+      "1 selected element, 2 marked regions, 3 drawings",
+    );
+    expect(targetText("1 marked region, 1 drawing.")).toBe("1 marked region, 1 drawing");
   });
 
   it("resolves structured context directly and upgrades legacy text otherwise", () => {
