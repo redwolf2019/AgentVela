@@ -92,6 +92,10 @@
       "import": "./src/releaseManifest.ts",
       "default": "./src/releaseManifest.ts"
     },
+    "./routineSpan": {
+      "types": "./src/routineSpan.ts",
+      "import": "./src/routineSpan.ts"
+    },
     "./observability": {
       "types": "./src/observability.ts",
       "import": "./src/observability.ts"
