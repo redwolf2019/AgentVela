@@ -293,6 +293,7 @@ describe("extractMarkdownLinkHrefs", () => {
     ["[a [b]\n\nc](src/a.ts) [outer [inner]()](src/b.ts)", []],
     ["[literal](\n\n./old/a.ts)\n\n[actual](./new/a.ts)", ["./new/a.ts"]],
     ["[a]( \n \n<./old/a.ts>) [b](\n./new/a.ts)", ["./new/a.ts"]],
+    ["- run `vp\n- [shared.ts](./a/shared.ts) or `b`", ["./a/shared.ts"]],
     [`See ${serializeComposerFileLink("pages/posts/[id].tsx")} now`, ["pages/posts/%5Bid%5D.tsx"]],
   ])("extracts links from incomplete and nested text", (markdown, hrefs) => {
     expect(extractMarkdownLinkHrefs(markdown)).toEqual(hrefs);
