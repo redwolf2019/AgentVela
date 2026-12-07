@@ -1382,7 +1382,7 @@ importers:
     dependencies:
       '@oxlint/plugins':
         specifier: ^1.63.0
-        version: 1.94.0
+        version: 1.96.0
       effect:
         specifier: 4.1.6
         version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
@@ -5923,10 +5923,6 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
-
-  '@oxlint/plugins@1.94.0':
-    resolution: {integrity: sha512-YT6htikBOBQ00XDxZpRZLZ0anEDo7h9s4+YvjRU0/Ng/cLd0D6SZQ3tsms4g/GDer/z8UKlegC5iptEfyRXJcw==}
-    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@oxlint/plugins@1.96.0':
     resolution: {integrity: sha512-BeFxs0TMVwJgHRbGGRsnTqgCgs3nst0VcCirPJAlxxezvJekrL321ZIpyQ5TwP3QomZtYzeL494gys/kmeM1ZQ==}
@@ -14621,8 +14617,6 @@ snapshots:
 
   '@oxlint/binding-win32-x64-msvc@1.96.0':
     optional: true
-
-  '@oxlint/plugins@1.94.0': {}
 
   '@oxlint/plugins@1.96.0': {}
 
