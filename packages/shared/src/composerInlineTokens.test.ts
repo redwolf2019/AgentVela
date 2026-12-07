@@ -5,6 +5,7 @@ import {
   type CollectComposerInlineTokensOptions,
   composerFileLinksToPlainText,
   composerMathRanges,
+  restoreTrailingTokenSpace,
 } from "./composerInlineTokens.ts";
 import { markdownMathRanges } from "./markdownMath.ts";
 import { serializeComposerFileLink } from "./composerTrigger.ts";
@@ -444,6 +445,19 @@ describe("composerFileLinksToPlainText", () => {
     expect(composerFileLinksToPlainText(links)).toBe(links);
     expect(composerFileLinksToPlainText("See [WIP and [app.ts](src/app.ts) please")).toBe(
       "See [WIP and app.ts please",
+    );
+  });
+});
+describe("restoreTrailingTokenSpace", () => {
+  const collect = (text: string) => collectComposerInlineTokens(text);
+
+  it("gives a sent prompt's trailing skill or mention back the space that makes it a chip", () => {
+    expect(restoreTrailingTokenSpace("use $ui-taste $ui-ux-pro-max", collect)).toBe(
+      "use $ui-taste $ui-ux-pro-max ",
+    );
+    expect(restoreTrailingTokenSpace("look at @AGENTS.md", collect)).toBe("look at @AGENTS.md ");
+    expect(restoreTrailingTokenSpace("Review [package.json](package.json).", collect)).toBe(
+      "Review [package.json](package.json). ",
     );
   });
 });

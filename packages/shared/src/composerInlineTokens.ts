@@ -227,6 +227,19 @@ export function collectComposerInlineTokens(
   return resolved;
 }
 
+/**
+ * Sending trims the space that confirms a trailing chip, so a sent prompt reopened for editing
+ * gets it back. `collect` is the composer's own token reader, which waits for that space.
+ */
+export function restoreTrailingTokenSpace(
+  text: string,
+  collect: (text: string) => ReadonlyArray<{ readonly end: number }>,
+): string {
+  // Sentence punctuation typed after a chip, as in `[a.md](a.md).`, is not part of it.
+  const endsInToken = (value: string) =>
+    collect(value).some((token) => /^[.,!?;:)]*$/.test(text.slice(token.end)));
+  return !endsInToken(text) && endsInToken(`${text} `) ? `${text} ` : text;
+}
 /** Shows each `@`-file link by its file name, as its composer chip does, for one-line previews. */
 export function composerFileLinksToPlainText(text: string): string {
   let result = "";
