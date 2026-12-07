@@ -37,6 +37,13 @@ describe("commandProgramName", () => {
     expect(commandProgramName(command)).toBe(program);
   });
 
+  it.each(["pwsh -NoProfile -Command -", "powershell -c -", "powershell.exe -File -"])(
+    "does not take a PowerShell stdin marker for a program: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBeNull();
+    },
+  );
+
   it.each(["zsh -lc", "bash -c --", "zsh -lc 'git status", "zsh -lc 'env'"])(
     "falls back for missing or malformed scripts: %s",
     (command) => {
@@ -268,6 +275,7 @@ describe("commandDisplayText with Windows shell wrappers", () => {
     ],
     ['pwsh -v ignored -c "git status"', 'pwsh -v ignored -c "git status"'],
     ['powershell -v 5.1 -c "git status"', "git status"],
+    ["pwsh -NoProfile -Command -", "pwsh -NoProfile -Command -"],
   ])("shows %j as %j", (input, expected) => {
     expect(commandDisplayText(input)).toBe(expected);
   });
