@@ -326,7 +326,7 @@ export function extractTerminalLinks(line: string, folder?: string): TerminalLin
           ...quotedMatches,
         ])
       : [];
-  const pathMatches = collectMatches(line, "path", line.matchAll(FILE_PATH_PATTERN), [
+  const pathMatches = collectMatches(line, "path", separatedLine.matchAll(FILE_PATH_PATTERN), [
     ...promptMatches,
     ...urlMatches,
     ...quotedMatches,
