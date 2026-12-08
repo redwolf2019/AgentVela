@@ -3,6 +3,7 @@ import { diffWordsWithSpace } from "diff";
 import { AsyncResult } from "effect/reactivity";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { EnvironmentId, ProjectId, type PullRequestDiffResult } from "@t3tools/contracts";
+import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 
 import { combinePullRequestDiffPages } from "../pull-requests/pullRequestDiffPages";
 import { createPullRequestDiffHighlightFiles } from "../pull-requests/pullRequestDiffHighlightFiles";
@@ -13,7 +14,12 @@ import {
   getCachedNativeReviewDiffData,
   reviewCommentDiffText,
 } from "./nativeReviewDiffAdapter";
-import type { ReviewInlineComment } from "./reviewCommentSelection";
+import {
+  formatReviewCommentContext,
+  parseReviewInlineComments,
+  relocateDraftReviewComments,
+  type ReviewInlineComment,
+} from "./reviewCommentSelection";
 import { buildReviewParsedDiff, type ReviewParsedDiff } from "./reviewModel";
 
 vi.mock("diff", { spy: true });
@@ -317,6 +323,81 @@ describe("getCachedNativeReviewDiffData", () => {
       const input = { parsedDiff: diff, comments: [makeComment("Coordinates")] };
       expect(getCachedNativeReviewDiffData(input)).toEqual(buildNativeReviewDiffData(input));
     }
+  });
+
+  it("keeps a queued comment on the line it quotes when the diff refreshes", () => {
+    const addedLinesPatch = (lines: ReadonlyArray<string>) =>
+      [
+        "diff --git a/a b/a",
+        "--- /dev/null",
+        "+++ b/a",
+        `@@ -0,0 +1,${lines.length} @@`,
+        ...lines.map((line) => `+${line}`),
+      ].join("\n");
+    const comment: ReviewInlineComment = {
+      ...makeComment("On THREE"),
+      filePath: "a",
+      startIndex: 2,
+      endIndex: 2,
+      rangeLabel: "+3",
+      diff: "@@ -0,0 +3,1 @@\n+THREE",
+    };
+    const rowsAfter = (lines: ReadonlyArray<string>) =>
+      getCachedNativeReviewDiffData({
+        parsedDiff: buildReviewParsedDiff(addedLinesPatch(lines), "git:working-tree"),
+        comments: [comment],
+      })
+        .rows.filter((row) => row.kind === "line" || row.kind === "comment")
+        .map((row) =>
+          row.kind === "line"
+            ? `line ${row.newLineNumber}: ${row.content}`
+            : `comment: ${row.commentText}`,
+        );
+
+    expect(rowsAfter(["one", "two", "THREE"])).toEqual([
+      "line 1: one",
+      "line 2: two",
+      "line 3: THREE",
+      "comment: On THREE",
+    ]);
+    expect(rowsAfter(["new", "one", "two", "THREE"])).toEqual([
+      "line 1: new",
+      "line 2: one",
+      "line 3: two",
+      "line 4: THREE",
+      "comment: On THREE",
+    ]);
+    expect(rowsAfter(["one"])).toEqual(["line 1: one"]);
+
+    // The queued record itself follows, so its chip and the sent message name the new line.
+    const filesFor = (lines: ReadonlyArray<string>) => {
+      const parsed = buildReviewParsedDiff(addedLinesPatch(lines), "git:working-tree");
+      return parsed.kind === "files" ? parsed.files : [];
+    };
+    const before = filesFor(["one", "two", "THREE"])[0]!;
+    const draft = upgradeLegacyContextMessage(
+      formatReviewCommentContext(
+        {
+          sectionId: "git:working-tree",
+          sectionTitle: "Dirty worktree",
+          filePath: "a",
+          lines: before.rows.filter((row) => row.kind === "line"),
+          startIndex: 2,
+          endIndex: 2,
+        },
+        "On THREE",
+      ),
+    );
+    const moved = relocateDraftReviewComments(
+      draft.text,
+      { version: 1, records: draft.records },
+      "git:working-tree",
+      filesFor(["new", "one", "two", "THREE"]),
+    );
+    expect(moved?.text).toContain("[a +4]");
+    expect(parseReviewInlineComments(moved!.text, moved!.context)).toMatchObject([
+      { startIndex: 3, endIndex: 3, rangeLabel: "+4", diff: "@@ -0,0 +4,1 @@\n+THREE" },
+    ]);
   });
 });
 
