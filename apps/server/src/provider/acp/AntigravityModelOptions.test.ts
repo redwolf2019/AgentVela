@@ -174,15 +174,24 @@ describe("AntigravityModelOptions", () => {
     ]);
   });
 
-  it("merges live option updates without letting unobserved or live choices overwrite defaults", () => {
+  it("merges live option updates, learning unobserved selects without overwriting defaults", () => {
     const initial = [
       thoughtLevelOption("high"),
       plannerOption("neon"),
       verboseThinkingOption(true),
     ];
-    expect(mergeLiveAntigravityModelConfigOptions(undefined, initial)).toBeUndefined();
+    const withoutDefault = <T extends { readonly currentValue: string }>(option: T) => {
+      const { currentValue: _selected, ...rest } = option;
+      return rest;
+    };
+    const learnedInitial = [
+      withoutDefault(thoughtLevelOption("high")),
+      withoutDefault(plannerOption("neon")),
+      verboseThinkingOption(true),
+    ];
+    expect(mergeLiveAntigravityModelConfigOptions(undefined, initial)).toEqual(learnedInitial);
     expect(mergeLiveAntigravityModelConfigOptions(initial, [])).toEqual([]);
-    expect(mergeLiveAntigravityModelConfigOptions([], initial)).toEqual(initial);
+    expect(mergeLiveAntigravityModelConfigOptions([], initial)).toEqual(learnedInitial);
 
     const addedOption: EffectAcpSchema.SessionConfigOption = {
       id: "executor_effort",
@@ -205,7 +214,7 @@ describe("AntigravityModelOptions", () => {
       thoughtLevelOption("high", ["low", "medium", "high", "xhigh", "max"]),
       plannerOption("neon"),
       verboseThinkingOption(true),
-      addedOption,
+      withoutDefault(addedOption),
     ]);
 
     const narrowed = mergeLiveAntigravityModelConfigOptions(initial, [

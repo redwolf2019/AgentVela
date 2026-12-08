@@ -261,13 +261,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       modelConfigOptions.set(model.currentValue, next);
       return;
     }
-    const merged = mergeLiveAntigravityModelConfigOptions(
-      modelConfigOptions.get(model.currentValue),
-      next,
+    modelConfigOptions.set(
+      model.currentValue,
+      mergeLiveAntigravityModelConfigOptions(modelConfigOptions.get(model.currentValue), next),
     );
-    if (merged !== undefined) {
-      modelConfigOptions.set(model.currentValue, merged);
-    }
   };
   const rememberRuntimeModes = Effect.fn("AntigravityProvider.rememberRuntimeModes")(function* (
     previous: ReadonlyArray<RuntimeMode> | undefined,
