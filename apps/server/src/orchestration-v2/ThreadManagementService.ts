@@ -46,7 +46,7 @@ import {
 } from "@t3tools/contracts";
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import { latestUnheldRun, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as Clock from "effect/Clock";
@@ -1116,11 +1116,28 @@ const make = Effect.gen(function* () {
     const afterSequence = yield* orchestrator
       .getThreadEventSequence(input.threadId)
       .pipe(Effect.mapError(loadError));
-    const target = yield* getProjectThreadRecords(input, ["runs"]);
+    // Send now cancels a queued run and moves its message into the running turn, which then
+    // answers for it.
+    let steeredIntoRunId: RunId | undefined;
+    const readRuns = Effect.gen(function* () {
+      const runs = (yield* getProjectThreadRecords(input, ["runs"])).runs;
+      if (steeredIntoRunId !== undefined || input.runId === undefined) return runs;
+      const requested = runs.find((candidate) => candidate.id === input.runId);
+      if (requested === undefined || requested.status !== "cancelled") return runs;
+      const { messages } = yield* getProjectThreadRecords(input, ["messages"], {
+        messageIds: [requested.userMessageId],
+      });
+      const movedTo = messages[0]?.runId;
+      if (movedTo != null && movedTo !== requested.id) {
+        steeredIntoRunId = movedTo;
+      }
+      return runs;
+    });
+    const runs = yield* readRuns;
     const selectedRun =
       input.runId === undefined
-        ? latestRun(target)
-        : target.runs.find((candidate) => candidate.id === input.runId);
+        ? (latestUnheldRun(runs) ?? undefined)
+        : runs.find((candidate) => candidate.id === input.runId);
     if (input.runId !== undefined && selectedRun === undefined) {
       return yield* new ThreadManagementRunNotFoundError({
         threadId: input.threadId,
@@ -1133,14 +1150,26 @@ const make = Effect.gen(function* () {
     // A restart cuts a run and continues it as a new run. Follow that chain,
     // so a cut run is not the answer while its continuation is pending.
     // Runs per matching event and is already covered by the waitForThread span.
+    let targetRunId = selectedRun.id;
+    // Work counts from the run that answers, so sends queued after it are left out.
+    let anchorRun = selectedRun;
     const outcome = Effect.fnUntraced(function* (runs: ReadonlyArray<OrchestrationV2Run>) {
-      const current = runs.find((candidate) => candidate.id === selectedRun.id);
-      if (current === undefined) {
+      const found = runs.find((candidate) => candidate.id === targetRunId);
+      if (found === undefined) {
         return yield* new ThreadManagementRunNotFoundError({
           threadId: input.threadId,
-          runId: selectedRun.id,
+          runId: targetRunId,
         });
       }
+      const current =
+        found.id === input.runId && steeredIntoRunId !== undefined
+          ? (runs.find((candidate) => candidate.id === steeredIntoRunId) ?? found)
+          : input.runId === undefined && found.status === "cancelled"
+            ? (latestUnheldRun(runs.filter((candidate) => candidate.ordinal <= found.ordinal)) ??
+              found)
+            : found;
+      if (current.id === steeredIntoRunId) anchorRun = current;
+      targetRunId = current.id;
       const run = latestRestartContinuation(runs, current);
       const pending =
         isTerminalRunStatus(run.status) && (yield* orchestrator.restartContinuationPending(run));
@@ -1163,7 +1192,7 @@ const make = Effect.gen(function* () {
       // counts when it continues a counted run or wakes for one. Notifications without a source
       // run still count when they start a run on their own.
       const laterRuns = all.runs
-        .filter((run) => input.runId !== undefined && run.ordinal > selectedRun.ordinal)
+        .filter((run) => input.runId !== undefined && run.ordinal > anchorRun.ordinal)
         .toSorted((a, b) => a.ordinal - b.ordinal);
       const laterMessages =
         laterRuns.length === 0
@@ -1173,19 +1202,19 @@ const make = Effect.gen(function* () {
               messageRunIds: laterRuns.map((run) => run.id),
             })).messages;
       const dropped = new Set<RunId>();
-      // Work an earlier run left open is that run's, unless the selected run continues it.
+      // Work an earlier run left open is that run's, unless the answering run continues it.
       if (input.runId !== undefined) {
         const runsById = new Map(all.runs.map((run) => [run.id, run]));
         const continued = new Set<RunId>();
         for (
-          let ancestor = selectedRun.restartContinuationOfRunId;
+          let ancestor = anchorRun.restartContinuationOfRunId;
           ancestor !== undefined && !continued.has(ancestor);
           ancestor = runsById.get(ancestor)?.restartContinuationOfRunId
         ) {
           continued.add(ancestor);
         }
         for (const run of all.runs) {
-          if (run.ordinal < selectedRun.ordinal && !continued.has(run.id)) dropped.add(run.id);
+          if (run.ordinal < anchorRun.ordinal && !continued.has(run.id)) dropped.add(run.id);
         }
       }
       for (const run of laterRuns) {
@@ -1260,7 +1289,7 @@ const make = Effect.gen(function* () {
       timedOut: !current.settled,
       ...(current.resultRun === undefined ? {} : { resultRun: current.resultRun }),
     });
-    const initial = yield* evaluate(target.runs);
+    const initial = yield* evaluate(runs);
     if (initial.settled) return settledResult(initial);
 
     // A declined continuation records no event, so its effect settling wakes
@@ -1292,7 +1321,7 @@ const make = Effect.gen(function* () {
           (stored) =>
             untilDelegatedWorkSettled ||
             stored.event.type !== "run.updated" ||
-            stored.event.payload.id === selectedRun.id ||
+            stored.event.payload.id === targetRunId ||
             stored.event.payload.restartContinuationOfRunId !== undefined,
         ),
       ),
@@ -1300,11 +1329,7 @@ const make = Effect.gen(function* () {
         ? Stream.fromEffect(orchestrator.awaitRestartContinuation(initial.run))
         : Stream.empty,
     ).pipe(
-      Stream.mapEffect(() =>
-        getProjectThreadRecords(input, ["runs"]).pipe(
-          Effect.flatMap((current) => evaluate(current.runs)),
-        ),
-      ),
+      Stream.mapEffect(() => readRuns.pipe(Effect.flatMap(evaluate))),
       Stream.filter((current) => current.settled),
       Stream.runHead,
       Effect.timeoutOption(Duration.millis(Math.max(1, input.timeoutMs))),
@@ -1314,7 +1339,7 @@ const make = Effect.gen(function* () {
     // The run may have reached a terminal status while the timeout was
     // winning the race; the final projection read decides what actually
     // happened, so only a still-active run counts as timed out.
-    return settledResult(yield* evaluate((yield* getProjectThreadRecords(input, ["runs"])).runs));
+    return settledResult(yield* evaluate(yield* readRuns));
   });
 
   const settleAfterRun: ThreadManagementServiceShape["settleAfterRun"] = Effect.fn(
