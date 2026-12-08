@@ -1214,9 +1214,14 @@ const USE_BOOST_LIMIT = 2.5;
  * one active today, and up to 2.5 for threads opened often.
  */
 function threadUsageBoost(thread: ThreadSearchSubject, now: number): number {
+  return Math.min(USE_BOOST_LIMIT, threadUse(thread, now));
+}
+
+/** Use before the cap: it orders threads whose capped scores tie. */
+function threadUse(thread: ThreadSearchSubject, now: number): number {
   const recency = thread.activityAt === null ? 0 : decay(now - thread.activityAt);
   const opens = thread.opens ? thread.opens.score * decay(now - thread.opens.openedAt) : 0;
-  return Math.min(USE_BOOST_LIMIT, 1 + recency + 0.5 * Math.log2(1 + opens));
+  return 1 + recency + 0.5 * Math.log2(1 + opens);
 }
 
 const REFERENCE_PREFIX_MIN = 8;
@@ -1296,6 +1301,8 @@ export interface ThreadSearchMatch {
   readonly pickedExactly?: boolean;
   /** Below the whole-name class; see `scoreThreadSearch`. */
   readonly groupQuality: number;
+  /** Use past the cap; breaks ties between equal scores. */
+  readonly use: number;
 }
 
 export type SearchMatchHintField =
@@ -1461,8 +1468,10 @@ export function scoreThreadSearch(
           ? { field: "reference", label: "ID or link", text: normalizedQuery, ranges: [] }
           : (checkedHint ?? matchHint(fieldQuery, thread, typos));
   const pick = options?.picks === false ? undefined : activePick(thread, normalizedQuery, now);
+  const use = threadUse(thread, now);
   return {
-    score: match.quality * threadUsageBoost(thread, now),
+    score: match.quality * Math.min(USE_BOOST_LIMIT, use),
+    use,
     quality: match.quality,
     wholeWords: match.wholeWords,
     // A thread's whole title never lifts its group over a command or project
@@ -1573,6 +1582,7 @@ export function rankSearchGroups<
     readonly pickedExactly?: boolean;
     readonly groupQuality?: number;
     readonly wholeWords?: boolean;
+    readonly use?: number;
   },
 >(
   groups: ReadonlyArray<{ readonly group: G; readonly items: ReadonlyArray<T> }>,
@@ -1609,7 +1619,8 @@ export function rankSearchGroups<
           matchClass(right.match.quality) - matchClass(left.match.quality) ||
           (right.match.pickedAt ?? 0) - (left.match.pickedAt ?? 0) ||
           wholeWord(right.match) - wholeWord(left.match) ||
-          right.match.score - left.match.score,
+          right.match.score - left.match.score ||
+          (right.match.use ?? 0) - (left.match.use ?? 0),
       );
       const best = Math.max(
         ...items.map(({ match }) => matchClass(match.groupQuality ?? match.quality)),
