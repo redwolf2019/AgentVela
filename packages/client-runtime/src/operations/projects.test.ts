@@ -112,6 +112,13 @@ describe("add project shared logic", () => {
     expect(
       normalizePastedCloneUrl("https://alice:example@bitbucket.org/workspace/repo/src/master/"),
     ).toBe("https://alice:example@bitbucket.org/workspace/repo");
+    for (const pageUrl of [
+      "https://cursor.com/codebase/acme/app",
+      "https://cursor.com/codebase/acme/app/tree/main",
+      "https://cursor.com/codebase/acme/app/pull/42",
+    ]) {
+      expect(normalizePastedCloneUrl(pageUrl)).toBe("https://origin.cursor.com/acme/app");
+    }
   });
 
   it("uses HTTPS for repositories selected through a provider", () => {
