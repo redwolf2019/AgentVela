@@ -5,8 +5,8 @@ import type {
 } from "@t3tools/contracts";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  findMessagePhrase,
   findSearchTokenRanges,
-  messagePhrase,
   messageSearchTokens,
 } from "@t3tools/shared/paletteSearch";
 import { create } from "zustand";
@@ -199,13 +199,7 @@ export function findForMessageMatch(
   const exactRange = messageSearchTokens(query).exact
     ? findSearchTokenRanges(snippet, query)[0]
     : undefined;
-  // Apostrophes are straight in the query; straightening keeps offsets.
-  const together = exactRange
-    ? undefined
-    : messagePhrase(query)?.exec(snippet.replace(/[\u2018\u2019]/g, "'"));
-  const phraseRange = together
-    ? { start: together.index, end: together.index + together[0].length }
-    : undefined;
+  const phraseRange = exactRange ? undefined : (findMessagePhrase(snippet, query) ?? undefined);
   const shown =
     exactRange ??
     phraseRange ??
