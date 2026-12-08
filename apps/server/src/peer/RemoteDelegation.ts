@@ -695,6 +695,11 @@ const make = Effect.gen(function* () {
     reason?: string,
   ) => stopRemote(scope, remote, key, Effect.succeed(false), reason);
 
+  /**
+   * Stops the task there. A follow-up whose run there is still queued shares the thread with
+   * other runs, so only that run is cancelled; anything else is stopped as `stopThere` does.
+   * A run whose status cannot be read fails the stop rather than stopping the whole thread.
+   */
   const stopTaskThere = (
     scope: ThreadScope,
     remote: OrchestrationV2RemoteTaskChild,
