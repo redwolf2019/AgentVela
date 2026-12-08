@@ -7,7 +7,7 @@ import {
   type Word,
   type WordPart,
 } from "unbash";
-import { isPowerShellValueOption } from "./commandLabel.ts";
+import { isPowerShellValueOption, powerShellParameter } from "./commandLabel.ts";
 
 /** starts[i]..ends[i] spans the original spelling of text[i], including escapes. */
 export interface EmbeddedScript {
@@ -37,7 +37,7 @@ interface Interpreter {
   readonly inline: (flag: string) => boolean;
   readonly shortFlags?: RegExp;
   readonly valueOptions?: Pick<ReadonlySet<string>, "has">;
-  readonly scriptFileOptions?: ReadonlySet<string>;
+  readonly scriptFileOptions?: Pick<ReadonlySet<string>, "has">;
   /** A script file named `-` is read from stdin. */
   readonly stdinScriptFile?: boolean;
   readonly stdin: "always" | "without-script-file" | "never";
@@ -205,9 +205,14 @@ const INTERPRETERS: Record<string, Interpreter> = {
   },
   pwsh: {
     language: "powershell",
-    inline: flagIn("-c", "-command"),
+    inline: (flag) => powerShellParameter(flag) === "command",
     valueOptions: { has: isPowerShellValueOption },
-    scriptFileOptions: new Set(["-f", "-file", "-encodedcommand"]),
+    scriptFileOptions: {
+      has: (flag) => {
+        const parameter = powerShellParameter(flag);
+        return parameter === "file" || parameter === "encodedcommand";
+      },
+    },
     stdin: "never",
     ignoreCase: true,
   },
