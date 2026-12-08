@@ -22,6 +22,13 @@ describe("collectThreadFindRanges", () => {
       [2, "const"],
     ]);
   });
+
+  it("finds a search snippet's phrase across the message's repeated spaces", () => {
+    const container = row('<span class="whitespace-pre-wrap">Please deploy  Café today</span>');
+    expect(
+      collectThreadFindRanges(container, "deploy Café").map((match) => match.range.toString()),
+    ).toEqual(["deploy  Café"]);
+  });
 });
 
 function Highlights(props: Parameters<typeof useThreadFindHighlights>[0]) {
