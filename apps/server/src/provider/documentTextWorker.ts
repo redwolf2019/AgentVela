@@ -1239,82 +1239,61 @@ function* table(node: XmlNode): Generator<TextPart, void> {
   }
 }
 
-async function archive(path: string): Promise<Map<string, string>> {
-  const zip = await new Promise<Yauzl.ZipFile>((resolve, reject) =>
-    Yauzl.open(
-      path,
-      { lazyEntries: true, validateEntrySizes: true, strictFileNames: true },
-      (error, result) => (error || !result ? reject(error) : resolve(result)),
-    ),
-  );
+async function readArchiveParts(zip: Yauzl.ZipFile, extension: string) {
+  if (zip.entryCount > 2048) throw new Truncation("Archive limit");
   const files = new Map<string, string>();
+  const otherEntries = new Map<string, Yauzl.Entry>();
   let expanded = 0;
   let count = 0;
-  try {
-    await new Promise<void>((resolve, reject) => {
-      zip.on("error", reject);
-      zip.on("end", resolve);
-      zip.on("entry", (entry: Yauzl.Entry) => {
-        if (++count > 2048 || zip.entryCount > 2048) {
-          reject(new Truncation("Archive limit"));
+  const load = async (entry: Yauzl.Entry) => {
+    if (
+      entry.uncompressedSize > MAX_EXPANDED ||
+      entry.uncompressedSize > Math.max(1024, entry.compressedSize * 200)
+    )
+      throw new Truncation("Archive limit");
+    expanded += entry.uncompressedSize;
+    if (expanded > MAX_EXPANDED) throw new Truncation("Expanded byte limit");
+    const stream = await zip.openReadStreamPromise(entry);
+    const data = await new Promise<Buffer>((resolve, reject) => {
+      const buffers: Buffer[] = [];
+      let size = 0;
+      stream.on("error", reject);
+      stream.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > entry.uncompressedSize || size > MAX_EXPANDED) {
+          stream.destroy(new Truncation("Entry byte limit"));
           return;
         }
-        if (entry.generalPurposeBitFlag & 1) {
-          reject(new Error("Encrypted archive"));
-          return;
-        }
-        if (!/\.(xml|rels|xhtml|html|htm|opf|svg)$/i.test(entry.fileName)) {
-          zip.readEntry();
-          return;
-        }
-        if (
-          entry.uncompressedSize > MAX_EXPANDED ||
-          entry.uncompressedSize > Math.max(1024, entry.compressedSize * 200)
-        ) {
-          reject(new Truncation("Archive limit"));
-          return;
-        }
-        expanded += entry.uncompressedSize;
-        if (expanded > MAX_EXPANDED) {
-          reject(new Truncation("Expanded byte limit"));
-          return;
-        }
-        zip.openReadStream(entry, (error, stream) => {
-          if (error || !stream) {
-            reject(error);
-            return;
-          }
-          const buffers: Buffer[] = [];
-          let size = 0;
-          stream.on("error", reject);
-          stream.on("data", (chunk: Buffer) => {
-            size += chunk.length;
-            if (size > entry.uncompressedSize || size > MAX_EXPANDED) {
-              stream.destroy(new Truncation("Entry byte limit"));
-              return;
-            }
-            buffers.push(chunk);
-          });
-          stream.on("end", () => {
-            const data = Buffer.concat(buffers);
-            // XML's BOM and initial '<' bytes distinguish both UTF-16 byte orders.
-            const encoding =
-              (data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0x3c && data[1] === 0)
-                ? "utf-16le"
-                : (data[0] === 0xfe && data[1] === 0xff) || (data[0] === 0 && data[1] === 0x3c)
-                  ? "utf-16be"
-                  : "utf-8";
-            files.set(entry.fileName, new TextDecoder(encoding).decode(data));
-            zip.readEntry();
-          });
-        });
+        buffers.push(chunk);
       });
-      zip.readEntry();
+      stream.on("end", () => resolve(Buffer.concat(buffers)));
     });
-  } finally {
-    zip.close();
+    // XML's BOM and initial '<' bytes distinguish both UTF-16 byte orders.
+    const encoding =
+      (data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0x3c && data[1] === 0)
+        ? "utf-16le"
+        : (data[0] === 0xfe && data[1] === 0xff) || (data[0] === 0 && data[1] === 0x3c)
+          ? "utf-16be"
+          : "utf-8";
+    files.set(entry.fileName, new TextDecoder(encoding).decode(data));
+  };
+  for await (const entry of zip.eachEntry()) {
+    if (++count > 2048 || zip.entryCount > 2048) throw new Truncation("Archive limit");
+    if (entry.generalPurposeBitFlag & 1) throw new Error("Encrypted archive");
+    if (/\.(xml|rels|xhtml|html|htm|opf|svg)$/i.test(entry.fileName)) await load(entry);
+    else if (extension === ".epub") otherEntries.set(entry.fileName, entry);
   }
-  return files;
+  return {
+    files,
+    hasEpubTextPart: (name: string) => otherEntries.has(name),
+    async loadEpubTextPart(name: string) {
+      const entry = otherEntries.get(name);
+      if (entry) {
+        await load(entry);
+        otherEntries.delete(name);
+      }
+    },
+  };
 }
 
 const NOTEBOOK_CELL_TYPES = ["code", "markdown", "raw"];
@@ -1730,10 +1709,21 @@ function* rtfParts(
 
 async function* document(path: string, extension: string): AsyncGenerator<TextPart, void> {
   if ((await NodeFSP.stat(path)).size > MAX_INPUT) throw new Truncation("Input byte limit");
-  if (extension === ".ipynb") yield* notebook(await NodeFSP.readFile(path, "utf8"));
-  else if (extension === ".rtf") yield* rtf((await NodeFSP.readFile(path)).toString("latin1"));
-  else {
-    const files = await archive(path);
+  if (extension === ".ipynb") {
+    yield* notebook(await NodeFSP.readFile(path, "utf8"));
+    return;
+  }
+  if (extension === ".rtf") {
+    yield* rtf((await NodeFSP.readFile(path)).toString("latin1"));
+    return;
+  }
+  const zip = await Yauzl.openPromise(path, {
+    autoClose: false,
+    validateEntrySizes: true,
+    strictFileNames: true,
+  });
+  try {
+    const { files, hasEpubTextPart, loadEpubTextPart } = await readArchiveParts(zip, extension);
     // OPC part names compare case-insensitively for ASCII letters; exact names win.
     const foldAscii = (name: string) => name.replaceAll(/[A-Z]/gu, (char) => char.toLowerCase());
     const folded = new Map<string, string>();
@@ -2043,22 +2033,25 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
         }
       }
     } else if (extension === ".epub") {
-      let rootfile = all(read("META-INF/container.xml"), "rootfile").next().value?.attrs[
-        "full-path"
-      ];
+      const rootfileAttrs = all(read("META-INF/container.xml"), "rootfile").next().value?.attrs;
+      let rootfile = rootfileAttrs?.["full-path"];
       if (!rootfile) {
         if (!notes.length) skip("EPUB package");
         yield* notes;
         return;
       }
+      const mediaType = rootfileAttrs?.["media-type"]?.trim().toLowerCase();
+      const hasLazyPackage = (name: string) =>
+        (!mediaType || mediaType === "application/oebps-package+xml") && hasEpubTextPart(name);
       try {
         const decoded = decodeURIComponent(rootfile);
-        if (files.has(decoded)) rootfile = decoded;
-        else if (!has(rootfile)) {
+        if (files.has(decoded) || hasLazyPackage(decoded)) rootfile = decoded;
+        else if (!has(rootfile) && !hasLazyPackage(rootfile)) {
           const normalized = NodePath.posix.normalize(decoded);
-          if (files.has(normalized)) rootfile = normalized;
+          if (files.has(normalized) || hasLazyPackage(normalized)) rootfile = normalized;
         }
       } catch {}
+      if (hasLazyPackage(rootfile)) await loadEpubTextPart(rootfile);
       const packageXml = read(rootfile);
       const items = new Map(
         [...all(packageXml, "item")].map((item) => [item.attrs.id, item.attrs.href]),
@@ -2085,6 +2078,8 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
       }
     } else throw new Error("Unsupported document");
     yield* notes;
+  } finally {
+    zip.close();
   }
 }
 
