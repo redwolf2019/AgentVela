@@ -90,7 +90,7 @@ import {
 } from "./DiagnosticsSettings.logic";
 import { ExpandableText } from "./ExpandableText";
 import { ResourceTelemetryDiagnostics } from "./ResourceTelemetryDiagnostics";
-import { formatCpuTime } from "./ResourceTelemetryDiagnostics.logic";
+import { formatCpuPercent, formatCpuTime } from "./ResourceTelemetryDiagnostics.logic";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -446,7 +446,7 @@ function ProcessDiagnosticsTable({
                   />
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.cpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.cpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
                   {formatBytes(process.rssBytes)}
@@ -548,8 +548,8 @@ function ProcessResourceHistoryChart({
                   <div className="relative h-full w-full">
                     <span className="sr-only">
                       {gt("Average CPU {average}%, peak CPU {peak}%", {
-                        average: bucket.avgCpuPercent.toFixed(1),
-                        peak: bucket.maxCpuPercent.toFixed(1),
+                        average: formatCpuPercent(bucket.avgCpuPercent),
+                        peak: formatCpuPercent(bucket.maxCpuPercent),
                       })}
                     </span>
                     <div
@@ -564,8 +564,8 @@ function ProcessResourceHistoryChart({
                 </div>
               }
               label={gt("Avg {average}%, peak {peak}%", {
-                average: bucket.avgCpuPercent.toFixed(1),
-                peak: bucket.maxCpuPercent.toFixed(1),
+                average: formatCpuPercent(bucket.avgCpuPercent),
+                peak: formatCpuPercent(bucket.maxCpuPercent),
               })}
             />
           );
@@ -688,13 +688,13 @@ function ProcessResourceHistoryTable({
                   {formatCpuTime(process.cpuSecondsApprox, m)}
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.currentCpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.currentCpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.avgCpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.avgCpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.maxCpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.maxCpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
                   {formatBytes(process.maxRssBytes)}
@@ -1034,7 +1034,7 @@ function DiagnosticsSettingsBody() {
           />
           <StatBlock
             label={gt("CPU")}
-            value={processData ? `${processData.totalCpuPercent.toFixed(1)}%` : "..."}
+            value={processData ? `${formatCpuPercent(processData.totalCpuPercent)}%` : "..."}
             tooltip={gt(
               "Total CPU across live child processes of the current server process. The desktop shell and other parent processes are not included.",
             )}
