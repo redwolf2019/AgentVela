@@ -72,6 +72,7 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
     dismissPromptSuggestion: vi.fn(),
   };
   return {
+    input,
     onKey: composerCommandKeyHandler(input),
     applyPromptReplacement,
     submitComposer,
@@ -93,4 +94,51 @@ describe.each([false, true])("composer list keys (rich text: %s)", (richText) =>
     expect(applyPromptReplacement).toHaveBeenCalledTimes(richText ? 1 : 0);
     expect(submitComposer).not.toHaveBeenCalled();
   });
+});
+
+describe("composer menu enter", () => {
+  function setupOpenMenu(overrides: Partial<Parameters<typeof composerCommandKeyHandler>[0]> = {}) {
+    const { input, submitComposer } = setup("/\nSecond paragraph", true);
+    const nudgeComposerMenuHighlight = vi.fn();
+    const onKey = composerCommandKeyHandler({
+      ...input,
+      ...overrides,
+      composerMenuItemsRef: {
+        current: [
+          {
+            id: "model",
+            type: "slash-command",
+            command: "model",
+            label: "/model",
+            description: "",
+          },
+        ],
+      },
+      resolveActiveComposerTrigger: () => ({
+        trigger: { kind: "slash-command", query: "", rangeStart: 0, rangeEnd: 1 },
+      }),
+      nudgeComposerMenuHighlight,
+    });
+    return {
+      onKey,
+      onSelectComposerItem: input.onSelectComposerItem,
+      submitComposer,
+    };
+  }
+
+  it.each(["ctrlKey", "metaKey"] as const)(
+    "sends on a %s Enter instead of picking the item when sending needs the modifier",
+    (modifier) => {
+      const { onKey, onSelectComposerItem, submitComposer } = setupOpenMenu({
+        sendShortcut: "mod-enter",
+        routeKind: "server",
+      });
+      expect(onKey("Enter", { ...keyEvent("Enter", false), [modifier]: true })).toBe(true);
+      expect(onSelectComposerItem).not.toHaveBeenCalled();
+      expect(submitComposer).toHaveBeenCalledWith(undefined, "auto", "foreground");
+
+      expect(onKey("Enter", keyEvent("Enter", false))).toBe(true);
+      expect(onSelectComposerItem).toHaveBeenCalledTimes(1);
+    },
+  );
 });
