@@ -390,9 +390,19 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               {formatWorkspaceRelativePath(item.fileName, props.workspaceRoot)}
             </span>
             {item.additions !== undefined || item.deletions !== undefined ? (
-              <span>
-                <span className="text-diff-addition">+{formatDiffCount(item.additions ?? 0)}</span>{" "}
-                <span className="text-diff-deletion">-{formatDiffCount(item.deletions ?? 0)}</span>
+              <span
+                role="group"
+                aria-label={gt("{additions} additions, {deletions} deletions", {
+                  additions: item.additions ?? 0,
+                  deletions: item.deletions ?? 0,
+                })}
+              >
+                <span aria-hidden="true" className="text-diff-addition">
+                  +{formatDiffCount(item.additions ?? 0)}
+                </span>{" "}
+                <span aria-hidden="true" className="text-diff-deletion">
+                  -{formatDiffCount(item.deletions ?? 0)}
+                </span>
               </span>
             ) : null}
             {props.onOpenToolDiff ? (
