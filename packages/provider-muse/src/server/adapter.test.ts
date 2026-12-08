@@ -393,7 +393,8 @@ describe("MuseAdapterV2", () => {
         browserToolsAvailable: true,
       };
       for (const nativeId of [undefined, "saved-native-session"]) {
-        yield* sessions.set(config);
+        const browser = nativeId === undefined;
+        yield* sessions.set({ ...config, capabilities: new Set(browser ? ["preview"] : []) });
         const fake = yield* makeFakeMuse();
         fake.host.initializeResult.grantedCapabilities.push("sessionMcp");
         const harness = yield* makeHarness(fake, INSTANCE_ID, nativeId);
@@ -414,6 +415,7 @@ describe("MuseAdapterV2", () => {
         });
         const turn = yield* fake.takeCall("turn/start");
         assert.match(JSON.stringify(turn.params.input), /<runtime_info>/);
+        assert.equal(JSON.stringify(turn.params.input).includes("## T3 Code browser"), browser);
       }
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
