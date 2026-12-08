@@ -1233,19 +1233,28 @@ it.live("removes a task folder's clean checkout whose branch was renamed", () =>
 const mergedTaskFolderWithNestedCheckout = (
   unregisteredGitlinkFiles: boolean,
   withTeardown?: "gitlink" | "ignored checkout",
+  deleteWhileEdited = false,
 ) =>
   runCleanupTest(
     Effect.gen(function* () {
       const ignoredNestedCheckout = withTeardown === "ignored checkout";
-      const { service, fs, repo, command, setTaskFolders, setThreads, setBranchPullRequests } =
-        yield* cleanupFixture({
-          ...DEFAULT_SERVER_SETTINGS.storageCleanup,
-          ...(ignoredNestedCheckout ? { worktreeKeepWhen: "tracked-changes" } : {}),
-          worktreeOnMerge: true,
-          worktreeOnDelete: true,
-          worktreeAfterDays: 1,
-          worktreeSettledAfterDays: null,
-        });
+      const {
+        service,
+        fs,
+        repo,
+        command,
+        setTaskFolders,
+        setThreads,
+        setDeletedThreads,
+        setBranchPullRequests,
+      } = yield* cleanupFixture({
+        ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+        ...(ignoredNestedCheckout ? { worktreeKeepWhen: "tracked-changes" } : {}),
+        worktreeOnMerge: true,
+        worktreeOnDelete: true,
+        worktreeAfterDays: 1,
+        worktreeSettledAfterDays: null,
+      });
       const remote = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-remote-" });
       yield* command(remote, ["init", "--bare", "-b", "main"]);
       yield* command(repo, ["remote", "add", "origin", remote]);
@@ -1325,6 +1334,22 @@ if (operation === "create") {
       // Git status cannot see files inside a gitlink directory without its own repository.
       if (unregisteredGitlinkFiles)
         yield* fs.writeFileString(`${projectCheckout}/other/precious.txt`, "local\n");
+      if (deleteWhileEdited) {
+        setTaskFolders(taskFolders);
+        setThreads([]);
+        setDeletedThreads([
+          shell({ branch: "task", worktreePath: projectCheckout, deletedAt: at(-DAY_MS) }),
+        ]);
+        yield* fs.writeFileString(`${projectCheckout}/tracked.txt`, "uncommitted\n");
+        yield* service.runNow;
+        expect(yield* fs.readFileString(`${projectCheckout}/tracked.txt`)).toBe("uncommitted\n");
+        expect(yield* fs.exists(`${projectCheckout}/nested`)).toBe(false);
+
+        yield* command(projectCheckout, ["restore", "tracked.txt"]);
+        yield* service.runNow;
+        expect(yield* fs.exists(root)).toBe(false);
+        return;
+      }
       yield* fs.writeFileString(`${projectCheckout}/tracked.txt`, "shipped\n");
       yield* command(projectCheckout, ["commit", "-m", "ship", "--", "tracked.txt"]);
       yield* command(projectCheckout, ["push", "origin", "task"]);
@@ -1385,6 +1410,10 @@ it.live(
 it.live.each(["gitlink", "ignored checkout"] as const)(
   "runs the approved layout teardown before removing a merged nested checkout (%s)",
   (layout) => mergedTaskFolderWithNestedCheckout(false, layout),
+);
+
+it.live("finishes deleting a task folder after edits in the outer checkout are reverted", () =>
+  mergedTaskFolderWithNestedCheckout(false, undefined, true),
 );
 
 it.live("removes clean submodules recursively, including deinitialized repositories", () =>
