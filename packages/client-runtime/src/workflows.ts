@@ -1077,7 +1077,7 @@ export function workflowOneLine(text: string): string {
     .replace(/(?<![\p{L}\p{M}\p{N}_/])(__|_)(\S(?:.*?\S)?)\1(?![\p{L}\p{M}\p{N}_/])/gu, "$2")
     .replace(/(\*\*|\*)(\S(?:.*?\S)?)\1/g, "$2");
   // Code is still a placeholder here, so its punctuation never ends the sentence.
-  const end = plain.search(/[.!?](\s|$)/);
-  const sentence = end === -1 ? plain : plain.slice(0, end + 1);
+  const end = /[.!?]["'”’]?(?=\s|$)/.exec(plain);
+  const sentence = end === null ? plain : plain.slice(0, end.index + end[0].length);
   return sentence.replace(/\0(\d+)\0/g, (match, index: string) => code[Number(index)] ?? match);
 }
