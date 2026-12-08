@@ -74,9 +74,15 @@ const SearchRequest = Schema.Struct({
   match: Schema.NullOr(Schema.String),
   /** Tokens every hit must contain, as typed or as their GLOB folding case and Latin accents. */
   substrings: Schema.fromJsonString(
-    Schema.Array(Schema.Struct({ token: Schema.String, accentInsensitive: Schema.String })),
+    Schema.Array(
+      Schema.Struct({
+        token: Schema.String,
+        accentInsensitive: Schema.String,
+        accented: Schema.Boolean,
+      }),
+    ),
   ),
-  /** For each short word outside ASCII, the spellings a hit must contain one of. */
+  /** For each short word outside ASCII and folded Latin letters, the spellings a hit must contain one of. */
   shortSpellings: Schema.fromJsonString(Schema.Array(Schema.Array(Schema.String))),
   /** How many of the newest hits to read. */
   hitLimit: Schema.Number,
@@ -146,12 +152,13 @@ const accentedForms = Map.groupBy(
   ].filter((char) => /^[a-z]$/.test(foldSearchQuery(char))),
   (char) => foldSearchQuery(char),
 );
-// Only text that may hold one of those letters (by UTF-8 lead byte) needs the GLOB:
-// lower() already folds ASCII case.
+const ACCENTED_LATIN = new Set([...accentedForms.values()].flat());
+const isLatinSubstringToken = (token: string) =>
+  Array.from(token).every((char) => !NON_ASCII.test(char) || ACCENTED_LATIN.has(char));
+// Only an accented token, or text that may hold one of those letters (by UTF-8
+// lead byte), needs the GLOB: lower() already folds ASCII case.
 const MESSAGE_HOLDS_ACCENTED_LATIN = [
-  ...new Set(
-    [...accentedForms.values()].flat().map((char) => Buffer.from(char).toString("hex", 0, 1)),
-  ),
+  ...new Set(Array.from(ACCENTED_LATIN, (char) => Buffer.from(char).toString("hex", 0, 1))),
 ]
   .map((lead) => `instr(CAST(message.text AS BLOB), x'${lead}') > 0`)
   .join(" OR ");
@@ -182,7 +189,7 @@ function buildMessageSearch(
   if (long.length === 0) return null;
   // Two-character CJK words are too short for trigrams.
   const indexed = hasIndex && long.every((token) => Array.from(token).length >= 3);
-  const narrowing = short.filter((token) => !NON_ASCII.test(token));
+  const narrowing = short.filter(isLatinSubstringToken);
   const phrases = long.map((token) => `"${token.replaceAll('"', '""')}"`).join(" ");
   // An exact query's words sit together, so the index reads only hits that hold them that
   // close. The distance covers the widest phrase the matcher accepts, so it never drops a match.
@@ -198,8 +205,9 @@ function buildMessageSearch(
     substrings: (indexed ? narrowing : [...long, ...narrowing]).map((token) => ({
       token,
       accentInsensitive: accentInsensitiveGlob(token),
+      accented: Array.from(token).some((char) => ACCENTED_LATIN.has(char)),
     })),
-    shortSpellings: short.filter((token) => NON_ASCII.test(token)).map(shortTokenSpellings),
+    shortSpellings: short.filter((token) => !isLatinSubstringToken(token)).map(shortTokenSpellings),
   };
 }
 
@@ -303,7 +311,7 @@ export function buildSearchSnippet(text: string, matchStart: number): string {
 }
 
 // Filter hidden subagents and side chats before the hit limit; JS checks word starts and ranking.
-// Both paths narrow ASCII tokens with Latin-1 and Extended-A/B/Additional accent variants.
+// Both paths narrow Latin tokens with Latin-1 and Extended-A/B/Additional accent variants.
 // Without FTS5 trigrams, or for two-character CJK words, scan the same eligible messages;
 // accented queries and non-Latin case can still miss: "fermée"/"fermee", "ОШИБКА"/"ошибка".
 export const messageHitsQuery = (
@@ -409,7 +417,7 @@ export const messageHitsQuery = (
           json_each(${substrings}) AS substring
         WHERE instr(lower(message.text), json_extract(substring.value, '$.token')) = 0
           AND NOT (
-            (${sql.literal(MESSAGE_HOLDS_ACCENTED_LATIN)})
+            (json_extract(substring.value, '$.accented') OR ${sql.literal(MESSAGE_HOLDS_ACCENTED_LATIN)})
             AND message.text GLOB json_extract(substring.value, '$.accentInsensitive')
           )
       )
