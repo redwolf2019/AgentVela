@@ -21,6 +21,7 @@ import { resolveEditorCommand } from "@t3tools/shared/editor";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as ExternalLauncher from "./externalLauncher.ts";
+import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { WindowsVerbatimSpawn } from "./windowsVerbatimSpawn.ts";
 import * as WindowsShellOpen from "./windowsShellOpen.ts";
 
@@ -68,6 +69,7 @@ const layerTest = (input: {
   readonly spawnResult?: (command: ChildProcess.StandardCommand) => MockSpawnResult | undefined;
   readonly existingPaths?: ReadonlyArray<string>;
   readonly openFolder?: (path: string) => WindowsShellOpen.WindowsFolderOpenResult;
+  readonly revealInDesktopApp?: (path: string) => boolean;
 }) => {
   const layerSpawner = Layer.succeed(
     ChildProcessSpawner.ChildProcessSpawner,
@@ -97,6 +99,11 @@ const layerTest = (input: {
           input.path ? Layer.succeed(Path.Path, input.path) : Layer.empty,
           input.openFolder
             ? Layer.succeed(WindowsShellOpen.Opener, async (path) => input.openFolder!(path))
+            : Layer.empty,
+          input.revealInDesktopApp
+            ? DesktopTelemetryReceiver.layerTest({
+                revealItemInFolder: (path) => Effect.sync(() => input.revealInDesktopApp!(path)),
+              })
             : Layer.empty,
           // Reveal fixtures name paths that do not exist on the test host.
           Layer.effect(
@@ -808,6 +815,11 @@ const REPLACED_FOLDER_VERB = { stdout: "    (Default)    REG_SZ    open\r\n" };
 it.effect.each([
   { name: "selects the file with Explorer on stock Windows", reveal: "explorer" },
   {
+    name: "selects the file through the desktop app that hosts the server",
+    reveal: "desktop",
+    desktopHosted: true,
+  },
+  {
     name: "opens the parent through the shell-open worker for a replacement file manager",
     registry: REPLACED_FOLDER_VERB,
     opener: "opened",
@@ -856,7 +868,8 @@ it.effect.each([
   readonly handler?: MockSpawnResult;
   readonly only?: string;
   readonly opener?: WindowsShellOpen.WindowsFolderOpenResult;
-  readonly reveal: "explorer" | "folder" | "powershell";
+  readonly reveal: "desktop" | "explorer" | "folder" | "powershell";
+  readonly desktopHosted?: boolean;
   readonly lookups?: number;
 }>)("$name", (testCase) =>
   Effect.gen(function* () {
@@ -872,6 +885,7 @@ it.effect.each([
     const spawned: ChildProcess.StandardCommand[] = [];
     const verbatim: Array<readonly [string, ReadonlyArray<string>]> = [];
     const folderOpens: string[] = [];
+    const desktopReveals: string[] = [];
     const exit = yield* Effect.gen(function* () {
       const launcher = yield* ExternalLauncher.ExternalLauncher;
       return yield* launcher
@@ -894,6 +908,10 @@ it.effect.each([
           openFolder: (path) => {
             folderOpens.push(path);
             return "opener" in testCase ? testCase.opener : "failed";
+          },
+          revealInDesktopApp: (path) => {
+            desktopReveals.push(path);
+            return "desktopHosted" in testCase && testCase.desktopHosted === true;
           },
           spawnResult: (command) => {
             if (!command.command.endsWith("reg.exe")) return undefined;
@@ -918,6 +936,12 @@ it.effect.each([
         : [],
     );
     assert.deepEqual(folderOpens, "opener" in testCase ? ["C:\\Users\\t3\\my project"] : []);
+    assert.deepEqual(
+      desktopReveals,
+      testCase.reveal === "desktop" || testCase.reveal === "explorer"
+        ? ["C:\\Users\\t3\\my project\\a,b.ts"]
+        : [],
+    );
     if (testCase.reveal !== "powershell") {
       assert.isTrue(Exit.isSuccess(exit));
     } else {
