@@ -76,6 +76,17 @@ describe("workspace connection status", () => {
     expect(workspaceConnectionStatusPresentation(state)).toEqual({
       label: "Syncing threads...",
       showsProgress: true,
+      syncing: false,
+    });
+  });
+
+  it("shows syncing status without progress spinner while cached rows check in", () => {
+    const state = workspaceState();
+
+    expect(workspaceConnectionStatusPresentation(state, undefined, true)).toEqual({
+      label: "Syncing threads...",
+      showsProgress: false,
+      syncing: true,
     });
   });
 });
