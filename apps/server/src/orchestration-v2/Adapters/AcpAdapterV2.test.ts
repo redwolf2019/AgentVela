@@ -8557,6 +8557,7 @@ describe("AcpAdapterV2", () => {
       const firstPromptGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
       const firstPromptCallbackDone = yield* Deferred.make<void>();
       const replacementPromptText = yield* Deferred.make<string>();
+      let promptCount = 0;
       const instanceId = ProviderInstanceId.make("acp-test-late-prompt-rollback");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
@@ -8571,26 +8572,23 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            wrapRuntime: (runtime, runtimeOrdinal) =>
-              runtimeOrdinal === 1
-                ? {
-                    ...runtime,
-                    handleSessionUpdate: (handler) =>
-                      Effect.sync(() => {
-                        firstSessionUpdate = handler;
-                      }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
-                    prompt: () => Deferred.await(firstPromptGate),
-                  }
-                : {
-                    ...runtime,
-                    prompt: (payload, options) =>
-                      Deferred.succeed(
-                        replacementPromptText,
-                        payload.prompt
-                          .flatMap((block) => (block.type === "text" ? [block.text] : []))
-                          .join("\n"),
-                      ).pipe(Effect.andThen(runtime.prompt(payload, options))),
-                  },
+            wrapRuntime: (runtime) => ({
+              ...runtime,
+              handleSessionUpdate: (handler) =>
+                Effect.sync(() => {
+                  firstSessionUpdate = handler;
+                }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+              prompt: (payload, options) => {
+                promptCount += 1;
+                if (promptCount === 1) return Deferred.await(firstPromptGate);
+                return Deferred.succeed(
+                  replacementPromptText,
+                  payload.prompt
+                    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                    .join("\n"),
+                ).pipe(Effect.andThen(runtime.prompt(payload, options)));
+              },
+            }),
           }),
         },
         selfInvocation,
@@ -8685,9 +8683,10 @@ describe("AcpAdapterV2", () => {
         AcpAdapterV2ExtensionContext["applyBackgroundTaskMutation"] | undefined
       > = [];
       const availableCommandUpdates: Array<ReadonlyArray<EffectAcpSchema.AvailableCommand>> = [];
+      const runtimeInputs: Array<AcpAdapterV2RuntimeInput> = [];
       let registeredExtensionOrdinal = 0;
       let runtimeOrdinalSeen = 0;
-      const makeRuntime = makeMockRuntime({
+      const baseMakeRuntime = makeMockRuntime({
         childProcessSpawner,
         mockAgentPath,
         wrapRuntime: (runtime, runtimeOrdinal) => {
@@ -8751,7 +8750,10 @@ describe("AcpAdapterV2", () => {
                 context.applyBackgroundTaskMutation;
               registeredExtensionOrdinal += 1;
             }),
-          makeRuntime,
+          makeRuntime: (runtimeInput) =>
+            Effect.sync(() => {
+              runtimeInputs.push(runtimeInput);
+            }).pipe(Effect.andThen(baseMakeRuntime(runtimeInput))),
         },
         selfInvocation,
         continuationRequests: { offer: () => Effect.void },
@@ -8783,6 +8785,12 @@ describe("AcpAdapterV2", () => {
         modelSelection,
         runtimePolicy,
       });
+      yield* runtimeInputs[0]!.onTermination!(
+        new EffectAcpErrors.AcpTransportError({
+          detail: "Injected termination before rollback replacement",
+          cause: "test",
+        }),
+      );
 
       yield* runtime.rollbackThread({
         providerThread,
@@ -8881,6 +8889,70 @@ describe("AcpAdapterV2", () => {
         command?.type === "turn_item.updated" ? command.turnItem.status : undefined,
         "completed",
       );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("keeps the running agent process on a conversation rollback in the same thread", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const selfInvocation = yield* resolveSelfInvocation();
+      const mockAgentPath = yield* bundledMockAgentPath;
+      const instanceId = ProviderInstanceId.make("acp-test-rollback-keeps-process");
+      const makeRuntime = makeMockRuntime({ childProcessSpawner, mockAgentPath });
+      let closedRuntimes = 0;
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          makeRuntime: (runtimeInput) =>
+            Effect.addFinalizer(() =>
+              Effect.sync(() => {
+                closedRuntimes += 1;
+              }),
+            ).pipe(Effect.andThen(makeRuntime(runtimeInput))),
+        },
+        selfInvocation,
+      });
+      const threadId = ThreadId.make("thread-acp-rollback-keeps-process");
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-rollback-keeps-process"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+
+      const rolledBack = yield* runtime.rollbackThread({
+        providerThread,
+        providerThreadTurns: [],
+        target: {
+          type: "thread_start",
+          checkpointId: CheckpointId.make("checkpoint-acp-rollback-keeps-process"),
+          appRunOrdinal: 0,
+        },
+      });
+      // The next turn recovers the kept conversation in a fresh session.
+      yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+        existingProviderThread: { ...rolledBack.providerThread, nativeThreadRef: null },
+        forceNewNativeThread: true,
+      });
+
+      // Closing the agent's process closes the PTYs of the dev servers it started.
+      assert.equal(closedRuntimes, 0);
     }).pipe(Effect.provide(layerTest)),
   );
 
