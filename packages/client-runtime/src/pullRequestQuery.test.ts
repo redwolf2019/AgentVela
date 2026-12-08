@@ -176,6 +176,9 @@ describe("changing a menu filter after typing its qualifier", () => {
       query: '"draft:false" fix',
       filters: {},
     });
+    expect(
+      applyPullRequestFilterChange("author:alice author:bob fix", {}, { author: "me" }),
+    ).toEqual({ query: "fix", filters: { author: "me" } });
   });
 
   it("keeps the typed query and the stored menu draft when another filter changes", () => {
