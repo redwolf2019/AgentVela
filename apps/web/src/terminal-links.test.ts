@@ -162,7 +162,7 @@ describe("extractTerminalLinks", () => {
     ["https://example.com/(docs)", "https://example.com/(docs)"],
     ["https://example.com/wiki/Dune_(2021)", "https://example.com/wiki/Dune_(2021)"],
     ["https://example.com/docs)}])", "https://example.com/docs)"],
-    ["https://example.com/docs):", "https://example.com/docs):"],
+    ["https://example.com/docs):", "https://example.com/docs"],
     ["/tmp/a[b]c]", "/tmp/a[b]c"],
     ["/tmp/docs)}])", "/tmp/docs)"],
     ["/tmp/docs):", "/tmp/docs"],
@@ -350,9 +350,9 @@ describe("extractTerminalLinks", () => {
     ]);
   });
 
-  it("keeps a trailing colon on URLs", () => {
+  it("drops a trailing colon on URLs", () => {
     expect(extractTerminalLinks("GET https://example.test/items/foo:")).toEqual([
-      { kind: "url", text: "https://example.test/items/foo:", start: 4, end: 35 },
+      { kind: "url", text: "https://example.test/items/foo", start: 4, end: 34 },
     ]);
   });
 
@@ -416,6 +416,16 @@ describe("extractTerminalLinks", () => {
     const path = "/tmp/report?draft";
     expect(extractTerminalLinks(`wrote ${path}`)).toEqual([
       { kind: "path", text: path, start: 6, end: 6 + path.length },
+    ]);
+  });
+
+  it.each([
+    ["GET https://registry.npmjs.org/left-pad: 404", "https://registry.npmjs.org/left-pad"],
+    ["see http://localhost:8080/a:b", "http://localhost:8080/a:b"],
+  ])("drops only a colon that ends the URL in %s", (line, text) => {
+    const start = line.indexOf(text);
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "url", text, start, end: start + text.length },
     ]);
   });
 

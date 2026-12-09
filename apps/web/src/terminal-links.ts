@@ -64,9 +64,8 @@ const NUMBER_AFTER_LINE_WORD_PATTERN = /^ (\d+)\b/u;
 // The `(line)` that pdb follows with the function name, as in `/a.py(3)f()` or `/a.py(3)f()->None`;
 // the candidate stops at the `>`.
 const POSITION_BEFORE_FUNCTION_PATTERN = /^.+[^\\/]\(\d+\)(?=[\p{L}\p{M}\p{N}_]+\(\)-?$)/u;
-const TRAILING_PUNCTUATION_PATTERN = /[.,;!?]+$/;
-// Paths also drop a trailing colon: compilers end `file:line:col:` with one.
-const TRAILING_PATH_PUNCTUATION_PATTERN = /(?<![.,;:!?])[.,;:!?]+$/;
+// A trailing colon goes too: compilers end `file:line:col:` with one, and logs `GET <url>: 404`.
+const TRAILING_PUNCTUATION_PATTERN = /(?<![.,;:!?])[.,;:!?]+$/;
 // A question mark is legal in filenames; only exclude query-bearing request targets.
 const REQUEST_ROUTE_PATTERN =
   /(?:^|[\s"'`])(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE|proxying)\s+["'`]?(?:\/|[A-Za-z0-9_-]+\/)[^\s?]*\?\S*/g;
@@ -77,13 +76,11 @@ const SCHEME_URL_PATTERN = /(?<![A-Za-z\d+.-])[+-]?[A-Za-z][A-Za-z\d+.-]+:\/\/[^
 // path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
 
-function trimClosingDelimiters(value: string, kind: TerminalLinkKind, emphasis = ""): string {
-  const trailingPunctuation =
-    kind === "path" ? TRAILING_PATH_PUNCTUATION_PATTERN : TRAILING_PUNCTUATION_PATTERN;
-  const unpunctuated = value.replace(trailingPunctuation, "");
+function trimClosingDelimiters(value: string, emphasis = ""): string {
+  const unpunctuated = value.replace(TRAILING_PUNCTUATION_PATTERN, "");
   const closesEmphasis = emphasis.length > 0 && unpunctuated.endsWith(emphasis);
   const output = closesEmphasis
-    ? unpunctuated.slice(0, -emphasis.length).replace(trailingPunctuation, "")
+    ? unpunctuated.slice(0, -emphasis.length).replace(TRAILING_PUNCTUATION_PATTERN, "")
     : unpunctuated;
   if (output.length === 0) return output;
   let end = output.length;
@@ -102,7 +99,7 @@ function trimClosingDelimiters(value: string, kind: TerminalLinkKind, emphasis =
   trimUnbalanced("{", "}");
   const peeled = output.slice(0, end);
   return !closesEmphasis && end < output.length && emphasis.length > 0 && peeled.endsWith(emphasis)
-    ? trimClosingDelimiters(peeled.slice(0, -emphasis.length), kind, "")
+    ? trimClosingDelimiters(peeled.slice(0, -emphasis.length), "")
     : peeled;
 }
 
@@ -205,7 +202,7 @@ function collectMatches(
     const start = rawMatch.index + (quotedPath === undefined ? 0 : 1);
     if (start < 0 || raw.length === 0) continue;
 
-    const trimmed = quotedPath === undefined ? trimClosingDelimiters(raw, kind) : raw;
+    const trimmed = quotedPath === undefined ? trimClosingDelimiters(raw) : raw;
     if (trimmed.length === 0) continue;
     if (kind === "path" && isTerminalUrl(trimmed)) continue;
 
@@ -305,7 +302,7 @@ export function extractTerminalLinks(line: string, folder?: string): TerminalLin
     const emphasis = raw.includes("*")
       ? (/(?<!\*)\*+$/u.exec(line.slice(0, start))?.[0] ?? openingEmphasisBefore(line, start))
       : "";
-    const text = trimClosingDelimiters(raw, "path", emphasis);
+    const text = trimClosingDelimiters(raw, emphasis);
     const uri = new URL(text);
     const position = /:(\d+)(?::(\d+))?$/u.exec(uri.pathname + uri.search + uri.hash);
     const filename = uri.pathname.slice(0, position?.index).replace(/^\/([a-z])%3a\//iu, "/$1:/");
