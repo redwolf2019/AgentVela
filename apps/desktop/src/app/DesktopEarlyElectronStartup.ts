@@ -83,6 +83,9 @@ export function resolveEarlyLinuxPasswordStorePreference(
 }
 
 const WAYLAND_COLOR_MANAGER_FEATURE = "WaylandWpColorManagerV1";
+// Chromium 152 copies a whole font file into shared memory for every variable-font instance
+// it serves (Noto CJK collections are 30-55 MiB each); the legacy font path shares the file.
+const FONT_DATA_SERVICE_FEATURE = "FontDataServiceLinux";
 
 const featureListNames = (value: string | null): ReadonlyArray<string> =>
   (value ?? "").split(",").flatMap((entry) => entry.trim().match(/^\*?([^<:]+)/)?.[1] ?? []);
@@ -131,13 +134,24 @@ export function resolveLinuxDisableFeaturesSwitch(input: {
   readonly disableFeatures: string | null;
   readonly readHyprctlVersionJson: () => string;
 }): string | null {
-  if (input.ozonePlatform !== "wayland" || !isHyprlandSession(input.env)) return null;
-  if (featureListNames(input.enableFeatures).includes(WAYLAND_COLOR_MANAGER_FEATURE)) return null;
-  if (featureListNames(input.disableFeatures).includes(WAYLAND_COLOR_MANAGER_FEATURE)) return null;
-  if (!hasBrokenColorManager(input.readHyprctlVersionJson)) return null;
-  return input.disableFeatures === null
-    ? WAYLAND_COLOR_MANAGER_FEATURE
-    : `${input.disableFeatures},${WAYLAND_COLOR_MANAGER_FEATURE}`;
+  const enabled = featureListNames(input.enableFeatures);
+  const disabled = featureListNames(input.disableFeatures);
+  const wantsWaylandColorManager =
+    input.ozonePlatform === "wayland" &&
+    isHyprlandSession(input.env) &&
+    !enabled.includes(WAYLAND_COLOR_MANAGER_FEATURE) &&
+    !disabled.includes(WAYLAND_COLOR_MANAGER_FEATURE) &&
+    hasBrokenColorManager(input.readHyprctlVersionJson);
+  const additions = [
+    ...(enabled.includes(FONT_DATA_SERVICE_FEATURE) || disabled.includes(FONT_DATA_SERVICE_FEATURE)
+      ? []
+      : [FONT_DATA_SERVICE_FEATURE]),
+    ...(wantsWaylandColorManager ? [WAYLAND_COLOR_MANAGER_FEATURE] : []),
+  ];
+  if (additions.length === 0) return null;
+  return [...(input.disableFeatures === null ? [] : [input.disableFeatures]), ...additions].join(
+    ",",
+  );
 }
 
 export function resolveEarlyLinuxElectronOptions(
