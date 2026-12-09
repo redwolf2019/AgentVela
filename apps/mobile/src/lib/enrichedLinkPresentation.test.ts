@@ -178,4 +178,9 @@ describe("Enriched link presentation", () => {
       },
     ]);
   });
+
+  it("ignores escaped currency after ~\\ while keeping Windows home paths", () => {
+    expect(ENRICHED_INLINE_FILE_LINK_REGEX.test("~\\$235/mo")).toBe(false);
+    expect(ENRICHED_INLINE_FILE_LINK_REGEX.test("~\\@work\\notes.md")).toBe(true);
+  });
 });
