@@ -104,3 +104,17 @@ describe("formatCpuPercent", () => {
     expect(formatCpuPercent(1234.56)).toBe("1234.6");
   });
 });
+
+describe("formatCpuTime", () => {
+  it("uses the app language's decimal separator", () => {
+    runtime.formattingLocale = "de";
+    expect(formatCpuTime(1.5)).toBe("1,50s");
+    expect(formatCpuTime(150)).toBe("2,50m");
+  });
+
+  it("drops whole-number decimals and picks the unit after rounding", () => {
+    expect(formatCpuTime(12)).toBe("12s");
+    expect(formatCpuTime(59.97)).toBe("1m");
+    expect(formatCpuTime(5_400)).toBe("1.50h");
+  });
+});
