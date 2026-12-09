@@ -6,6 +6,7 @@ import {
   issuePicksAfterFailedWrite,
   issuePicksFor,
   issueWriteAfterPicks,
+  matchingIssueAssignees,
   noIssuePicks,
   type IssuePicks,
 } from "./issueSelection.ts";
@@ -91,5 +92,16 @@ describe("issue picker picks", () => {
 
     const rewritten = { ...later, written: ["bug", "docs", "ui"] };
     expect(issuePicksAfterFailedWrite(rewritten, sent)).toBe(rewritten);
+  });
+
+  it("finds loaded assignees by names typed without their accents", () => {
+    const candidates = [{ ...person("jmo", "u1"), name: "José Müller" }, person("theo", "u2")];
+    expect(matchingIssueAssignees(candidates, "jose mul").map((candidate) => candidate.id)).toEqual(
+      ["u1"],
+    );
+    expect(matchingIssueAssignees(candidates, "  ").map((candidate) => candidate.id)).toEqual([
+      "u1",
+      "u2",
+    ]);
   });
 });

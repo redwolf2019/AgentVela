@@ -6,6 +6,7 @@ import {
   issuePicksAfterFailedWrite,
   issuePicksFor,
   issueWriteAfterPicks,
+  matchingIssueAssignees,
   noIssuePicks,
 } from "@t3tools/client-runtime/issue-selection";
 import { isSelected, toggleSelection } from "@t3tools/client-runtime/pull-request-selection";
@@ -47,10 +48,7 @@ export function IssueAssigneesScreen({ route }: StaticScreenProps<IssueParams>) 
   const allowed = access?.assignees === true;
   const held = (candidate: IssueAssigneeCandidate) =>
     detail ? issueAssigneeHeld(detail, candidate) : false;
-  const needle = query.trim().toLowerCase();
-  const candidates = (result.data?.assignees ?? []).filter((candidate) =>
-    `${candidate.login} ${candidate.name ?? ""}`.toLowerCase().includes(needle),
-  );
+  const candidates = matchingIssueAssignees(result.data?.assignees ?? [], query);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- picks are sent when the sheet leaves the navigation stack, however it is dismissed
   useEffect(
     () =>
