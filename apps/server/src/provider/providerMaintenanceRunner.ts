@@ -564,9 +564,12 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             yield* setRunningMessage("Waiting for running provider work to finish.");
             const result = yield* installationGate.update(
               sharingInstances,
-              setRunningMessage(`Running ${describeCommand(command)}`).pipe(
-                Effect.andThen(runMaintenanceCommand(command, setRunningMessage)),
-              ),
+              providerRegistry
+                .prepareUpdate(sharingInstances)
+                .pipe(
+                  Effect.andThen(setRunningMessage(`Running ${describeCommand(command)}`)),
+                  Effect.andThen(runMaintenanceCommand(command, setRunningMessage)),
+                ),
             );
             const finishedAt = yield* nowIso;
             if (result.exitCode !== 0) {
