@@ -742,10 +742,12 @@ const make = Effect.gen(function* () {
 
   // Use two small Git reads: statusDetailsLocal also diffs and counts for every worktree.
   // Task-folder checkouts pass undefined to accept any branch: no thread branch follows them,
-  // and removal keeps branches.
+  // and removal keeps branches. "detached" is a detached HEAD on no branch, which only a merged
+  // pull request can hold: `mergedHead` is the commit one was found to hold.
   const branchChanged = Effect.fn("StorageCleanup.branchChanged")(function* (
     cwd: string,
     branch: string | null | undefined,
+    mergedHead?: string,
   ) {
     const failure = (detail: string) =>
       new GitCommandError({
@@ -815,7 +817,10 @@ const make = Effect.gen(function* () {
         "--branches",
         "--remotes",
       ]);
-      return unreachable === null || unreachable.stdout.trim() !== "";
+      if (unreachable === null) return true;
+      // The first commit listed is HEAD itself: a reachable HEAD has no unreachable ancestor.
+      const detachedHead = unreachable.stdout.trim();
+      return detachedHead !== "" && detachedHead !== mergedHead && "detached";
     }
     const ref = trimAsciiWhitespace(head.stdout);
     const name = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
@@ -1814,11 +1819,17 @@ const make = Effect.gen(function* () {
         if (pathReason !== null) return keep(pathReason);
         if (yield* containsProjectRoot(worktreePaths, [project, ...snapshot.projects]))
           return keep("contains a project checkout");
-        if (yield* branchChanged(worktreePath, thread.branch)) {
+        const changed = yield* branchChanged(worktreePath, thread.branch);
+        // Only the merge rule can show that a detached commit on no branch survives removal.
+        const detached = changed === "detached" && !eligible && settings.worktreeOnMerge;
+        const keepChanged = Effect.gen(function* () {
           // A deleted owner cannot follow, so its remaining subagents stay on its branch.
           if (!deleted) yield* followBranch(worktreePath);
           return keep("repository or branch changed");
-        }
+        });
+        if (changed !== false && !detached) return yield* keepChanged;
+        const keepNotDue = (reason: string) =>
+          detached ? keepChanged : Effect.sync(() => keep(reason));
         const head = yield* git.resolveCommit({ cwd: worktreePath, revision: "HEAD" });
         if (!eligible) {
           const repositoryCwd = path.resolve(project.workspaceRoot);
@@ -1835,7 +1846,7 @@ const make = Effect.gen(function* () {
           let defaultRef: string;
           if (remote === null) {
             if (!unchangedApplies)
-              return keep(
+              return yield* keepNotDue(
                 settings.worktreeUnchanged
                   ? notDueReason
                   : "no remote is configured for merged-worktree cleanup",
@@ -1846,7 +1857,8 @@ const make = Effect.gen(function* () {
               args: ["symbolic-ref", "--quiet", "HEAD"],
               allowNonZeroExit: true,
             });
-            if (projectHead.exitCode !== 0) return keep("project branch is unavailable");
+            if (projectHead.exitCode !== 0)
+              return yield* keepNotDue("project branch is unavailable");
             defaultRef = trimAsciiWhitespace(projectHead.stdout);
             branch = defaultRef.slice("refs/heads/".length);
           } else {
@@ -1874,7 +1886,7 @@ const make = Effect.gen(function* () {
               }
               defaultBranches.set(defaultBranchKey, branch);
             }
-            if (branch === null) return keep("default branch is unavailable");
+            if (branch === null) return yield* keepNotDue("default branch is unavailable");
             defaultRef = `refs/remotes/${remote}/${branch}`;
             const refreshed =
               refreshedDefaultRefs.get(repositoryCwd) ??
@@ -1924,7 +1936,7 @@ const make = Effect.gen(function* () {
                   (result) => result.exitCode === 0 && trimAsciiWhitespace(result.stdout) === "",
                 ),
               ));
-          eligible = integrated && unchangedApplies;
+          eligible = !detached && integrated && unchangedApplies;
           if (eligible)
             removalReason =
               remote === null
@@ -1936,11 +1948,29 @@ const make = Effect.gen(function* () {
             settings.worktreeOnMerge &&
             thread.lineage.relationshipToParent === "subagent" &&
             settledThread !== undefined;
-          if (!eligible && integrated && remote !== null && subagentFinished) {
+          if (!eligible && !detached && integrated && remote !== null && subagentFinished) {
             eligible = true;
             removalReason = "work is on the default branch";
           }
-          if (!eligible && remote !== null && settings.worktreeOnMerge && thread.branch !== null) {
+          if (detached && remote !== null) {
+            // A review checkout sits on the pull request's head, under a branch name of its own.
+            const pullRequest = yield* gitManager.commitPullRequest({
+              cwd: worktreePath,
+              commit: head.commitSha,
+            });
+            eligible = storageCleanupPullRequestMerged(pullRequest, {
+              branch: pullRequest?.headRef ?? "",
+              defaultBranch: branch,
+              headSha: head.commitSha,
+              integrated: false,
+            });
+            if (eligible) removalReason = "pull request was merged";
+          } else if (
+            !eligible &&
+            remote !== null &&
+            settings.worktreeOnMerge &&
+            thread.branch !== null
+          ) {
             const pullRequest = yield* gitManager.branchPullRequest(
               { cwd: worktreePath, branch: thread.branch },
               { refresh: true, includeHeadRepository: true },
@@ -1955,7 +1985,7 @@ const make = Effect.gen(function* () {
           }
           // Squash and rebase merges leave a subagent's commits off the default branch, so
           // its work counts as shipped when a parent's merged pull request head contains it.
-          if (!eligible && subagentFinished && remote !== null) {
+          if (!eligible && !detached && subagentFinished && remote !== null) {
             const seen = new Set<string>([thread.id]);
             let child: Pick<OrchestrationV2ThreadShell, "lineage"> = thread;
             while (!eligible && child.lineage.relationshipToParent === "subagent") {
@@ -1987,9 +2017,12 @@ const make = Effect.gen(function* () {
             }
           }
           if (!eligible && remote === null)
-            return keep(integrated ? notDueReason : "has commits beyond the project branch");
+            return yield* keepNotDue(
+              integrated ? notDueReason : "has commits beyond the project branch",
+            );
         }
-        if (!eligible) return keep(notDueReason);
+        if (!eligible) return yield* keepNotDue(notDueReason);
+        const mergedHead = detached ? head.commitSha : undefined;
         // A full status walks the whole checkout, so only a removable worktree pays for it.
         const changes = yield* localChangesReason(worktreePath, settings);
         if (changes !== null) return keep(changes);
@@ -2006,7 +2039,7 @@ const make = Effect.gen(function* () {
             if (pathReason !== null) return keep(pathReason);
             const blockedWhileMeasuring = yield* blockedSinceCheck();
             if (blockedWhileMeasuring !== null) return keep(blockedWhileMeasuring);
-            if (yield* branchChanged(worktreePath, thread.branch))
+            if (yield* branchChanged(worktreePath, thread.branch, mergedHead))
               return keep("repository or branch changed since check");
             if (
               (yield* git.resolveCommit({ cwd: worktreePath, revision: "HEAD" })).commitSha !==
