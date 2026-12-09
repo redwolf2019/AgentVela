@@ -115,6 +115,14 @@ describe("DesktopUpdates", () => {
           );
           assert.isDefined(harness.updateInProgressMarker());
           assert.equal(harness.installRecords.size, 1);
+          const persistedRecord = JSON.parse([...harness.installRecords.values()][0] ?? "{}") as {
+            fromVersion?: string;
+            targetVersion?: string;
+            startedAt?: number;
+          };
+          assert.equal(persistedRecord.fromVersion, "1.2.3");
+          assert.equal(persistedRecord.targetVersion, "1.2.4");
+          assert.isNumber(persistedRecord.startedAt);
           assert.deepEqual(harness.installSteps, [
             "stopBackend",
             "closeSshTunnels",
@@ -297,6 +305,65 @@ describe("DesktopUpdates", () => {
         }),
       ).pipe(Effect.provide(Layer.merge(TestClock.layer(), appliedHarness.layer)));
     }),
+  );
+
+  // regression: #52086 a launch while the Windows installer was still running flagged a failure
+  it.effect("waits for a recent install to finish before flagging it as not applied", () => {
+    const harness = makeHarness({
+      env: { APPIMAGE: "/opt/AgentVela.AppImage" },
+      appVersion: "1.2.3",
+      installRecord: JSON.stringify({
+        fromVersion: "1.2.3",
+        targetVersion: "1.2.4",
+        startedAt: 1_000,
+      }),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(31_000);
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.isUndefined((yield* updates.getState).notAppliedVersion);
+        assert.isDefined(harness.previousInstallRecord());
+
+        yield* TestClock.adjust("5 minutes");
+        assert.equal((yield* updates.getState).notAppliedVersion, "1.2.4");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect(
+    "preserves update check state when the recent-install grace timer fires afterward",
+    () => {
+      const harness = makeHarness({
+        env: { APPIMAGE: "/opt/AgentVela.AppImage" },
+        appVersion: "1.2.3",
+        installRecord: JSON.stringify({
+          fromVersion: "1.2.3",
+          targetVersion: "1.2.4",
+          startedAt: 1_000,
+        }),
+      });
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(31_000);
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          const checked = yield* updates.check("manual");
+          assert.equal(checked.state.status, "available");
+          assert.equal(checked.state.availableVersion, "1.2.4");
+          assert.isUndefined(checked.state.notAppliedVersion);
+
+          yield* TestClock.adjust("5 minutes");
+          const afterGrace = yield* updates.getState;
+          assert.equal(afterGrace.status, "available");
+          assert.equal(afterGrace.availableVersion, "1.2.4");
+          assert.equal(afterGrace.notAppliedVersion, "1.2.4");
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    },
   );
 
   it.effect(

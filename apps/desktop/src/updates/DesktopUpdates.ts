@@ -71,12 +71,19 @@ const MIRROR_CHANGE_RETRIES = 30;
 const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
 const AUTO_UPDATE_POLL_INTERVAL = "6 hours";
 const UPDATE_CHECK_WAIT = Duration.seconds(90);
+// The Windows installer can take over a minute to replace the app (Defender scans the payload), and
+// an old-version launch in that window is not a failed install.
+const INSTALL_APPLY_GRACE_MS = 5 * 60_000;
 
 type UpdateAction = "check" | "download" | "install" | "install-recovery" | "mirror";
 
 export const DESKTOP_UPDATE_INSTALL_RECORD_FILE = "desktop-update-install.json";
 const DesktopUpdateInstallRecord = Schema.fromJsonString(
-  Schema.Struct({ fromVersion: Schema.String, targetVersion: Schema.String }),
+  Schema.Struct({
+    fromVersion: Schema.String,
+    targetVersion: Schema.String,
+    startedAt: Schema.optional(Schema.Number),
+  }),
 );
 const decodeInstallRecord = Schema.decodeUnknownEffect(DesktopUpdateInstallRecord);
 const encodeInstallRecord = Schema.encodeEffect(DesktopUpdateInstallRecord);
@@ -339,12 +346,13 @@ const make = Effect.gen(function* () {
   const updateState = (
     f: (state: DesktopUpdateState) => DesktopUpdateState,
   ): Effect.Effect<DesktopUpdateState> =>
-    Ref.get(updateStateRef).pipe(
-      Effect.flatMap((s) => {
-        const next = f(s);
-        return setState(next).pipe(Effect.as(next));
-      }),
-    );
+    stateMutex
+      .withPermits(1)(
+        Ref.updateAndGet(updateStateRef, f).pipe(
+          Effect.tap((next) => PubSub.publish(stateChanges, next)),
+        ),
+      )
+      .pipe(Effect.tap(() => emitState));
 
   const resolveBaseConfig = (mirrorUrl: string | null) => {
     const baseUrlResolution = resolveEffectiveReleaseBaseUrl({
@@ -415,6 +423,7 @@ const make = Effect.gen(function* () {
       const record = yield* encodeInstallRecord({
         fromVersion: environment.appVersion,
         targetVersion: version,
+        startedAt,
       });
       yield* fileSystem.makeDirectory(markerDir, { recursive: true });
       yield* fileSystem.writeFileString(restartMarkerPath, "");
@@ -437,20 +446,35 @@ const make = Effect.gen(function* () {
     { discard: true },
   );
 
-  const readNotAppliedInstallVersion = fileSystem.readFileString(installRecordPath).pipe(
-    Effect.flatMap(decodeInstallRecord),
-    Effect.option,
-    Effect.map((r) =>
-      Option.flatMap(r, (v) =>
-        Option.fromNullishOr(resolveNotAppliedInstallVersion(v, environment.appVersion)),
+  const readNotAppliedInstall = Effect.gen(function* () {
+    const record = yield* fileSystem
+      .readFileString(installRecordPath)
+      .pipe(Effect.flatMap(decodeInstallRecord), Effect.option);
+    const version = Option.flatMap(record, (value) =>
+      Option.fromNullishOr(resolveNotAppliedInstallVersion(value, environment.appVersion)),
+    );
+    if (Option.isNone(record) || Option.isNone(version)) {
+      yield* fileSystem.remove(installRecordPath, { force: true }).pipe(Effect.ignore);
+      return { version, startedAt: undefined as number | undefined, pendingMs: 0 };
+    }
+    const { startedAt } = record.value;
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const pendingMs =
+      startedAt === undefined || !Number.isFinite(startedAt)
+        ? 0
+        : Math.min(INSTALL_APPLY_GRACE_MS, Math.max(0, startedAt + INSTALL_APPLY_GRACE_MS - now));
+    return { version, startedAt, pendingMs };
+  });
+
+  const flagNotAppliedInstall = (version: string) =>
+    Ref.set(notAppliedVersionRef, Option.some(version)).pipe(
+      Effect.andThen(
+        logUpdaterWarning("the last update install did not apply", {
+          version: environment.appVersion,
+          targetVersion: version,
+        }),
       ),
-    ),
-    Effect.tap((v) =>
-      Option.isNone(v)
-        ? fileSystem.remove(installRecordPath, { force: true }).pipe(Effect.ignore)
-        : Effect.void,
-    ),
-  );
+    );
 
   const tryStartUpdateAction = (action: UpdateAction) =>
     Ref.modify(activeUpdateActionRef, (active) =>
@@ -505,7 +529,8 @@ const make = Effect.gen(function* () {
 
     return yield* Effect.gen(function* () {
       if (current.status !== "available" && current.status !== "downloaded") {
-        yield* setState(reduceDesktopUpdateStateOnCheckStart(current, yield* currentIsoTimestamp));
+        const checkedAt = yield* currentIsoTimestamp;
+        yield* updateState((s) => reduceDesktopUpdateStateOnCheckStart(s, checkedAt));
       }
       const fetched = yield* releaseClient.fetchLatestManifest(baseUrl);
       const checkedAt = yield* currentIsoTimestamp;
@@ -786,7 +811,10 @@ const make = Effect.gen(function* () {
         refreshed.availableVersion === null ||
         compareSemverVersions(refreshed.availableVersion, retained.downloadedVersion) <= 0
       ) {
-        yield* setState(retained);
+        yield* updateState((s) => ({
+          ...retained,
+          ...(s.notAppliedVersion === undefined ? {} : { notAppliedVersion: s.notAppliedVersion }),
+        }));
       } else {
         const download = yield* downloadAvailableUpdate(false);
         if (!download.completed) {
@@ -825,12 +853,31 @@ const make = Effect.gen(function* () {
       Effect.map((s) => resolveBaseConfig(s.mirrorUrl ?? null).disabledReason),
     ),
     configure: Effect.gen(function* () {
-      yield* Ref.set(notAppliedVersionRef, yield* readNotAppliedInstallVersion);
+      const notAppliedInstall = yield* readNotAppliedInstall;
+      if (Option.isSome(notAppliedInstall.version) && notAppliedInstall.pendingMs === 0) {
+        yield* flagNotAppliedInstall(notAppliedInstall.version.value);
+      }
       const settings = yield* desktopSettings.get;
       const base = yield* makeBaseState(settings.updateMirrorUrl);
       yield* Ref.set(desktopState.canInstallUpdates, base.enabled);
       yield* setState(base);
       yield* Ref.set(configuredRef, true);
+      if (Option.isSome(notAppliedInstall.version) && notAppliedInstall.pendingMs > 0) {
+        // Decide once the installer has had time to finish; it usually ends this process first.
+        yield* Effect.sleep(Duration.millis(notAppliedInstall.pendingMs)).pipe(
+          Effect.andThen(readNotAppliedInstall),
+          Effect.flatMap(({ version, startedAt }) =>
+            Option.isNone(version) || startedAt !== notAppliedInstall.startedAt
+              ? Effect.void
+              : flagNotAppliedInstall(version.value).pipe(
+                  Effect.andThen(
+                    updateState((state) => ({ ...state, notAppliedVersion: version.value })),
+                  ),
+                ),
+          ),
+          Effect.forkScoped,
+        );
+      }
       if (!base.enabled) return;
 
       yield* Effect.sleep(AUTO_UPDATE_STARTUP_DELAY).pipe(
@@ -892,7 +939,10 @@ const make = Effect.gen(function* () {
         yield* Ref.set(downloadedArtifactRef, Option.none());
         const nextBase = yield* makeBaseState(persisted.settings.updateMirrorUrl);
         yield* Ref.set(desktopState.canInstallUpdates, nextBase.enabled);
-        yield* setState(nextBase);
+        yield* updateState((s) => ({
+          ...nextBase,
+          ...(s.notAppliedVersion === undefined ? {} : { notAppliedVersion: s.notAppliedVersion }),
+        }));
         if (nextBase.enabled) {
           yield* checkForUpdates("mirror-change", "held");
         }
