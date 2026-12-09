@@ -82,8 +82,9 @@ export function useWorktreeSetup(input: {
   if (heldFor.routeThreadRef !== routeThreadRef || heldFor.latestSnapshot !== latestSnapshot) {
     const routeChanged = heldFor.routeThreadRef !== routeThreadRef;
     setHeldFor({ routeThreadRef, latestSnapshot });
+    // A cached subscription can answer for the new thread on the switch render itself.
     if (routeChanged) {
-      setHeldSnapshot(null);
+      setHeldSnapshot(latestSnapshot ?? null);
     } else if (latestSnapshot) {
       setHeldSnapshot((current) =>
         current?.threadId === latestSnapshot.threadId && current.sequence > latestSnapshot.sequence
