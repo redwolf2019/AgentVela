@@ -22,6 +22,7 @@ it.each([
   const processor = unified().use(remarkParse).use(plugins);
   const shape = (node: Root | RootContent): string => {
     if (node.type === "text") return node.value;
+    if (node.type === "break") return "\n";
     if (node.type === "inlineCode") return `\`${node.value}\``;
     if (node.type === "code") return `\`\`\`${node.value}\`\`\``;
     const children = "children" in node ? node.children.map(shape).join("") : "";
@@ -128,6 +129,10 @@ it.each([
     ["www.example.com/preview。下一句", `${link("www.example.com/preview")}。下一句`],
     ["https://example.com/a_。下一句", `${link("https://example.com/a_")}。下一句`],
     ["https://example.com/a.，下一句", `${link("https://example.com/a")}.，下一句`],
+    [
+      "> 见\n> (https://example.com/a_(b))，下一句",
+      `见\n(${link("https://example.com/a_(b)")})，下一句`,
+    ],
     [
       "https://example.com/search?q=hello，world",
       `${link("https://example.com/search?q=hello")}，world`,
