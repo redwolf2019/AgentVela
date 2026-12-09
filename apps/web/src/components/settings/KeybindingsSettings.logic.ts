@@ -13,6 +13,7 @@ import {
   parseKeybindingWhenExpression,
   US_SHIFTED_TO_UNSHIFTED_KEYS,
 } from "@t3tools/shared/keybindings";
+import { foldSearchText } from "@t3tools/shared/path";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -368,25 +369,38 @@ export function buildKeybindingRows(
   return rowsWithConflicts;
 }
 
+// Queries often omit accents and labels can arrive decomposed, so "creer" and "cre\u0301er" match "Créer".
+function matchesSearchQuery(text: string, query: string): boolean {
+  return foldSearchText(text).includes(foldSearchText(query.trim()));
+}
+
+export function commandMatchesQuery(
+  command: KeybindingCommand,
+  query: string,
+  resolve: MessageResolver = m,
+): boolean {
+  return matchesSearchQuery(`${command} ${commandLabel(command, resolve)}`, query);
+}
+
 export function filterKeybindingRows(
   rows: ReadonlyArray<KeybindingRow>,
   query: string,
   resolve: MessageResolver = m,
   platform = navigator.platform,
 ): ReadonlyArray<KeybindingRow> {
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = foldSearchText(query.trim());
   if (normalizedQuery.length === 0) return rows;
-  return rows.filter((row) => {
-    return (
-      row.command.toLowerCase().includes(normalizedQuery) ||
-      commandLabel(row.command, resolve).toLowerCase().includes(normalizedQuery) ||
-      row.key.toLowerCase().includes(normalizedQuery) ||
+  return rows.filter((row) =>
+    [
+      row.command,
+      commandLabel(row.command, resolve),
+      row.key,
       // The row shows the platform label ("Ctrl+K"), not the stored "mod+k".
-      formatShortcutLabel(row.binding.shortcut, platform).toLowerCase().includes(normalizedQuery) ||
-      row.when.toLowerCase().includes(normalizedQuery) ||
-      row.source.toLowerCase().includes(normalizedQuery)
-    );
-  });
+      formatShortcutLabel(row.binding.shortcut, platform),
+      row.when,
+      row.source,
+    ].some((field) => foldSearchText(field).includes(normalizedQuery)),
+  );
 }
 
 function collectWhenIdentifiersFromNode(
