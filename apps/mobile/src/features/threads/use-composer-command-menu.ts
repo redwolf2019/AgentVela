@@ -48,6 +48,7 @@ import {
   getProviderSkillsForSlashMenu,
   getProviderSlashCommandsForSlashMenu,
   isProviderSkillUserInvocable,
+  providerSkillSearchText,
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
@@ -435,9 +436,9 @@ export function useComposerCommandMenu({
 
     if (trigger.kind === "skill") {
       const enabledSkills = dedupeProviderSkillsByName(skills.filter(isProviderSkillUserInvocable));
-      const normalizedQuery = normalizeSearchQuery(trigger.query, {
-        trimLeadingPattern: /^\p{Sc}+/u,
-      });
+      const normalizedQuery = providerSkillSearchText(
+        normalizeSearchQuery(trigger.query, { trimLeadingPattern: /^\p{Sc}+/u }),
+      );
 
       if (!normalizedQuery) {
         return enabledSkills.slice(0, 20).map((skill) => ({
@@ -455,10 +456,10 @@ export function useComposerCommandMenu({
         tieBreaker: string;
       }> = [];
       for (const skill of enabledSkills) {
-        const displayLabel = (skill.displayName ?? skill.name).toLowerCase();
+        const displayLabel = providerSkillSearchText(skill.displayName ?? skill.name);
         const scores = [
           scoreQueryMatch({
-            value: skill.name.toLowerCase(),
+            value: providerSkillSearchText(skill.name),
             query: normalizedQuery,
             exactBase: 0,
             prefixBase: 2,
@@ -477,7 +478,7 @@ export function useComposerCommandMenu({
             fuzzyBase: 110,
           }),
           scoreQueryMatch({
-            value: skill.shortDescription?.toLowerCase() ?? "",
+            value: providerSkillSearchText(skill.shortDescription),
             query: normalizedQuery,
             exactBase: 20,
             prefixBase: 22,
@@ -485,7 +486,7 @@ export function useComposerCommandMenu({
             includesBase: 26,
           }),
           scoreQueryMatch({
-            value: skill.description?.toLowerCase() ?? "",
+            value: providerSkillSearchText(skill.description),
             query: normalizedQuery,
             exactBase: 30,
             prefixBase: 32,
