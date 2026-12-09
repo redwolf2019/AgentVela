@@ -33,6 +33,7 @@ import serverPackageJson from "../../../server/package.json" with { type: "json"
 
 import type * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import type * as DesktopUpdatePolicy from "../updates/DesktopUpdatePolicy.ts";
+import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 
 import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
 
@@ -199,6 +200,11 @@ export const make = Effect.gen(function* () {
   const prompts = yield* DesktopSshPasswordPrompts.DesktopSshPasswordPrompts;
   const runtimeContext = yield* Effect.context<DesktopSshEnvironmentRuntimeServices>();
   const passwordPrompt = SshAuth.SshPasswordPrompt.of(makePasswordPrompt(prompts));
+  const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
+  const runSync = Effect.runSyncWith(yield* Effect.context<never>());
+  yield* powerMonitor.onSimpleEvent("resume", () => {
+    runSync(manager.markTunnelsUnverified);
+  });
 
   return DesktopSshEnvironment.of({
     discoverHosts: Effect.fn("desktop.ssh.discoverHosts")(function* (input) {
