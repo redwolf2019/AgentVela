@@ -2,6 +2,7 @@ import { parseNewThreadLink, promptLinkAppPath } from "@t3tools/shared/promptLin
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  linkedThreadDraftAction,
   promptLinkSearchFromParams,
   promptLinkToCopy,
   stepPendingPromptLink,
@@ -79,5 +80,14 @@ describe("promptLinkToCopy", () => {
       new URL(promptLinkAppPath(deepLink)!, "https://a.invalid").search,
     );
     expect(parsed.ok && parsed.value.kind === "new" && parsed.value.prompt.text).toBe(prompt);
+  });
+});
+
+describe("linkedThreadDraftAction", () => {
+  it("asks before replacing a draft that holds attachments, even with no or matching text", () => {
+    expect(linkedThreadDraftAction("   ", "Hello", false)).toBe("fill");
+    expect(linkedThreadDraftAction("Hello", "Hello", false)).toBe("keep");
+    expect(linkedThreadDraftAction("", "Hello", true)).toBe("ask");
+    expect(linkedThreadDraftAction("Hello", "Hello", true)).toBe("ask");
   });
 });
