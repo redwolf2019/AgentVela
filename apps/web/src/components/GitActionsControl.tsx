@@ -1480,7 +1480,7 @@ function CheckoutGitActionsControl({
     }
     const target = resolvePathLinkTarget(filePath, workingTreeRoot);
     void (async () => {
-      const result = await openInPreferredEditor(target);
+      const result = await openInPreferredEditor(target, { exactPath: true });
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
         return;
       }
