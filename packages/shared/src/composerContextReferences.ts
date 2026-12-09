@@ -169,19 +169,24 @@ const FENCE_OPENER = /^(?:`{3,}|~{3,})/;
 const FENCE_CLOSER = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/;
 
 // Parsed rather than matched: a fence ends with its list item or blockquote, and a four-space
-// indent is not one. Only closed fences count: chips are appended at the end of the prompt, and
-// an unclosed fence above them would run to the end and silently drop their context.
-function fencedCodeRanges(markdown: string) {
+// indent is not one. Context extraction counts only closed fences: chips are appended at the end
+// of the prompt, and an unclosed fence above them would run to the end and silently drop their
+// context. Completion (`unclosed`) also treats a fence still being typed as code.
+function codeRanges(markdown: string, inline = false, unclosed = false) {
   const ranges: Array<{ start: number; end: number }> = [];
-  if (!markdown.includes("```") && !markdown.includes("~~~")) return ranges;
+  if (!markdown.includes(inline ? "`" : "```") && !markdown.includes("~~~")) return ranges;
   // Remark omits the leading BOM from its offsets.
   const sourceOffset = markdown.startsWith("\uFEFF") ? 1 : 0;
   const visit = (node: Nodes) => {
-    if (node.type === "code") {
+    if (node.type === "code" || (inline && node.type === "inlineCode")) {
       const position = node.position;
       if (position?.start.offset === undefined || position.end.offset === undefined) return;
       const start = position.start.offset + sourceOffset;
       const end = position.end.offset + sourceOffset;
+      if (node.type === "inlineCode") {
+        ranges.push({ start, end });
+        return;
+      }
       const source = markdown.slice(start, end);
       const opener = FENCE_OPENER.exec(source)?.[0];
       const lastLineStart = Math.max(source.lastIndexOf("\n"), source.lastIndexOf("\r")) + 1;
@@ -197,6 +202,9 @@ function fencedCodeRanges(markdown: string) {
         valueLines + 2 <= sourceLines
       ) {
         ranges.push({ start, end });
+      } else if (unclosed && opener !== undefined) {
+        // Include the end offset: the caret sits there while typing in the fence.
+        ranges.push({ start, end: end + 1 });
       }
     } else if ("children" in node) {
       for (const child of node.children) visit(child);
@@ -206,12 +214,17 @@ function fencedCodeRanges(markdown: string) {
   return ranges;
 }
 
+/** Completion stays out of Markdown code, as the web editor's code check does for its rich text. */
+export function isInsideMarkdownCode(markdown: string, cursor: number): boolean {
+  return codeRanges(markdown, true, true).some(({ start, end }) => start < cursor && cursor < end);
+}
+
 export function collectComposerContextReferences(
   text: string,
 ): ComposerContextReferenceOccurrence[] {
   const occurrences: ComposerContextReferenceOccurrence[] = [];
   if (!text.includes("](t3-context:")) return occurrences;
-  const fences = fencedCodeRanges(text);
+  const fences = codeRanges(text);
   let fenceIndex = 0;
   for (const match of text.matchAll(CONTEXT_LINK)) {
     const start = match.index;
