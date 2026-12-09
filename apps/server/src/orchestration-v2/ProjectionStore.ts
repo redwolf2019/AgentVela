@@ -444,6 +444,16 @@ export interface ProjectionRecordFilter {
     /** Keeps the run that already holds this message, for a message that is sent again. */
     readonly keepMessageId: MessageId;
   };
+  /**
+   * Narrows attempts, nodes, messages, provider turns and prompts to live, queued, latest,
+   * latest-executed, named and `keepMessageId` runs. Failed errors and runs stay whole;
+   * `turnItemTypes` does not apply unless another run/item filter is present or `runs` is omitted.
+   */
+  readonly recentCommandRuns?: {
+    readonly keepRunIds: ReadonlyArray<RunId>;
+    /** Keeps the run that already holds this message, for a message that is sent again. */
+    readonly keepMessageId?: MessageId;
+  };
 }
 
 // A fork inherits its source's history before it has messages of its own,
@@ -3931,6 +3941,60 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     );
 
     /**
+     * The runs whose records a dispatch or queued start reads. Index seeks only, so it stays
+     * bounded on long threads whether or not they were ever compacted.
+     */
+    const recentCommandRunIds = Effect.fn("ProjectionStore.recentCommandRunIds")(function* (
+      threadId: ThreadId,
+      keep: NonNullable<ProjectionRecordFilter["recentCommandRuns"]>,
+    ) {
+      const recent = yield* sql<{ readonly run_id: RunId }>`
+        SELECT run_id
+        FROM orchestration_v2_projection_runs
+          INDEXED BY orchestration_v2_projection_runs_recovery_idx
+        WHERE thread_id = ${threadId}
+          AND status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+        UNION
+        SELECT run_id
+        FROM orchestration_v2_projection_runs
+          INDEXED BY orchestration_v2_projection_runs_last_executed_idx
+        WHERE thread_id = ${threadId}
+          AND (completed_at IS NULL) = 1
+          AND status <> 'queued'
+          AND NOT (status = 'cancelled' AND json_extract(payload_json, '$.startedAt') IS NULL)
+        UNION
+        SELECT run_id FROM (
+          SELECT run_id
+          FROM orchestration_v2_projection_runs
+          WHERE thread_id = ${threadId}
+          ORDER BY ordinal DESC
+          LIMIT 1
+        )
+        UNION
+        SELECT run_id FROM (
+          SELECT run_id
+          FROM orchestration_v2_projection_runs
+          WHERE thread_id = ${threadId}
+            AND status <> 'queued'
+            AND NOT (status = 'cancelled' AND json_extract(payload_json, '$.startedAt') IS NULL)
+          ORDER BY completed_at IS NULL DESC, completed_at DESC, ordinal DESC, run_id DESC
+          LIMIT 1
+        )
+        ${
+          keep.keepMessageId === undefined
+            ? sql``
+            : sql`
+        UNION
+        SELECT message.run_id
+        FROM orchestration_v2_projection_messages AS message
+        WHERE message.message_id = ${keep.keepMessageId}
+          AND message.thread_id = ${threadId} AND message.run_id IS NOT NULL`
+        }
+      `;
+      return [...new Set([...recent.map((row) => row.run_id), ...keep.keepRunIds])];
+    });
+
+    /**
      * What a command reads of a compacted thread's prompts and errors: the failed errors of every
      * run, and the prompts of the recent runs, of fresh-context runs, and of the newest runs back
      * to the one `modelSwitchSince` measures from. That one can be older than the compaction.
@@ -4005,9 +4069,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           return yield* new ProjectionStoreThreadNotFoundError({ threadId });
         }
         const recentRuns =
-          window === undefined && filter?.sinceLastCompaction !== undefined
-            ? yield* runIdsSinceLastCompaction(threadId, filter.sinceLastCompaction)
-            : null;
+          window === undefined && filter?.recentCommandRuns !== undefined
+            ? yield* recentCommandRunIds(threadId, filter.recentCommandRuns)
+            : window === undefined && filter?.sinceLastCompaction !== undefined
+              ? yield* runIdsSinceLastCompaction(threadId, filter.sinceLastCompaction)
+              : null;
         const recentRunIds = recentRuns === null ? null : encodeIdList(recentRuns);
         const readsWholeHistory =
           (fields === undefined || fields.includes("runs")) &&
@@ -4556,7 +4622,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ? sql<PayloadRow>`
             SELECT payload_json
             FROM orchestration_v2_projection_provider_turns
-            WHERE ${threadColumn(filter?.providerTurnIds ?? filter?.providerTurnAttemptIds)} = ${threadId}
+            WHERE ${threadColumn(
+              filter?.providerTurnIds ??
+                filter?.providerTurnAttemptIds ??
+                (recentRunIds === null ? undefined : []),
+            )} = ${threadId}
               ${filter?.providerTurnIds === undefined ? sql`` : sql`AND provider_turn_id IN (SELECT value FROM json_each(${encodeIdList(filter.providerTurnIds)}))`}
               ${
                 recentRunIds === null
