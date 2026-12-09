@@ -7,6 +7,7 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import {
   findMessagePhrase,
   findSearchTokenRanges,
+  isMessageWordAt,
   messageSearchTokens,
 } from "@t3tools/shared/paletteSearch";
 import { create } from "zustand";
@@ -204,11 +205,7 @@ export function findForMessageMatch(
     exactRange ??
     phraseRange ??
     // A whole word first, as search ranked it: "Café", not "Cafe" in "Cafeteria" or "decafe".
-    words.find(
-      (range) =>
-        !/[\p{L}\p{N}\p{M}]/u.test(snippet[range.start - 1] ?? "") &&
-        !/[\p{L}\p{N}\p{M}]/u.test(snippet[range.end] ?? ""),
-    ) ??
+    words.find((range) => isMessageWordAt(snippet, range)) ??
     words[0];
   if (!shown)
     return { query: word, ...(messageId ? { start: { entryId: messageId, occurrence: 0 } } : {}) };
