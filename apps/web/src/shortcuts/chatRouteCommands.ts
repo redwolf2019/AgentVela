@@ -209,6 +209,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
               ).terminalOpen
             : false,
           previewOpen: readPreviewOpen(),
+          draftThreadRoute: readRouteTarget()?.kind === "draft",
         };
       },
       onKeyDown: (event) => {
