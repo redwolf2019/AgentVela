@@ -7,6 +7,7 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import {
   findMessagePhrase,
   findSearchTokenRanges,
+  isMessagePhraseMatch,
   isMessageWordAt,
   isMessageWordStartAt,
   messageSearchTokens,
@@ -191,10 +192,12 @@ export function useThreadFindOpen(thread: ScopedThreadRef | null, enabled: boole
  * ("sidebar" in "fix sidebar"), written as the snippet writes it ("Café").
  */
 export function findForMessageMatch(
-  match: Pick<OrchestrationThreadSearchMatch, "snippet" | "messageId">,
+  match: Pick<OrchestrationThreadSearchMatch, "snippet" | "messageId" | "quality">,
   query: string,
 ): PendingThreadFind {
-  const { snippet, messageId } = match;
+  const { snippet, messageId, quality } = match;
+  // The snippet collapses paragraph breaks, which find does not search across.
+  const together = quality === undefined || isMessagePhraseMatch(quality);
   const word =
     messageSearchTokens(query).long.reduce(
       (longest, token) => (token.length > longest.length ? token : longest),
@@ -204,7 +207,9 @@ export function findForMessageMatch(
   const exactRange = messageSearchTokens(query).exact
     ? findSearchTokenRanges(snippet, query)[0]
     : undefined;
-  const phraseRange = exactRange ? undefined : (findMessagePhrase(snippet, query) ?? undefined);
+  const phraseRange = exactRange
+    ? undefined
+    : ((together ? findMessagePhrase(snippet, query) : null) ?? undefined);
   const shown =
     exactRange ??
     phraseRange ??
