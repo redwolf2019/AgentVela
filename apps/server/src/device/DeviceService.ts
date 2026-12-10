@@ -435,6 +435,10 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
 
   // Readiness phases replace the shown detail; this restores an incomplete listing's cause once ready.
   const discoveryDetails = new Map<DeviceHostId, string>();
+  // A listing that started before the last published one must not replace it: it can
+  // predate a boot and show the booted emulator as its stopped AVD again.
+  let listingStarts = 0;
+  const publishedListingStarts = new Map<DeviceHostId, number>();
 
   const setHostStatus = (
     hostId: DeviceHostId,
@@ -606,6 +610,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     const sessionKey = (session: DeviceSession) =>
       `${session.hostId}\u0000${session.deviceId}\u0000${session.threadId}\u0000${session.openedAt}`;
     const before = new Set((yield* SynchronizedRef.get(stateRef)).state.sessions.map(sessionKey));
+    const listingStart = ++listingStarts;
     const { devices, detail, androidDiscoveryIncomplete, incompletePlatforms } =
       yield* fetchDevices(ready);
     const hostSummaries = yield* Effect.forEach(hosts.values(), (host) => host.summary);
@@ -613,6 +618,9 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       Effect.gen(function* () {
         if (!(yield* readDeviceSettings).enabled || !host || hosts.get(ready.hostId) !== host)
           return (yield* SynchronizedRef.get(stateRef)).state;
+        if (listingStart < (publishedListingStarts.get(ready.hostId) ?? 0))
+          return (yield* SynchronizedRef.get(stateRef)).state;
+        publishedListingStarts.set(ready.hostId, listingStart);
         if (detail && (incompletePlatforms.length > 0 || androidDiscoveryIncomplete))
           discoveryDetails.set(ready.hostId, detail);
         else discoveryDetails.delete(ready.hostId);
@@ -1285,6 +1293,9 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       const summaries = yield* Effect.forEach(hosts.values(), (host) => host.summary);
       const unchanged = (id: DeviceHostId) =>
         hosts.has(id) && hosts.get(id) === publishedHosts.get(id);
+      for (const id of publishedListingStarts.keys()) {
+        if (!unchanged(id)) publishedListingStarts.delete(id);
+      }
       yield* publish((state) => ({
         ...state,
         hosts: summaries,
