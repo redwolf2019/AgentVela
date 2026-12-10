@@ -150,6 +150,8 @@ function Surface({
     setShown(fileOf(path, source, revision));
     setEdited(null);
     setProblems([]);
+    setFailure(null);
+    setSavedOnce(false);
     setStaleAt(null);
   };
   if (source !== seen) {
@@ -236,7 +238,7 @@ function Surface({
       ? gt("Checking…")
       : dirty
         ? gt("Unsaved changes")
-        : savedOnce && problems.length === 0
+        : savedOnce && problems.length === 0 && onDisk.length === 0 && failure === null
           ? gt("Saved and running")
           : null;
 
