@@ -132,6 +132,12 @@ const policies = (): ReadonlyArray<Policy> => [
     toggle: "WorktreeLayoutCommands",
   },
   {
+    id: "LinkedEnvironments",
+    title: "Allow linked environments",
+    help: "Disabled stops this machine from linking to other environments and from accepting links. Existing links stop working but can still be unlinked.",
+    toggle: "LinkedEnvironments",
+  },
+  {
     id: "Telemetry",
     title: "Allow telemetry export",
     help: "Disabled stops the AgentVela server from exporting traces, metrics, and logs to an OpenTelemetry endpoint, including the browser traces it forwards. Enabled turns nothing on: export still needs a configured endpoint.",
