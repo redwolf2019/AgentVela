@@ -3,14 +3,10 @@ import { msg } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import {
   VoiceTranscriptionError,
-  VOICE_RECORDING_LIMIT_SECONDS,
   throwIfVoiceTranscriptionAborted,
   type VoiceTranscriber,
 } from "@t3tools/client-runtime/voice-input";
 import type { SpeechPcm } from "@t3tools/shared/speech";
-
-const pcmBytesPerSecond = 16_000 * 2;
-const maxPcmBytes = pcmBytesPerSecond * VOICE_RECORDING_LIMIT_SECONDS;
 
 export function createEnvironmentTranscriber(input: {
   readonly canSend: () => boolean;
@@ -50,19 +46,13 @@ export function createEnvironmentTranscriber(input: {
           check(signal);
           const decoded = await input.decode(uri);
           check(signal);
-          if (
-            !decoded.length ||
-            decoded.length % 2 ||
-            decoded.length > maxPcmBytes + pcmBytesPerSecond
-          ) {
+          if (!decoded.length || decoded.length % 2) {
             throw new VoiceTranscriptionError({
               code: "transcription-failed",
               message: m(msg("This recording couldn’t be read. Try recording again.")),
             });
           }
-          // A timed native stop can include a final encoder packet beyond the recording limit.
-          const bytes = decoded.subarray(0, maxPcmBytes);
-          const text = await input.upload({ s16le: bytes }, signal);
+          const text = await input.upload({ s16le: decoded }, signal);
           check(signal);
           return text;
         },
