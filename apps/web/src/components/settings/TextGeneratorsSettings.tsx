@@ -6,6 +6,7 @@ import {
   type ServerProvider,
   TextGeneratorConfig,
   type TextGeneratorModel,
+  type TextGeneratorUpdate,
 } from "@t3tools/contracts";
 import { pickModelSelection } from "@t3tools/shared/model";
 import { AsyncResult } from "effect/reactivity";
@@ -16,6 +17,9 @@ import { type SubmitEvent, useId, useLayoutEffect, useRef, useState } from "reac
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { useServerConfigs } from "../../state/entities";
+import { serverEnvironment } from "../../state/server";
 import {
   checkTextGeneratorConfig,
   rereadTextGeneratorModels,
@@ -260,6 +264,8 @@ export function TextGeneratorWizard({
   const gt = useGT();
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const acceptsUpdates =
+    useServerConfigs().get(environmentId)?.environment.capabilities.textGeneratorUpdates === true;
   const formId = useId();
   const pending = useRef<AbortController | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dismiss the mounted wizard's pending connection check on unmount
@@ -303,9 +309,12 @@ export function TextGeneratorWizard({
     ? textGeneratorDisplayName(config.value, messages)
     : messages(preset.label);
 
+  // Another client or an agent removed the saved generator; saving would add it back.
+  const removed = savedId !== null && !Object.hasOwn(settings.textGenerators, savedId);
+
   const connect = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canConnect || checking) return;
+    if (!canConnect || checking || removed) return;
     const id = savedId ?? nextTextGeneratorId(preset.id, settings, providers);
     setChecking(true);
     setCheckError(null);
@@ -319,8 +328,17 @@ export function TextGeneratorWizard({
       setCheckError(result.error);
       return;
     }
+    // A removal can land during the check, after this render read `settings.textGenerators`.
+    const latest = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId));
+    if (savedId !== null && latest !== null && !Object.hasOwn(latest.textGenerators, savedId)) {
+      setChecking(false);
+      return;
+    }
+    // Older servers reject `{ update }`; they keep the plain upsert they always took.
+    const entry: TextGeneratorConfig | TextGeneratorUpdate =
+      savedId !== null && acceptsUpdates ? { update: config.value } : config.value;
     updateSettings(
-      { textGenerators: { [id]: config.value } },
+      { textGenerators: { [id]: entry } },
       {
         onFailed: () => setChecking(false),
         onSaved: () => {
@@ -472,6 +490,11 @@ export function TextGeneratorWizard({
                     onChange={(event) => setLabel(event.target.value)}
                   />
                 </div>
+                {removed ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    <T>This text generator no longer exists.</T>
+                  </p>
+                ) : null}
                 {checkError ? (
                   <p role="alert" className="text-sm text-destructive">
                     {checkError}
@@ -516,7 +539,7 @@ export function TextGeneratorWizard({
               <Button variant="outline" onClick={close}>
                 <T>Cancel</T>
               </Button>
-              <Button type="submit" form={formId} disabled={!canConnect || checking}>
+              <Button type="submit" form={formId} disabled={!canConnect || checking || removed}>
                 {checking ? <Spinner /> : null}
                 {checking ? gt("Connecting") : existing ? gt("Save and continue") : gt("Connect")}
               </Button>

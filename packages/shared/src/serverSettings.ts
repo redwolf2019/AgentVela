@@ -609,7 +609,20 @@ export function applyServerSettingsPatch(
     ...(patch.defaultProjectScripts !== undefined
       ? { defaultProjectScripts: patch.defaultProjectScripts }
       : {}),
-    textGenerators: mergeSettingsEntries(current.textGenerators, textGeneratorsPatch),
+    textGenerators: mergeSettingsEntries(
+      current.textGenerators,
+      textGeneratorsPatch === undefined
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(textGeneratorsPatch).flatMap(([id, entry]) =>
+              entry === null || !("update" in entry)
+                ? [[id, entry]]
+                : Object.hasOwn(current.textGenerators, id)
+                  ? [[id, entry.update]]
+                  : [],
+            ),
+          ),
+    ),
     secretProviders: mergeSettingsEntries(current.secretProviders, secretProvidersPatch),
     ...(patch.sourceControlWriterModelSelection !== undefined
       ? { sourceControlWriterModelSelection: patch.sourceControlWriterModelSelection }
