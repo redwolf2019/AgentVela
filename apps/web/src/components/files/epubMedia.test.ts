@@ -114,3 +114,15 @@ it.each([
   `);
   expect(ttmlCaptions(captions)).toBe(`WEBVTT\n\n${timing}\nDoor closes\n`);
 });
+
+it("DFXP captions in the October 2006 namespace convert with their frame rate", () => {
+  const captions = parseXml(`
+    <tt xmlns="http://www.w3.org/2006/10/ttaf1" xmlns:ttp="http://www.w3.org/2006/10/ttaf1#parameter"
+      ttp:frameRate="25">
+      <body><div><p begin="00:00:01:15" end="00:00:03:00">Stage lights fade in</p></div></body>
+    </tt>
+  `);
+  expect(ttmlCaptions(captions)).toBe(
+    "WEBVTT\n\n00:00:01.600 --> 00:00:03.000\nStage lights fade in\n",
+  );
+});
