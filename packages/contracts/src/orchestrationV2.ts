@@ -2679,7 +2679,7 @@ export const OrchestrationV2ShellResumable = Schema.Struct({
 });
 export type OrchestrationV2ShellResumable = typeof OrchestrationV2ShellResumable.Type;
 
-export const OrchestrationV2ShellStreamItemBase = Schema.Union([
+const OrchestrationV2ShellStreamItemBase = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("synchronized"),
   }),

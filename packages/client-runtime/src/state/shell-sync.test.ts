@@ -1825,4 +1825,58 @@ describe("environment shell cold start", () => {
         yield* h.liveAt(HTTP_SEQUENCE + 1);
       }),
   );
+
+  it.effect(
+    "drops same-chunk deltas around snapshot-required and ignores trailing items during same-session reload",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeColdStart(
+          { ...RECENT_ORIGIN, ...FAMILY_FLAGS },
+          {
+            serverResumes: true,
+            holdLoads: true,
+          },
+        );
+        yield* Queue.take(h.loadOptions);
+        yield* h.connect(FAMILY_CONFIG);
+        yield* h.releaseLoads;
+
+        const initial = yield* Queue.take(h.subscriptions);
+        yield* Queue.offerAll(initial.events, [
+          {
+            kind: "thread.updated",
+            sequence: CACHED_SEQUENCE + 1,
+            location: "active",
+            thread: { ...v2ThreadShell, title: "Delta before snapshot-required" },
+          },
+          { kind: "snapshot-required" },
+          { kind: "cursor", sequence: CACHED_SEQUENCE + 2 },
+        ]);
+        expect(yield* Queue.take(h.loadOptions)).toEqual(FAMILY_FLAGS);
+
+        // Trailing items emitted on the invalidated attempt while HTTP reload is in flight must not land.
+        yield* Queue.offerAll(initial.events, [
+          { kind: "cursor", sequence: CACHED_SEQUENCE + 50 },
+          { kind: "synchronized" },
+        ]);
+        yield* TestClock.adjust("1 millis");
+
+        const duringReload = yield* SubscriptionRef.get(h.shellState);
+        expect(duringReload.status).toBe("synchronizing");
+        expect(Option.getOrThrow(duringReload.snapshot).snapshotSequence).toBe(CACHED_SEQUENCE);
+        expect(Option.getOrThrow(duringReload.snapshot).threads[0]?.title).toBe(
+          v2ThreadShell.title,
+        );
+
+        yield* h.releaseLoads;
+        const reloaded = yield* Queue.take(h.subscriptions);
+        expect(reloaded.input).toMatchObject({
+          afterSequence: HTTP_SEQUENCE + 1,
+          ...SHELL_WIRE_FLAGS,
+          requestCompletionMarker: true,
+        });
+        yield* Queue.offer(reloaded.events, { kind: "synchronized" });
+        yield* h.liveAt(HTTP_SEQUENCE + 1);
+      }),
+  );
 });

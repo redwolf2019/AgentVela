@@ -416,7 +416,6 @@ describe("SERVER_SETTINGS_DEFAULTS_DIGEST", () => {
     const digestInput = {
       defaults: encodedDefaults,
       nested: [
-        "agentFeedback",
         "cloudSpeechCredentials",
         "observability",
         "sourceControlWritingStyle",
@@ -459,7 +458,7 @@ describe("sparse ServerSettings wire encoding", () => {
     const customSettings = {
       ...serverNormalizedDefault,
       defaultAutoPull: true,
-      enableProviderUpdateChecks: false,
+      enableProviderUpdateChecks: true,
       defaultThreadEnvMode: "worktree" as const,
       idleCompaction: "beforeCacheExpires" as const,
       compactIdleThreads: true,
