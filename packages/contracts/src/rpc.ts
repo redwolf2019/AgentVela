@@ -2314,7 +2314,7 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
     modelCapabilityProfiles: Schema.optional(Schema.Boolean),
     /** Send late open/endpoint discovery as `discoveryUpdated`; older clients reject the event type. */
     discoveryDeltas: Schema.optional(Schema.Boolean),
-    /** Send checkedAt-only provider and usage-limit polls as `checkStampsUpdated`; older clients reject the event type. */
+    /** Send checkedAt-only provider polls as `checkStampsUpdated`; older clients reject the event type. */
     checkStampDeltas: Schema.optional(Schema.Boolean),
   }),
   success: ServerConfigStreamEvent,

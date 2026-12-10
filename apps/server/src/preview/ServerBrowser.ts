@@ -3959,8 +3959,6 @@ const make = Effect.gen(function* () {
               const releasing = tab.control.release(viewer.id, async () => {
                 await releaseViewerInput(viewer, session);
                 viewer.requestedSize = null;
-                // The released viewer's size no longer applies to a hidden desktop tab.
-                if (tab.desktop && !tab.closing) await applySetting(tab, tab.setting);
               });
               broadcastControl(tab);
               await releasing;

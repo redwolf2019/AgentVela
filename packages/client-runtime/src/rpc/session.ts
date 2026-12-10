@@ -548,8 +548,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       input: ServerConfigSubscriptionInput,
     ): ServerConfigSubscription => {
       // Expand compact snapshots, keybindings, profiles, and settings first, then resolve
-      // provider and check-stamp deltas against this stream's own settings, provider, and
-      // usage-limit baselines so fetched catalogs never leak back in. A delta with no baseline
+      // provider and check-stamp deltas against this stream's own settings and provider
+      // baselines so fetched catalogs never leak back in. A delta with no baseline
       // entry recovers once on the same socket with a full subscription without delta flags.
       const resolvedInput = withSessionConfigDefaults(input);
       const subscribeOnce = (

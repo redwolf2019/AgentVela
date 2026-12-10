@@ -6831,3 +6831,77 @@ it.effect(
       assert.strictEqual(summaryReads, readsBeforeV3 + 1);
     }),
 );
+
+it.effect(
+  "invalidates epochs and emits a scoped refresh uninterruptibly when a PR mutation is interrupted or fails at the provider",
+  () =>
+    Effect.gen(function* () {
+      const writeEntered = yield* Deferred.make<void>();
+      let title = "Initial";
+      let mode: "interrupt" | "provider-error" = "interrupt";
+      const provider = fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+        getChangeRequest: () => Effect.succeed({ ...hostedChangeRequest("body"), title }),
+        updateChangeRequest: () =>
+          mode === "interrupt"
+            ? Effect.gen(function* () {
+                title = "Interrupted Write";
+                yield* Deferred.succeed(writeEntered, undefined);
+                return yield* Effect.never;
+              })
+            : Effect.suspend(() => {
+                title = "Partial Provider Write";
+                return Effect.fail(
+                  new PullRequestProviderError({
+                    provider: SourceControlProviderKind.make("github"),
+                    operation: "updateChangeRequest",
+                    reason: "failed",
+                    detail: "partial write",
+                  }),
+                );
+              }),
+      });
+      const service = yield* makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
+        ],
+        providers: [
+          {
+            ...provider,
+            capabilities: {
+              ...provider.capabilities,
+              edit: { changeRequest: true, comment: true },
+            },
+          },
+        ],
+      });
+      const ref = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
+      // Seed one setup event so startRefreshCollector confirms subscription readiness first.
+      yield* service.invalidate({}, { notifyReaders: true });
+      const eventsFiber = yield* startRefreshCollector(service.subscribeRefreshEvents, 2);
+
+      // Warm cache with initial summary.
+      assert.strictEqual((yield* service.summary(ref)).title, "Initial");
+
+      // 1) Interrupted mutation after remote write invalidates cache/epochs and emits refresh.
+      const interruptedUpdate = yield* service
+        .update({ ...ref, title: "Interrupted Write" })
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(writeEntered);
+      yield* Fiber.interrupt(interruptedUpdate);
+      assert.strictEqual((yield* service.summary(ref)).title, "Interrupted Write");
+
+      // 2) Provider failure after partial remote write also invalidates and emits refresh.
+      mode = "provider-error";
+      const err = yield* service
+        .update({ ...ref, title: "Partial Provider Write" })
+        .pipe(Effect.flip);
+      assert.strictEqual(err._tag, "PullRequestOperationError");
+      assert.strictEqual((yield* service.summary(ref)).title, "Partial Provider Write");
+
+      const collected = Array.from(yield* Fiber.join(eventsFiber));
+      assert.deepStrictEqual(
+        collected.map((event) => event.reason),
+        ["mutation", "mutation"],
+      );
+    }),
+);

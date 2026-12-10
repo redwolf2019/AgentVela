@@ -4594,13 +4594,18 @@ export const make = Effect.gen(function* () {
         const { project, ref } = yield* resolveCanonicalRef(input);
         yield* invalidateRefCache(ref).pipe(
           Effect.andThen(method(input)),
-          Effect.ensuring(invalidateRefCache(ref)),
-          Effect.tap(() =>
-            invalidateRefAndEmit(ref, "mutation", {
-              bumpListings: true,
-              project,
-              inputRef: input,
-            }),
+          Effect.onExit((exit) =>
+            Exit.isSuccess(exit) ||
+            Cause.hasInterrupts(exit.cause) ||
+            Option.exists(Cause.findErrorOption(exit.cause), (error) =>
+              isPullRequestProviderError(error.cause),
+            )
+              ? invalidateRefAndEmit(ref, "mutation", {
+                  bumpListings: true,
+                  project,
+                  inputRef: input,
+                })
+              : invalidateRefCache(ref),
           ),
         );
       });

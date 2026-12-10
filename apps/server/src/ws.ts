@@ -776,7 +776,7 @@ const withCompactServerConfigStream = (options: {
     },
   );
 
-function sameJsonValue(left: unknown, right: unknown, ignoreCheckedAt = false): boolean {
+function sameJsonValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
     return false;
@@ -786,26 +786,18 @@ function sameJsonValue(left: unknown, right: unknown, ignoreCheckedAt = false): 
       return false;
     }
     for (let index = 0; index < left.length; index += 1) {
-      if (!sameJsonValue(left[index], right[index], ignoreCheckedAt)) return false;
+      if (!sameJsonValue(left[index], right[index])) return false;
     }
     return true;
   }
   const before = left as Record<string, unknown>;
   const after = right as Record<string, unknown>;
   for (const key of Object.keys(before)) {
-    if (ignoreCheckedAt && key === "checkedAt") continue;
-    if (
-      !sameJsonValue(
-        before[key],
-        Object.hasOwn(after, key) ? after[key] : undefined,
-        ignoreCheckedAt,
-      )
-    ) {
+    if (!sameJsonValue(before[key], Object.hasOwn(after, key) ? after[key] : undefined)) {
       return false;
     }
   }
   for (const key of Object.keys(after)) {
-    if (ignoreCheckedAt && key === "checkedAt") continue;
     if (!Object.hasOwn(before, key) && after[key] !== undefined) {
       return false;
     }
