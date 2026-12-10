@@ -398,6 +398,7 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
       passiveSubscriptionUsage: Stream.fromQueue(passiveUsageQueue),
       orchestrationAdapter,
       textGeneration,
+      investigatesCheckout: true,
     } satisfies ProviderInstance;
   }),
 };

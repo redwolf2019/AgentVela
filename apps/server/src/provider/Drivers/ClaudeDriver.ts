@@ -389,6 +389,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         ),
       orchestrationAdapter,
       textGeneration,
+      investigatesCheckout: true,
       querySubscriptionUsage: queryClaudeSubscriptionUsage({
         claudeSettings: effectiveConfig,
         environment: processEnv,
