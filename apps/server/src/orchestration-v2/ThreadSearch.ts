@@ -38,9 +38,8 @@ import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
   unaccentedMessageSearchText,
   indexedMessageCondition,
-  MARKDOWN_LINK,
-  messageSearchText,
   nonPlaceholderMessageCondition,
+  plainSearchText,
 } from "./messageSearchIndex.ts";
 import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
 import { withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
@@ -346,7 +345,7 @@ export const messageHitsQuery = (
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
             messages.role AS source,
-            ${messageSearchText(sql)} AS text,
+            json_extract(messages.payload_json, '$.text') AS text,
             messages.created_at AS "messageCreatedAt"
           FROM orchestration_v2_projection_messages AS messages
           INNER JOIN eligible ON eligible.thread_id = messages.thread_id
@@ -363,7 +362,7 @@ export const messageHitsQuery = (
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
             messages.role AS source,
-            ${messageSearchText(sql)} AS text,
+            json_extract(messages.payload_json, '$.text') AS text,
             messages.created_at AS "messageCreatedAt"
           FROM orchestration_v2_message_search
           INNER JOIN orchestration_v2_projection_messages AS messages
@@ -664,7 +663,7 @@ export const make = Effect.gen(function* () {
     for (const row of rows) {
       // A thread shows a link as its text, so messages are matched as they read. Webhook URL
       // tokens are withheld before matching, so a snippet cut inside the URL has none.
-      const text = withoutWebhookUrlToken(row.text.replace(MARKDOWN_LINK, "$2"));
+      const text = withoutWebhookUrlToken(plainSearchText(row.text));
       const match = matchMessage(text);
       if (match === null) continue;
       const hit = { row, text, ...match };
