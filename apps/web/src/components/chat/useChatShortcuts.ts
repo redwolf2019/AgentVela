@@ -35,8 +35,11 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "rightPanel.close",
   "rightPanel.toggleMaximized",
 ]);
-/** A side chat's own commands, run from anywhere in its pane. */
-const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set(["chat.find"]);
+/** A side chat's own commands, run from anywhere in its pane: its find and copy. */
+const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
+  "chat.find",
+  "thread.copyReference",
+]);
 
 const ESCAPE_LAYER = `${TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR},[data-composer-stash-drawer="true"],[data-mcp-app-fullscreen]`;
 
@@ -195,7 +198,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       readContext: () => input.getShortcutContext(event.target),
     });
     let run: ChatShortcutHandler | undefined;
-    if (command === "chat.find") run = input.commands[command];
+    if (command && SIDE_CHAT_OWN_COMMANDS.has(command)) run = input.commands[command];
     else if (command && event.target instanceof Node && composerElement?.contains(event.target)) {
       run = composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command];
     }

@@ -79,10 +79,16 @@ function Chat(props: {
   scriptKeybindings?: ResolvedKeybindingsConfig;
   scriptsRan?: string[];
   contextReads?: string[];
+  copied?: string[];
 }) {
   useChatShortcuts({
     enabled: !props.disabled,
-    keybindings: [...stopBindings, ctrl("f", "chat.find"), ctrl("k", "commandPalette.toggle")],
+    keybindings: [
+      ...stopBindings,
+      ctrl("f", "chat.find"),
+      ctrl("k", "commandPalette.toggle"),
+      ctrl("c", "thread.copyReference", true),
+    ],
     scriptKeybindings: props.scriptKeybindings ?? [],
     getShortcutContext: (target) => {
       props.contextReads?.push("read");
@@ -108,6 +114,7 @@ function Chat(props: {
     closeThreadFind: () => void props.findCloses?.push("main"),
     commands: {
       "chat.find": () => void props.finds?.push("main"),
+      "thread.copyReference": () => void props.copied?.push("main"),
       "thread.stop": () => void props.stops?.push("main"),
     },
     fallback: (command) =>
@@ -259,6 +266,7 @@ const sideChatKeybindings: ResolvedKeybindingsConfig = [
   ...stopBindings,
   ctrl("m", "modelPicker.toggle", true),
   ctrl("x", "thread.stop", true),
+  ctrl("c", "thread.copyReference", true),
   // The default find rule, with ctrl for mod so it matches on every platform.
   ...compileResolvedKeybindingsConfig([
     { key: "ctrl+f", command: "chat.find", when: "!terminalFocus && !previewFocus" },
@@ -272,6 +280,7 @@ function SideChat(props: {
   stops: string[];
   finds?: string[];
   findCloses?: string[];
+  copied?: string[];
 }) {
   const [composerElement, setComposerElement] = useState<HTMLDivElement | null>(null);
   useChatShortcuts({
@@ -297,6 +306,7 @@ function SideChat(props: {
     closeThreadFind: () => void props.findCloses?.push("side"),
     commands: {
       "thread.stop": () => void props.stops.push("stop"),
+      "thread.copyReference": () => void props.copied?.push("side"),
       "chat.find": () => void props.finds?.push("side"),
     },
     fallback: () => undefined,
@@ -612,4 +622,22 @@ it("consumes bare Escape when dismissing a live citation before stopping the run
   expect(stops).toEqual([]);
   await userEvent.keyboard("{Escape}");
   expect(stops).toEqual(["main"]);
+});
+
+it("runs thread.copyReference for the side chat when focus is inside the side chat pane", async () => {
+  const copied: string[] = [];
+  await using screen = await render(
+    <>
+      <Chat composerKeys={[]} copied={copied} />
+      <SideChat toggles={[]} stops={[]} copied={copied} />
+    </>,
+    options,
+  );
+
+  await userEvent.click(screen.getByLabelText("Side chat timeline"));
+  await userEvent.keyboard("{Control>}{Shift>}C{/Shift}{/Control}");
+  await userEvent.click(screen.getByLabelText("Main composer"));
+  await userEvent.keyboard("{Control>}{Shift>}C{/Shift}{/Control}");
+
+  expect(copied).toEqual(["side", "main"]);
 });
