@@ -87,6 +87,8 @@ export function TextGeneratorsSettings({
   const messages = useMessages();
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const acceptsUpdates =
+    useServerConfigs().get(environmentId)?.environment.capabilities.textGeneratorUpdates === true;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [removing, setRemoving] = useState<ProviderInstanceId | null>(null);
   const [viewing, setViewing] = useState<Saved | null>(null);
@@ -170,9 +172,12 @@ export function TextGeneratorsSettings({
                     </Menu>
                     <Switch
                       checked={config.enabled}
-                      onCheckedChange={(enabled) =>
-                        updateSettings({ textGenerators: { [id]: { ...config, enabled } } })
-                      }
+                      onCheckedChange={(enabled) => {
+                        const next = { ...config, enabled };
+                        updateSettings({
+                          textGenerators: { [id]: acceptsUpdates ? { update: next } : next },
+                        });
+                      }}
                       aria-label={gt("Enable {name}", { name })}
                     />
                   </div>
