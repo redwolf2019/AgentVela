@@ -2,6 +2,7 @@ import { useGT } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 
+import { useFormattingLocale } from "../../../i18n/formattingLocale";
 import { copyTextWithHaptic } from "../../../lib/copyTextWithHaptic";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/preferences";
 import { serverEnvironment } from "../../../state/server";
@@ -17,6 +18,10 @@ export function DatabaseStorageNotice({
   readonly targets: readonly SettingsTarget[];
 }) {
   const gt = useGT();
+  const gib = new Intl.NumberFormat(useFormattingLocale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
   const recommendations = useAtomValue(
     serverEnvironment.databaseCompactionRecommendations(
       JSON.stringify(targets.map((target) => target.environmentId)),
@@ -44,7 +49,7 @@ export function DatabaseStorageNotice({
           icon="doc.on.doc"
           label={targets.find((target) => target.environmentId === environmentId)?.label ?? ""}
           description={status.compactCommand}
-          detail={gt("{size} GiB", { size: (status.reclaimableBytes / 1024 ** 3).toFixed(1) })}
+          detail={gt("{size} GiB", { size: gib.format(status.reclaimableBytes / 1024 ** 3) })}
           onPress={() => copyTextWithHaptic(status.compactCommand, { target: "command" })}
         />
       ))}
