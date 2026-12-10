@@ -159,6 +159,7 @@ describe("resolveCodexFileCitationLink", () => {
 
   it.each([
     "https://example.com/report.pdf",
+    "https://example.com/my%20docs/report.pdf?download=1&page=2#summary",
     "file:/workspace/notes.txt",
     "sandbox:/mnt/data/report.pdf",
     "/workspace/notes:final.txt",
@@ -167,9 +168,31 @@ describe("resolveCodexFileCitationLink", () => {
   ])("preserves supported URIs, absolute paths, and Windows drive paths: %s", (path) => {
     expect(resolveCodexFileCitationLink({ path })?.href).toBe(path);
   });
+
+  it("keeps a web URL's own fragment instead of adding a second one", () => {
+    expect(
+      resolveCodexFileCitationLink({
+        path: "https://example.com/main.ts#L10",
+        line_range_start: "20",
+      })?.href,
+    ).toBe("https://example.com/main.ts#L10");
+  });
 });
 
 describe("codexFileCitationMarkdown", () => {
+  it.each([
+    [
+      "https://example.com/report.pdf?download=1&page=2",
+      "https://example.com/report.pdf?download=1&page=2#L7",
+    ],
+    ["https://example.com/?a=1&copy;", "https://example.com/?a=1%26copy;#L7"],
+  ])("keeps web URL query separators when copied: %s", (path, url) => {
+    const citation = resolveCodexFileCitationLink({ path, line_range_start: "7" });
+    const tree = parseMarkdownWithMath(citation ? codexFileCitationMarkdown(citation) : "");
+    const link = tree.children[0]?.type === "paragraph" ? tree.children[0].children[0] : undefined;
+    expect(link?.type === "link" ? link.url : undefined).toBe(url);
+  });
+
   it("escapes Markdown syntax in the visible filename", () => {
     const citation = resolveCodexFileCitationLink({
       path: "reports/*draft*_[copy]`~<&|.txt",
