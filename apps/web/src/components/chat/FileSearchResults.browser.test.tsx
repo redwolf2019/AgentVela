@@ -32,7 +32,6 @@ describe("FileSearchResults", () => {
       "export const second",
     ]);
   });
-
   it("falls back to a case-insensitive highlight and skips patterns JavaScript can't run safely", async () => {
     await using screen = await render(
       <div>
@@ -67,5 +66,20 @@ describe("FileSearchResults", () => {
     expect(marks(screen.container)).toEqual(["NEEDLE"]);
     expect(screen.container.textContent).toContain("const needle = 2;");
     expect(screen.container.textContent).toContain(`${"a".repeat(100)}!needle`);
+  });
+
+  it("highlights every case of the pattern once a line shows the search ignored case", async () => {
+    await using screen = await render(
+      <FileSearchResults
+        pattern="todo"
+        workspaceRoot={undefined}
+        results={[
+          { fileName: "src/a.ts", line: 3, preview: "// TODO: rename the todo list" },
+          { fileName: "src/b.ts", line: 7, preview: "// Todo: drop this" },
+        ]}
+      />,
+      { router: false },
+    );
+    expect(marks(screen.container)).toEqual(["TODO", "todo", "Todo"]);
   });
 });
