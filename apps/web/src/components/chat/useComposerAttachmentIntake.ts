@@ -47,6 +47,7 @@ import {
 } from "@t3tools/client-runtime/text-paste";
 import {
   inheritComposerImageThumbnail,
+  MAX_COMPRESSIBLE_SOURCE_BYTES,
   prepareImageForAttachment,
 } from "../../lib/imageCompression";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -204,6 +205,14 @@ export function useComposerAttachmentIntake(input: {
         continue;
       }
       if (attachmentKind === "image") {
+        if (file.size > MAX_COMPRESSIBLE_SOURCE_BYTES) {
+          error = m(
+            msg("''{name}'' is too large to attach, even after compression.", {
+              name: file.name,
+            }),
+          );
+          continue;
+        }
         acceptedImages.push(normalizeComposerImageFileMimeType(file));
       } else {
         if (fileStagingLimit === null) {

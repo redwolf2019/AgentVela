@@ -23,6 +23,7 @@ import { showThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { questionAttachmentDraftId } from "../../questionAttachments";
 import { readComposerImageBytes } from "./composerAttachmentFiles";
+import { MAX_COMPRESSIBLE_SOURCE_BYTES } from "../../lib/imageCompression";
 import {
   getPreparingComposerImages,
   useSubmitAfterPreparingImages,
@@ -398,3 +399,62 @@ it.each(["thread", "session"] as const)(
     expect(restored?.images).toEqual([]);
   },
 );
+
+it("does not let an image too large to compress take the last attachment slot", async () => {
+  const store = useComposerDraftStore.getState();
+  const threadId = ThreadId.make("thread");
+  const target = DraftId.make("intake-huge-image-slot");
+  using _draft = {
+    [Symbol.dispose]: () => store.clearComposerContent(target),
+  };
+  const targetKey = composerTargetKey(target);
+  const setThreadError = vi.fn();
+  compression.prepare.mockReset().mockImplementation(compress);
+  const input = {
+    activeThreadId: threadId,
+    activePendingProgress: null,
+    activePendingIsResponding: false,
+    pendingUserInputs: [],
+    supportsQuestionAttachments: false,
+    isLiteralPendingAnswer: false,
+    projectSelectionRequired: false,
+    questionAttachmentTarget: null,
+    attachmentTargetKey: targetKey,
+    fileStagingLimit: 1024 * 1024,
+    promptRef: { current: "" },
+    composerImagesRef: { current: [] },
+    composerFilesRef: { current: [] },
+    composerEditorRef: { current: null },
+    isRevertingCheckpointRef: { current: false },
+    setThreadError,
+    countReservedAttachments: () =>
+      PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 + getPreparingComposerImages(targetKey).length,
+    addComposerImage: (image) => store.addImages(target, [image]),
+    addComposerImagesToDraft: (images) => store.addImages(target, images),
+    addComposerFilesToDraft: () => [],
+    removeComposerImageFromDraft: (id) => store.removeImage(target, id),
+    insertAttachmentReferences: () => false,
+  } satisfies IntakeInput;
+  let intake!: Intake;
+  await using _screen = await render(
+    <Harness
+      input={input}
+      ready={(value) => {
+        intake = value;
+      }}
+    />,
+  );
+  const hugePng = new File(["x"], "huge.png", { type: "image/png" });
+  Object.defineProperty(hugePng, "size", { value: MAX_COMPRESSIBLE_SOURCE_BYTES + 1 });
+  const validPng = pastedImage();
+
+  await act(() => intake.addComposerAttachments([hugePng, validPng]));
+
+  expect(compression.prepare).toHaveBeenCalledOnce();
+  expect(compression.prepare.mock.lastCall?.[0]).toBe(validPng);
+  expect(setThreadError).toHaveBeenLastCalledWith(
+    threadId,
+    "'huge.png' is too large to attach, even after compression.",
+  );
+  expect(store.getComposerDraft(target)?.images.map((image) => image.name)).toEqual(["image.png"]);
+});
