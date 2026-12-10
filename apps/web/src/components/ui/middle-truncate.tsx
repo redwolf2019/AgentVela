@@ -126,6 +126,7 @@ const DEFAULT_TAIL = 10;
 const MAX_SEGMENT_TAIL = 16;
 const MIN_WORD_TAIL = 4;
 const WORD_BREAK = /[-_./]/;
+let graphemes: Intl.Segmenter | undefined;
 
 export function splitForMiddleTruncate(
   value: string,
@@ -163,7 +164,12 @@ export function splitForMiddleTruncate(
     }
     if (snapped > 0) cut = snapped;
   }
-  // Never start the tail on a combining mark cut off its base letter.
-  while (cut > 0 && /\p{M}/u.test(chars[cut]!)) cut -= 1;
-  return { head: chars.slice(0, cut).join(""), tail: chars.slice(cut).join("") };
+  let boundary = chars.slice(0, cut).join("").length;
+  // Printable ASCII has no multi-character clusters, so skip the segmenter for it.
+  if (/[^\x20-\x7E]/.test(value)) {
+    graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    boundary = graphemes.segment(value).containing(boundary)!.index;
+    if (boundary === 0) return null;
+  }
+  return { head: value.slice(0, boundary), tail: value.slice(boundary) };
 }
