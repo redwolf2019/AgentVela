@@ -2734,7 +2734,7 @@ export const OrchestrationV2ShellStreamItemBase = Schema.Union([
   }),
 ]);
 
-export const withCompactShellStreamItemWire = <S extends Schema.Top>(schema: S) =>
+const withCompactShellStreamItemWire = <S extends Schema.Top>(schema: S) =>
   withCompactShellWire(schema, (item) => {
     switch (item.kind) {
       case "snapshot":

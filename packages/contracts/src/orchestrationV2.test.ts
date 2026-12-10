@@ -23,7 +23,6 @@ import {
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderThreadJson,
   OrchestrationV2RpcSchemas,
-  OrchestrationV2ShellStreamItem,
   OrchestrationV2Subagent,
   OrchestrationV2SubagentJson,
   OrchestrationV2SubscribeThreadInput,
