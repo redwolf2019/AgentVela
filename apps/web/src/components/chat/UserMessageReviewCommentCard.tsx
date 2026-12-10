@@ -4,6 +4,7 @@ import { FileDiff } from "@pierre/diffs/react";
 import { useRenderedAppearance } from "../../hooks/useTheme";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import {
+  DIFF_SURFACE_THEME_UNSAFE_CSS,
   getRenderablePatch,
   resolveDiffThemeName,
   resolveFileDiffPath,
@@ -77,7 +78,9 @@ export default function UserMessageReviewCommentCard({
                 collapsed: false,
                 diffStyle: "unified",
                 theme: resolveDiffThemeName(renderedAppearance),
+                themeType: renderedAppearance,
                 preferredHighlighter: PREFERRED_HIGHLIGHTER,
+                unsafeCSS: DIFF_SURFACE_THEME_UNSAFE_CSS,
               }}
             />
           ))}
