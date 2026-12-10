@@ -697,7 +697,8 @@ const make = Effect.gen(function* () {
 
   /**
    * Stops the task there. A follow-up whose run there is still queued shares the thread with
-   * other runs, so only that run is cancelled; anything else is stopped as `stopThere` does.
+   * other runs, so only that run is cancelled, as is one too old to be listed that is not the
+   * thread's active run; anything else is stopped as `stopThere` does.
    * A run whose status cannot be read fails the stop rather than stopping the whole thread.
    */
   const stopTaskThere = (
@@ -721,7 +722,11 @@ const make = Effect.gen(function* () {
             .pipe(
               Effect.map((read) => {
                 const run = read.recentRuns.find((run) => run.runId === remote.runId);
-                return run === undefined || run.status === "queued" || isTerminal(run.status);
+                return (
+                  run?.status === "queued" ||
+                  (run !== undefined && isTerminal(run.status)) ||
+                  (run === undefined && read.thread.activeRunId !== remote.runId)
+                );
               }),
             ),
       reason,
