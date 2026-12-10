@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { useFormattingLocale } from "~/i18n/I18nProvider";
+import type { VoiceInputPersistentDraft } from "~/speech/useEnvironmentSpeechInput";
 import { TextFieldSpeechControls, useTextFieldSpeech } from "~/speech/useTextFieldSpeech";
 import { textDirection } from "~/textDirection";
 
@@ -21,11 +22,20 @@ import { Button } from "../ui/button";
 export type AssistantCitationCommentDictation = {
   /** False when nothing is being dictated; otherwise `settle` gets the comment once it is transcribed. */
   finish: (settle: (comment: string) => void) => boolean;
+  /** Cancels any active dictation when the popover itself is dismissed via Escape. */
+  cancelDictation: () => void;
+};
+
+export type AssistantCitationSpeechTarget = {
+  readonly ownerKey: string;
+  readonly label?: string | null | undefined;
+  readonly persistentDraft?: VoiceInputPersistentDraft | undefined;
 };
 
 export function AssistantCitationCommentEditor({
   citation,
   inputRef,
+  speechTarget,
   onSubmit,
   onSubmitAndSend,
   onCancel,
@@ -35,6 +45,7 @@ export function AssistantCitationCommentEditor({
 }: {
   citation: AssistantCitation;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
+  speechTarget?: AssistantCitationSpeechTarget | undefined;
   onSubmit: (comment: string) => boolean;
   onSubmitAndSend?: (comment: string) => boolean;
   onCancel: () => void;
@@ -47,6 +58,14 @@ export function AssistantCitationCommentEditor({
   const [comment, setComment] = useState(citation.comment ?? "");
   const localInputRef = useRef<HTMLTextAreaElement | null>(null);
   const textareaRef = inputRef ?? localInputRef;
+  const mountedRef = useRef(true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks mount state so a queued dictation callback does not dispatch into an editor that already closed during a thread switch
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const { environmentId, projectId } = use(ComposerContextActionsContext);
   const updateComment = (text: string) => {
     setComment(text);
@@ -55,14 +74,18 @@ export function AssistantCitationCommentEditor({
   const speech = useTextFieldSpeech({
     environmentId: environmentId ?? citation.environmentId,
     projectId,
-    ownerKey: JSON.stringify([
-      "citation",
-      environmentId,
-      citation.threadId,
-      citation.messageId,
-      citation.start,
-      citation.end,
-    ]),
+    ownerKey:
+      speechTarget?.ownerKey ??
+      JSON.stringify([
+        "citation",
+        environmentId,
+        citation.threadId,
+        citation.messageId,
+        citation.start,
+        citation.end,
+      ]),
+    label: speechTarget?.label,
+    persistentDraft: speechTarget?.persistentDraft,
     text: comment,
     textareaRef,
     onTextChange: updateComment,
@@ -73,22 +96,33 @@ export function AssistantCitationCommentEditor({
     onVoiceSetupOpenChange?.(setupOpen);
     return () => onVoiceSetupOpenChange?.(false);
   }, [onVoiceSetupOpenChange, setupOpen]);
+  const cancel = () => {
+    speech.cancel();
+    onCancel();
+  };
   useImperativeHandle(dictationRef, () => ({
     finish: (settle) => {
       if (!speech.blocksSubmission || speech.preparing) return false;
-      speech.submitAfterDictation(settle);
+      speech.submitAfterDictation((text) => {
+        if (mountedRef.current) settle(text);
+      });
       return true;
     },
+    cancelDictation: () => speech.cancel(),
   }));
   const commentTooLong = comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH;
   const submit = () => {
     speech.submitAfterDictation((text) => {
-      if (text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) onSubmit(text);
+      if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
+        onSubmit(text);
+      }
     });
   };
   const submitAndSend = () => {
     speech.submitAfterDictation((text) => {
-      if (text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) (onSubmitAndSend ?? onSubmit)(text);
+      if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
+        (onSubmitAndSend ?? onSubmit)(text);
+      }
     });
   };
 
@@ -154,7 +188,7 @@ export function AssistantCitationCommentEditor({
             // Escape cancels; keep Tab from the comment on Save so Enter cannot discard a new citation.
             tabIndex={-1}
             onPointerDown={(event) => event.preventDefault()}
-            onClick={onCancel}
+            onClick={cancel}
           >
             <T>Cancel</T>
           </Button>
