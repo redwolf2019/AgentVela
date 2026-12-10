@@ -3,6 +3,7 @@ import { observeResize } from "~/lib/observeResize";
 import { msg, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { m } from "~/i18n/messages";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   cellAtPoint,
   normalizeRange,
@@ -633,7 +634,7 @@ function SpreadsheetGrid(props: {
         .call("copy", { sheet, range: clipped }, { signal: controller.signal })
         .then((text) => {
           if (text === undefined) throw new Error("No cells");
-          return navigator.clipboard.writeText(text);
+          return writeTextToClipboard(text);
         })
         .catch(() => {
           if (!controller.signal.aborted)
