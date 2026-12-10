@@ -2817,10 +2817,10 @@ describe("createWorkRowCopyCoordinator", () => {
     });
     deferredQueued.resolve(fullA);
     await Promise.resolve();
-    copyOtherClipboardAction("https://app.t3.codes/thread/123");
+    copyOtherClipboardAction("https://example.com/thread/123");
     await pendingQueued;
     expect(commitCopy).not.toHaveBeenCalled();
-    expect(clipboard).toBe("https://app.t3.codes/thread/123");
+    expect(clipboard).toBe("https://example.com/thread/123");
 
     // Subsequent uninterrupted work-row copies still commit even when commitCopy triggers cancel().
     const deferredNext = createDeferred<OrchestrationV2TurnItem | null>();
@@ -3068,3 +3068,85 @@ it.each(["hideAll", "hideSuccessful"] as const)(
     expect(legacyCollapsed.some((row) => row.type === "run-fold")).toBe(false);
   },
 );
+
+it("does not let an async reply prematurely confirm a steer candidate in Zen mode", () => {
+  const runId = RunId.make("run-zen-async-steer");
+  const promptItem: OrchestrationV2TurnItem = {
+    ...userMessage(),
+    id: TurnItemId.make("user-prompt"),
+    messageId: MessageId.make("msg-user-prompt"),
+    ordinal: 1,
+  };
+  const steerItem: OrchestrationV2TurnItem = {
+    ...userMessage(),
+    id: TurnItemId.make("user-steer"),
+    messageId: MessageId.make("msg-user-steer"),
+    inputIntent: "steer",
+    ordinal: 2,
+  };
+  const steerCandidate: OrchestrationV2TurnItem = {
+    ...assistantMessage(),
+    id: TurnItemId.make("assistant-steer-candidate"),
+    messageId: MessageId.make("msg-assistant-steer-candidate"),
+    runId,
+    text: "Checking that now.",
+    ordinal: 3,
+  };
+  const asyncUpdate: OrchestrationV2TurnItem = {
+    ...assistantMessage(),
+    id: TurnItemId.make("assistant-async-update"),
+    messageId: MessageId.make("msg-assistant-async-update"),
+    runId,
+    text: "Async status update.",
+    delivery: "async",
+    ordinal: 4,
+  };
+  const toolWork: OrchestrationV2TurnItem = {
+    ...command(),
+    id: TurnItemId.make("cmd-after-async"),
+    runId,
+    ordinal: 5,
+  };
+  const finalReply: OrchestrationV2TurnItem = {
+    ...assistantMessage(),
+    id: TurnItemId.make("assistant-final-reply"),
+    messageId: MessageId.make("msg-assistant-final-reply"),
+    runId,
+    text: "Final answer.",
+    ordinal: 6,
+  };
+  const feed = buildThreadFeed([
+    projected(promptItem, 0),
+    projected(steerItem, 1),
+    projected(steerCandidate, 2),
+    projected(asyncUpdate, 3),
+    projected(toolWork, 4),
+    projected(finalReply, 5),
+  ]);
+
+  const rows = deriveThreadFeedPresentation(
+    feed,
+    {
+      runId,
+      status: "completed",
+      startedAt: "2026-06-20T00:00:00.000Z",
+      completedAt: "2026-06-20T00:00:10.000Z",
+    },
+    new Set(),
+    new Set(),
+    null,
+    false,
+    undefined,
+    { toolCallVisibility: "zen", revealedMessageId: null },
+  );
+  const assistantIds = rows
+    .filter(
+      (row): row is Extract<(typeof rows)[number], { type: "message" }> =>
+        row.type === "message" && row.message.role === "assistant",
+    )
+    .map((row) => row.message.id);
+  expect(assistantIds).toEqual([
+    MessageId.make("msg-assistant-async-update"),
+    MessageId.make("msg-assistant-final-reply"),
+  ]);
+});

@@ -5532,4 +5532,108 @@ describe("deferredTurn anchors under toolCallVisibility", () => {
       expect(legacyCollapsed.some((row) => row.kind === "turn-fold")).toBe(false);
     },
   );
+
+  it("keeps delivery='async' assistant replies visible in Zen mode", () => {
+    const items: ReadonlyArray<OrchestrationV2TurnItem> = [
+      {
+        id: TurnItemId.make("user-zen"),
+        threadId,
+        runId: null,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "completed",
+        title: null,
+        startedAt: at(0),
+        completedAt: at(0),
+        updatedAt: at(0),
+        type: "user_message",
+        messageId: MessageId.make("msg-user-zen"),
+        createdBy: "user",
+        creationSource: "web",
+        inputIntent: "turn_start",
+        text: "Run the checks",
+        attachments: [],
+      },
+      {
+        id: TurnItemId.make("assistant-async"),
+        threadId,
+        runId: run1,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 2,
+        status: "completed",
+        title: null,
+        startedAt: at(3),
+        completedAt: at(4),
+        updatedAt: at(4),
+        type: "assistant_message",
+        messageId: MessageId.make("msg-assistant-async"),
+        text: "Background check completed.",
+        delivery: "async",
+        streaming: false,
+      },
+      {
+        id: TurnItemId.make("assistant-final"),
+        threadId,
+        runId: run1,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 3,
+        status: "completed",
+        title: null,
+        startedAt: at(5),
+        completedAt: at(6),
+        updatedAt: at(6),
+        type: "assistant_message",
+        messageId: MessageId.make("msg-assistant-final"),
+        text: "All done.",
+        streaming: false,
+      },
+    ];
+    const timelineEntries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: items.map((item, position) => ({
+        position,
+        visibility: "local",
+        sourceThreadId: threadId,
+        sourceItemId: item.id,
+        item,
+      })),
+      optimisticMessages: [],
+    });
+
+    const zenRows = deriveMessagesTimelineRows({
+      timelineEntries,
+      latestRun: {
+        runId: run1,
+        status: "completed",
+        startedAt: DateTime.formatIso(at(0)),
+        completedAt: DateTime.formatIso(at(6)),
+      },
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      toolCallVisibility: "zen",
+    });
+    const messageIds = zenRows
+      .filter(
+        (row): row is Extract<(typeof zenRows)[number], { kind: "message" }> =>
+          row.kind === "message",
+      )
+      .map((row) => row.message.id);
+    expect(messageIds).toEqual([
+      MessageId.make("msg-user-zen"),
+      MessageId.make("msg-assistant-async"),
+      MessageId.make("msg-assistant-final"),
+    ]);
+  });
 });

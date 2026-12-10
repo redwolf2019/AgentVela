@@ -1832,6 +1832,13 @@ function zenAnswerMessageIds(
     }
     const reply =
       entry.type === "message" && entry.message.role === "assistant" ? entry.message : null;
+    const isAsync =
+      reply?.projectedItem?.item.type === "assistant_message" &&
+      reply.projectedItem.item.delivery === "async";
+    if (isAsync) {
+      replies.push({ message: reply, index });
+      continue;
+    }
     if (candidate !== null && reply !== null) keptAnswers.add(candidate);
     candidate = null;
     if (answering && startsResponse(entry)) answeringFrom = index + 1;
@@ -1840,15 +1847,10 @@ function zenAnswerMessageIds(
       awaitingReply = isSteerMessage(entry.message);
     } else if (reply !== null) {
       replies.push({ message: reply, index });
-      const isAsync =
-        reply.projectedItem?.item.type === "assistant_message" &&
-        reply.projectedItem.item.delivery === "async";
-      if (!isAsync) {
-        lastReplyByResponse.set(reply.runId ?? `runless:${userMessages}`, reply.id);
-        if (awaitingReply) {
-          candidate = reply.id;
-          awaitingReply = false;
-        }
+      lastReplyByResponse.set(reply.runId ?? `runless:${userMessages}`, reply.id);
+      if (awaitingReply) {
+        candidate = reply.id;
+        awaitingReply = false;
       }
     }
   }

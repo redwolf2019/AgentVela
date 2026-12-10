@@ -821,7 +821,8 @@ function retainedAssistantReplyEntryIds(
     if (
       entry.kind === "message" &&
       entry.projectedItem?.item.type === "assistant_message" &&
-      entry.projectedItem.item.phase === "final_answer"
+      (entry.projectedItem.item.phase === "final_answer" ||
+        entry.projectedItem.item.delivery === "async")
     )
       replyEntryIds.add(entry.id);
 
@@ -1235,13 +1236,6 @@ function deriveTurnFolds(input: {
         timelineEntryIsPersistentResourceCard(entry) ||
         input.liveSubagentEntryIds.has(entry.id) ||
         input.retainedAssistantReplyEntryIds.has(entry.id)
-      ) {
-        continue;
-      }
-      if (
-        entry.kind === "message" &&
-        entry.projectedItem?.item.type === "assistant_message" &&
-        entry.projectedItem.item.delivery === "async"
       ) {
         continue;
       }
