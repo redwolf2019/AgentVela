@@ -48,6 +48,7 @@ import {
   AuthSessionId,
   type DiscoveredLocalServerList,
   type EditorId,
+  type ExecutionEnvironmentCapabilities,
   type FileManagerRevealKind,
   type GitActionProgressEvent,
   type GitManagerServiceError,
@@ -68,6 +69,7 @@ import {
   CLIENT_CAPABILITIES_QUERY_PARAM,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
+  PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
   OrchestrationV2DispatchCommandError,
   OrchestrationV2GetShellSnapshotError,
   OrchestrationV2GetThreadProjectionError,
@@ -301,6 +303,7 @@ import * as VcsProjectConfig from "./vcs/VcsProjectConfig.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import { failEnvironmentAuthInvalid, failEnvironmentInternal } from "./auth/http.ts";
+import { isDirectRouteRequest, isTailscalePeerRequest } from "./auth/utils.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import { isNetworkPath } from "@t3tools/shared/path";
 import {
@@ -1738,6 +1741,8 @@ export const layerWsRpc = (
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
   settingsClient: ServerSettings.SettingsClient,
+  /** Set for a socket from this machine or over Tailscale: its uploads may pass the usual cap. */
+  directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -2165,8 +2170,19 @@ export const layerWsRpc = (
             : directEndpoints.resolve(),
         });
 
+        const environment = yield* serverEnvironment.getDescriptor;
+
         return {
-          environment: yield* serverEnvironment.getDescriptor,
+          environment:
+            directFileAttachments && environment.capabilities.fileAttachments !== undefined
+              ? {
+                  ...environment,
+                  capabilities: {
+                    ...environment.capabilities,
+                    fileAttachments: directFileAttachments,
+                  },
+                }
+              : environment,
           auth: yield* serverAuth.getDescriptor(),
           cwd: config.cwd,
           hostname: yield* HostProcess.Hostname,
@@ -4231,7 +4247,18 @@ export const layer = Layer.unwrap(
           return httpEffect;
         }).pipe(
           Effect.provide(
-            layerWsRpc(session, serverBrowser, reportProfiles, readSettingsClient(url.value)).pipe(
+            layerWsRpc(
+              session,
+              serverBrowser,
+              reportProfiles,
+              readSettingsClient(url.value),
+              isDirectRouteRequest(request)
+                ? {
+                    maxUploadBytes: PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
+                    ...(isTailscalePeerRequest(request) ? { tailscalePeer: true as const } : {}),
+                  }
+                : undefined,
+            ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.
               Layer.provide(DefectReporter.layer),
