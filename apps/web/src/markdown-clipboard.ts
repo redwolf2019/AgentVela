@@ -400,9 +400,13 @@ function serializeAnchor(anchor: Element, inTableCell: boolean): string {
   const content = serializeChildren(anchor, inTableCell);
   const href = anchor.getAttribute("href") ?? "";
   if (anchor.hasAttribute("data-footnote-ref")) return `[^${footnoteLabel(href) ?? content}]`;
-  if (!/^(?:https?:\/\/|mailto:)/i.test(href)) return content;
+  // A fragment jumps to a heading in the same message, so it stays meaningful when pasted.
+  const fragment = href.startsWith("#");
+  if (!fragment && !/^(?:https?:\/\/|mailto:)/i.test(href)) return content;
   const label = content.trim();
   if (!label) return "";
+  // GFM never autolinks a bare fragment.
+  if (fragment) return markdownAnchor(content, href, inTableCell);
   // The label arrives escaped; a bare address goes out as shown, since GFM links it again.
   const shown = label.replace(ESCAPED_PUNCTUATION, "$1");
   const bare = shown === href;

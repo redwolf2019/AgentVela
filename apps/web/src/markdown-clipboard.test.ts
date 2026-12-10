@@ -426,6 +426,8 @@ describe("serializeRenderedMarkdownFragment", () => {
     [String.raw`C:\work\[id]\page.tsx`, "https://example.com"] as const,
     ["C:/work/a]b", "https://example.com"] as const,
     ["C:]", "https://example.com"] as const,
+    ["Setup", "#setup"] as const,
+    ["#setup", "#setup"] as const,
     ...[
       "support@example.com?subject=Help",
       "foo",
