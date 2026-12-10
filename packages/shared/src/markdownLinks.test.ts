@@ -8,6 +8,7 @@ import {
 } from "./markdownLinks.ts";
 
 import {
+  absoluteFilePathMatches,
   inlineCodeFilePathCandidate,
   isMarkdownFileLinkLabel,
   parseMarkdownFileLink,
@@ -506,5 +507,22 @@ describe("resolveMarkdownFileLinkTarget", () => {
     expect(resolveMarkdownFileLinkTarget("file:///c%3A/Users/x/shot.png")).toBe(
       "c:/Users/x/shot.png",
     );
+  });
+});
+
+describe("absoluteFilePathMatches", () => {
+  it.each([
+    [`see “/tmp/dir/file.ts” now`, "/tmp/dir/file.ts"],
+    [`see ‘/tmp/dir/file.ts’ now`, "/tmp/dir/file.ts"],
+    [`see «/tmp/dir/file.ts» now`, "/tmp/dir/file.ts"],
+    [`see „/tmp/dir/file.ts” now`, "/tmp/dir/file.ts"],
+  ])("finds %s as %s", (text, path) => {
+    expect(absoluteFilePathMatches(text).map((match) => match.path)).toEqual([path]);
+  });
+
+  it("ends a path at an ellipsis", () => {
+    expect(
+      absoluteFilePathMatches("see /tmp/dir/file.ts… and more").map((match) => match.path),
+    ).toEqual(["/tmp/dir/file.ts"]);
   });
 });
