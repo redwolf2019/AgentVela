@@ -166,6 +166,7 @@ export async function addProjectToMachine(input: AddProjectToMachineInput): Prom
         createdAt: new Date().toISOString(),
         remoteUrl: input.remoteUrl,
         destinationPath: input.destinationPath,
+        ...(input.subdirectory ? { subdirectory: input.subdirectory } : {}),
       },
     },
     { label: "Add project to machine", reportFailure: false },
