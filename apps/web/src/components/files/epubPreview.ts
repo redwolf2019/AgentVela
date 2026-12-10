@@ -823,7 +823,10 @@ export async function openEpub(archive: JSZip) {
         if (tag !== "source" && node.attrs.muted !== undefined) props += " muted";
         if (tag === "video") {
           props += " playsinline";
-          const poster = await resource(localPath(archive, base, node.attrs.poster ?? ""));
+          const posterHref = (node.attrs.poster ?? "").trim();
+          const poster = /^data:/i.test(posterHref)
+            ? embeddedAsset(posterHref, "raster")
+            : await resource(localPath(archive, base, posterHref));
           if (poster) props += attr("poster", poster);
         }
       }
