@@ -21,6 +21,7 @@ import {
   fleetLinkBackOffered,
   fleetLinkOffer,
   fleetMoreNodeId,
+  fleetNameMatches,
   fleetNeighborhood,
   fleetNodesInBox,
   fleetSearch,
@@ -690,6 +691,11 @@ describe("selecting and finding machines", () => {
     expect(fleetSearch(graph, " FS-1 ").slice(0, 3)).toEqual(["fs-1", "fs-10", "fs-11"].map(node));
     expect(fleetSearch(graph, "")).toEqual([]);
     expect(fleetSearch(graph, "this browser")).toEqual([]);
+  });
+
+  it("matches names when the query leaves out accents", () => {
+    expect(fleetNameMatches("Büro-Mac", "buro")).toBe(true);
+    expect(fleetNameMatches("Büro-Mac", "kitchen")).toBe(false);
   });
 });
 
