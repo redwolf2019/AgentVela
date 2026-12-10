@@ -219,7 +219,7 @@ async function odfHtml(
       : node.name === "text:list-item" || node.name === "text:list-header"
         ? list
         : ["", 0];
-  const numberingLevel =
+  const numberStyle =
     node.name === "text:list"
       ? listStyles
           .get(nextList[0])
@@ -227,9 +227,10 @@ async function odfHtml(
             (level) =>
               level.name === "text:list-level-style-number" &&
               level.attrs["text:level"] === String(nextList[1]) &&
-              !!level.attrs["style:num-format"],
+              level.attrs["style:num-format"] !== undefined,
           )
       : undefined;
+  const numberingLevel = numberStyle?.attrs["style:num-format"] ? numberStyle : undefined;
   for (const child of node.children)
     children += await odfHtml(
       child,
@@ -289,6 +290,7 @@ async function odfHtml(
     if (node.attrs["xml:id"]) listEnds.set(node.attrs["xml:id"], last);
   }
   let attributes = start === undefined ? "" : ` ${tag === "ol" ? "start" : "value"}="${start}"`;
+  if (numberStyle?.attrs["style:num-format"] === "") attributes += " data-odf-unmarked";
   const format = numberingLevel?.attrs["style:num-format"] ?? "";
   if (/^[aAiI]$/.test(format)) attributes += ` type="${format}"`;
   // Spans on repeated cells or rows would multiply past the preview's table limits.
