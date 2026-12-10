@@ -144,6 +144,7 @@ vi.mock("./useThreadActions", () => ({
     ),
 }));
 
+import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { useThreadActionMenu } from "./useThreadActionMenu";
 
 const target = {
@@ -209,5 +210,30 @@ describe("thread menu mark unread", () => {
     createMenu().openMenu(position);
     const items = state.show.mock.calls[0]![0];
     expect(items.some((item) => item.id === "mark-unread")).toBe(offered);
+  });
+});
+
+describe("thread menu settle", () => {
+  it("settles through the sidebar so it can move to the next thread", async () => {
+    state.granted.add("secondary");
+    const settled: unknown[] = [];
+    const unregister = registerSettleAndAdvance((threadRef) => {
+      settled.push(threadRef);
+      recordEffect("settle-and-advance");
+    });
+    state.show.mockResolvedValue("settle");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    unregister();
+    expect(state.effects).toEqual(["settle-and-advance"]);
+    expect(settled).toEqual([target]);
+  });
+
+  it("settles in place when no sidebar is mounted", async () => {
+    state.granted.add("secondary");
+    state.show.mockResolvedValue("settle");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.effects).toEqual(["settleThread"]);
   });
 });
