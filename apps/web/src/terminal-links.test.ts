@@ -174,6 +174,15 @@ describe("extractTerminalLinks", () => {
     ]);
   });
 
+  it.each([
+    ["See “https://example.com/docs” for details", "https://example.com/docs"],
+    ["see ‘/tmp/dir/notes.md’ now", "/tmp/dir/notes.md"],
+    ["voir «https://example.com/docs» ici", "https://example.com/docs"],
+    ["More at https://example.com/docs… soon", "https://example.com/docs"],
+  ])("ends a link at a typographic quote or ellipsis in %j", (line, text) => {
+    expect(extractTerminalLinks(line).map((link) => link.text)).toEqual([text]);
+  });
+
   it("finds separate URLs in a Markdown label and destination", () => {
     const label = "https://example.com/?q[0]=1";
     const destination = "https://example.com/wiki/Foo_(bar)";
