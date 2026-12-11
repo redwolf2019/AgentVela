@@ -139,7 +139,7 @@ export function AttachmentFilePreview(props: {
     onError: (error) =>
       toastManager.add({
         type: "error",
-        title: gt`Could not copy file`,
+        title: gt("Could not copy file"),
         description: error.message,
       }),
   });
