@@ -643,18 +643,8 @@ const make = Effect.gen(function* () {
     );
     const reachable = tracked.filter((folder) => !unreachable.includes(folder.path));
     let repositories: ReadonlyArray<ProjectTrackedFolder>;
-    // Only a default selection has optional ones: a repository someone named must get its worktree.
-    let optionalRepositories: ReadonlyArray<string> = [];
     if (input.repositories === undefined) {
       repositories = reachable.length <= TASK_FOLDER_DEFAULT_REPOSITORIES_MAX ? reachable : [];
-      // Nobody can add a folder inside the project (ProjectService refuses one), so every
-      // repository the scan reports there is one nobody chose.
-      optionalRepositories = reachable
-        .filter(
-          (folder) =>
-            folder.discovered && repositories.some((chosen) => chosen.path === folder.path),
-        )
-        .map((folder) => folder.path);
     } else {
       const selected = new Map<string, ProjectTrackedFolder>();
       for (const requested of input.repositories) {
@@ -688,6 +678,18 @@ const make = Effect.gen(function* () {
         git.hasCommit({ cwd: folder.path, refName: "HEAD" }).pipe(Effect.orElseSucceed(() => true)),
       { concurrency: REPOSITORY_CONCURRENCY },
     );
+    // Only a default selection has optional ones: a repository someone named must get its worktree.
+    // Nobody can add a folder inside the project (ProjectService refuses one), so every
+    // repository the scan reports there is one nobody chose.
+    const optionalRepositories =
+      input.repositories === undefined
+        ? reachable
+            .filter(
+              (folder) =>
+                folder.discovered && repositories.some((chosen) => chosen.path === folder.path),
+            )
+            .map((folder) => folder.path)
+        : [];
     return {
       projectId: project.projectId,
       projectRoot,
