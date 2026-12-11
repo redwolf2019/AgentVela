@@ -19,6 +19,26 @@ export const Opener = Context.Reference<WindowsFolderOpener | undefined>(
   { defaultValue: () => undefined },
 );
 
+const parseWindowsShellOpenReply = (line: string): WindowsShellOpenReply | null => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  if ("ready" in parsed && parsed.ready === true) return { ready: true };
+  if (
+    "id" in parsed &&
+    "opened" in parsed &&
+    typeof parsed.id === "number" &&
+    typeof parsed.opened === "boolean"
+  ) {
+    return { id: parsed.id, opened: parsed.opened };
+  }
+  return null;
+};
+
 /**
  * Opens folders with their default verb in a worker process, sparing each reveal a PowerShell
  * start. Until the worker is ready, opens answer "failed" so the caller's PowerShell reveal runs.
@@ -77,7 +97,9 @@ export const makeWindowsFolderOpener = (
     started.stdin?.on("error", () => {});
     if (started.stdout !== null) {
       NodeReadline.createInterface({ input: started.stdout }).on("line", (line) => {
-        const reply = JSON.parse(line) as WindowsShellOpenReply;
+        if (running !== state) return;
+        const reply = parseWindowsShellOpenReply(line);
+        if (reply === null) return;
         if ("ready" in reply) {
           state.ready = true;
           settleReady(true);
@@ -103,12 +125,21 @@ export const makeWindowsFolderOpener = (
     return new Promise((resolve) => {
       const request: WindowsShellOpenRequest = { id: nextId++, path };
       const timeout = setTimeout(() => discard(target.process, "timed-out"), timeoutMs);
+      timeout.unref?.();
       asked.set(request.id, { resolve, timeout });
       target.process.stdin?.write(`${JSON.stringify(request)}\n`);
     });
   };
 
-  return { open, warm, close: () => void running?.process.kill() };
+  return {
+    open,
+    warm,
+    close: () => {
+      cannotStart = true;
+      if (running) discard(running.process, "failed");
+      else settleReady(false);
+    },
+  };
 };
 
 /** The worker runs as the server's own `__shell-open` subcommand. */

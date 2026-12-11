@@ -72,3 +72,33 @@ it("stops starting a worker that ends before it is ready", async () => {
     opener.close();
   }
 });
+
+it("ignores non-JSON stdout noise without crashing or losing replies", async () => {
+  const noisy = NodePath.join(directory, "noisy.cjs");
+  NodeFS.writeFileSync(
+    noisy,
+    `process.stdout.write("shell extension warning\\nnull\\n123\\n{}\\n");
+process.stdout.write(JSON.stringify({ ready: true }) + "\\n");
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id } = JSON.parse(line);
+  process.stdout.write("not json\\nnull\\n" + JSON.stringify({ id, opened: true }) + "\\n");
+});`,
+  );
+  const opener = makeWindowsFolderOpener({ ...worker, args: [noisy] }, 5_000);
+  try {
+    assert.isTrue(await opener.warm());
+    assert.equal(await opener.open("C:\\project"), "opened");
+  } finally {
+    opener.close();
+  }
+});
+
+it("settles in-flight opens immediately when closed and stops respawning", async () => {
+  const opener = makeWindowsFolderOpener(worker, 30_000);
+  assert.isTrue(await opener.warm());
+  const pending = opener.open("stall");
+  opener.close();
+  assert.equal(await pending, "failed");
+  assert.isFalse(await opener.warm());
+  assert.equal(await opener.open("C:\\project"), "failed");
+});
