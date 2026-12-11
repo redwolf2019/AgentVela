@@ -205,6 +205,7 @@ const EMPTY_DRAFT: DraftState = {
   modelSelection: null,
   runtimeMode: "full-access",
   interactionMode: "default",
+  gateScript: "",
   signatureEnabled: false,
   ...WEBHOOK_SIGNATURE_DEFAULTS,
   signatureSecret: "",
@@ -1490,6 +1491,8 @@ function ScheduledTaskEditorForm({
     task?.schedule.type === "once";
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
+  const offersGateScripts =
+    environment?.serverConfig?.environment.capabilities.scheduledTaskGateScripts === true;
   const connected =
     environment?.connection.phase === "connected" && environment.serverConfig !== null;
   const tasksQuery = useEnvironmentQuery(
@@ -1697,6 +1700,7 @@ function ScheduledTaskEditorForm({
         clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
         draft.runtimeMode,
       interactionMode: draft.interactionMode,
+      ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
       creationSource: "web",
     };
     // Lock before React renders, and keep successful creates locked until the form closes.
@@ -2350,6 +2354,25 @@ function ScheduledTaskEditorForm({
               </div>
             )}
           </div>
+
+          {offersGateScripts && draft.scheduleMode !== "webhook" ? (
+            <div className="space-y-2">
+              <Field label={gt("Gate script")} hint={gt("optional")} htmlFor="scheduled-task-gate">
+                <Input
+                  id="scheduled-task-gate"
+                  // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
+                  placeholder='test -n "$(git status --porcelain)"'
+                  value={draft.gateScript}
+                  onChange={(event) =>
+                    setDraft((current) => ({ ...current, gateScript: event.target.value }))
+                  }
+                />
+              </Field>
+              <p className="text-xs text-muted-foreground">
+                <T>Runs before each scheduled run. The agent starts only if it exits 0.</T>
+              </p>
+            </div>
+          ) : null}
 
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0 space-y-1">
