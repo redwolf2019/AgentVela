@@ -184,7 +184,7 @@ export const listHostScopesForTracker = Effect.fn("IssueService.listHostScopes")
   serverCwd: string,
   input: IssueHostScopesInput,
 ): Effect.fn.Return<IssueHostScopesResult, IssueError> {
-  const api = registry.get(input.tracker);
+  const api = yield* registry.get(input.tracker);
   if (api === null) {
     return yield* new IssueUnavailableError({
       reason: "tracker-unsupported",
