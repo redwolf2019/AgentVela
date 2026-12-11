@@ -3,6 +3,7 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
 import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-task-worktree";
+import { threadTitleMatchesQuery } from "@t3tools/client-runtime/state/thread-search";
 import { isListedThreadLineage, trimAsciiWhitespace } from "@t3tools/contracts";
 import { refSearchMatches } from "@t3tools/shared/git";
 import * as Haptics from "expo-haptics";
@@ -226,12 +227,12 @@ export function ScheduledTaskThreadPickerRouteScreen() {
 
   if (!editor) return <MissingTaskDraft />;
 
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = query.trim();
   const rows = [
     ...(needle
       ? []
       : [{ key: "new-thread", title: m(NEW_THREAD_DESTINATION_LABEL), thread: null }]),
-    ...(threadId !== null && currentLabel.toLocaleLowerCase().includes(needle)
+    ...(threadId !== null && threadTitleMatchesQuery(currentLabel, needle)
       ? [{ key: threadId, title: currentLabel, thread: null }]
       : []),
     ...shells
@@ -242,7 +243,7 @@ export function ScheduledTaskThreadPickerRouteScreen() {
           thread.id !== threadId &&
           thread.archivedAt === null &&
           isListedThreadLineage(thread.lineage) &&
-          thread.title.toLocaleLowerCase().includes(needle),
+          threadTitleMatchesQuery(thread.title, needle),
       )
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .map((thread) => ({
