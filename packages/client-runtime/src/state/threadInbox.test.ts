@@ -96,7 +96,7 @@ describe("createInboxReturnTracker", () => {
     vi.setSystemTime(200_000);
     tracker.observe([finished]);
     expect(tracker.isWorking(finished)).toBe(false);
-    expect(tracker.returnedAt(finished)).toBe(200_000);
+    expect(tracker.returnedAt(finished)).toBe(9_000);
   });
 
   it("holds a thread whose background subagent finished long after its turn ended", () => {

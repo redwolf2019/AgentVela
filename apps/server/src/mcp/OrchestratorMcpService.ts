@@ -902,6 +902,8 @@ function stableOperationMessageId(input: {
   );
 }
 
+const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function threadTitle(input: {
   readonly parentTitle: string;
   readonly prompt: string | undefined;

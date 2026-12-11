@@ -2622,6 +2622,7 @@ it.effect.each([
       Effect.gen(function* () {
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
+        yield* Ref.set(b.descriptor, olderBox);
         const offers = yield* SubscriptionRef.make<
           ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
         >([]);
@@ -2659,7 +2660,8 @@ it.effect.each([
 
         // The thread there settles on the queued run, after the follow-up's own run ended.
         yield* Ref.set(thread.laterReply, "The slow suite passes too.");
-        yield* Ref.set(thread.queuedReply, "The flaky suite passes.");
+        yield* Ref.set(thread.nestedRunId, boxQueuedRunId);
+        yield* Ref.set(thread.nestedReply, "The flaky suite passes.");
         yield* Deferred.succeed(thread.laterFinished, undefined);
         expect(yield* taskResult(a, followUpId)).toMatchObject({
           status: "completed",
@@ -2691,6 +2693,7 @@ it.effect.each([
       Effect.gen(function* () {
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
+        yield* Ref.set(b.descriptor, olderBox);
         const offers = yield* SubscriptionRef.make<
           ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
         >([]);
@@ -2720,7 +2723,8 @@ it.effect.each([
 
         // The thread there settles on the queued run, after one of the two was restarted.
         yield* Ref.set(thread.laterReply, laterReply);
-        yield* Ref.set(thread.queuedReply, queuedReply);
+        yield* Ref.set(thread.nestedRunId, boxQueuedRunId);
+        yield* Ref.set(thread.nestedReply, queuedReply);
         yield* Ref.set(thread.restart, { of, reply: restartReply });
         yield* Deferred.succeed(thread.laterFinished, undefined);
         expect(yield* taskResult(a, followUpId)).toMatchObject({

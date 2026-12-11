@@ -1271,7 +1271,7 @@ describe("Working shelf (beta)", () => {
               ["a1", "f"],
               ["a2", "t"],
             ]),
-            activeTimeOrdered: true,
+            reorderableKeys: new Set(["p1", "a1", "a2"]),
           }),
         ).toEqual({ kind: "none" });
       },
@@ -1294,7 +1294,7 @@ describe("Working shelf (beta)", () => {
           ["a1", null],
           ["a2", null],
         ]),
-        activeReorderableKeys: new Set(["a1", "a2"]),
+        reorderableKeys: new Set(["a1", "a2"]),
       });
       expect(plan.kind).toBe("move-active");
       if (plan.kind !== "move-active") return;
@@ -1313,7 +1313,7 @@ describe("Working shelf (beta)", () => {
           ["offline", "m"],
           ["a2", "t"],
         ]),
-        activeReorderableKeys: new Set(["a2"]),
+        reorderableKeys: new Set(["a2"]),
       });
       expect(above.kind === "move-active" && above.assignments[0]!.orderKey < "m").toBe(true);
     });
@@ -1419,27 +1419,24 @@ describe("Working shelf (beta)", () => {
         return { plan, assignments, actualOrder, targetOrder };
       };
 
-      it("excludes cached capable offline rows from both writable sets", () => {
+      it("excludes cached capable offline rows from the writable set", () => {
         const writable = membership();
 
-        expect([...writable.draggableThreadKeys]).toEqual([keyOf(online)]);
-        expect([...writable.activeReorderableThreadKeys]).toEqual([keyOf(online)]);
+        expect([...writable]).toEqual([keyOf(online)]);
         expect(serverConfigs.has(offlineEnvironmentId)).toBe(true);
       });
 
       it("updates membership through disconnect, reconnect, and missing configuration", () => {
-        expect(membership([]).draggableThreadKeys.size).toBe(0);
+        expect(membership([]).size).toBe(0);
         const connected = membership([onlineEnvironmentId, offlineEnvironmentId]);
-        expect(connected.draggableThreadKeys.size).toBe(2);
-        expect(connected.activeReorderableThreadKeys.size).toBe(2);
+        expect(connected.size).toBe(2);
 
         const changed = resolveSidebarReorderableThreadKeys({
           threads: [online, offline],
           connectedEnvironmentIds: [onlineEnvironmentId, offlineEnvironmentId],
           serverConfigs: new Map([[onlineEnvironmentId, config(onlineEnvironmentId)]]),
         });
-        expect([...changed.draggableThreadKeys]).toEqual([keyOf(online)]);
-        expect([...changed.activeReorderableThreadKeys]).toEqual([keyOf(online)]);
+        expect([...changed]).toEqual([keyOf(online)]);
       });
 
       it.each(["active", "pinned"] as const)(
