@@ -34,13 +34,13 @@ import {
 } from "../../threadRoutes";
 import { useOpenThreadFamily } from "../ThreadRouteView";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { textDirection } from "../../textDirection";
 import ChatView from "../ChatView";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
 /**
  * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
  * composer or the read-only bar, as it does on the main screen. The tab names it and closes it,
@@ -159,7 +159,9 @@ export default function SideThreadPane(props: {
     >
       {isSideChat ? (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
-          <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
+          <h2 className="min-w-0 flex-1 truncate text-xs font-medium" dir={textDirection(title)}>
+            {title}
+          </h2>
           <SharedTooltipTrigger
             render={
               <Button
