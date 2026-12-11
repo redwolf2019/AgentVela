@@ -601,8 +601,10 @@ describe("V2 thread find", () => {
       yield* putItems([
         item("blocks", 3, "décafé\n\ncafé"),
         item("heading", 4, "authentication\n\n# auth\n\nlater"),
+        item("spaces", 5, "First deploy  Café alpha. Second deploy  Café beta."),
       ]);
       assert.equal((yield* near("blocks", "café", "décafé ", "")).match?.occurrence, 1);
+      assert.equal((yield* near("spaces", "deploy Café", "", " beta.")).match?.occurrence, 1);
       assert.equal(
         (yield* near("heading", "auth", "authentication # ", " later")).match?.occurrence,
         1,

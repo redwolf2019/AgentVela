@@ -170,12 +170,13 @@ function startOccurrence(
   let occurrence = 0;
   let base = 0;
   for (const text of segments) {
-    const offsets = findThreadSearchOccurrences(text, query);
-    for (const offset of offsets) {
+    const lengths: number[] = [];
+    const offsets = findThreadSearchOccurrences(text, query, lengths);
+    for (const [index, offset] of offsets.entries()) {
       const at = base + offset;
       const shared =
         sharedRun(near.before, near.before.length - 1, whole, at - 1, -1) +
-        sharedRun(near.after, 0, whole, at + query.length, 1);
+        sharedRun(near.after, 0, whole, at + lengths[index]!, 1);
       if (shared > best.shared) best = { occurrence, shared };
       occurrence++;
     }

@@ -463,15 +463,15 @@ describe("workflowSaidStart", () => {
     expect(workflowSaidStart(unspaced, 10)).toBe("这个问题出现在解析器…");
     expect(workflowSaidStart("😀".repeat(30), 9)).toBe(`${"😀".repeat(4)}…`);
   });
-});
 
-describe("workflowSaidStart", () => {
   it("cuts at a paragraph whatever the line endings", () => {
     const first = "Reproduced on main.";
     const rest = "The fix normalizes line endings before it splits the reply.";
     expect(workflowSaidStart(`${first}\n\n${rest}`, 30)).toBe(first);
     expect(workflowSaidStart(`${first}\r\n\r\n${rest}`, 30)).toBe(first);
     expect(workflowSaidStart(`${first}\r\r${rest}`, 30)).toBe(first);
+    expect(workflowSaidStart("Line one\r\nLine two", 12)).toBeNull();
+    expect(workflowSaidStart("Line one\rLine two", 12)).toBeNull();
   });
 });
 

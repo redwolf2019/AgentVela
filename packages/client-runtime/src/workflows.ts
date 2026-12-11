@@ -936,7 +936,7 @@ export function workflowSaidStart(said: string, limit: number): string | null {
       kept = `${characters.slice(0, graphemeCutIndex(characters, end)).join("")}…`;
     }
   }
-  return kept === said ? null : kept;
+  return kept === normalized ? null : kept;
 }
 
 const decodeIssueAddress = Schema.decodeUnknownOption(WorkflowIssueAddress);

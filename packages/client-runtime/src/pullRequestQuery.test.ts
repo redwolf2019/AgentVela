@@ -179,6 +179,13 @@ describe("changing a menu filter after typing its qualifier", () => {
     expect(
       applyPullRequestFilterChange("author:alice author:bob fix", {}, { author: "me" }),
     ).toEqual({ query: "fix", filters: { author: "me" } });
+    expect(
+      applyPullRequestFilterChange("author:@me fix", {}, { author: "me", checks: "passing" }),
+    ).toEqual({ query: "author:@me fix", filters: { checks: "passing" } });
+    expect(applyPullRequestFilterChange("author:@me fix", {}, {})).toEqual({
+      query: "fix",
+      filters: {},
+    });
   });
 
   it("keeps the typed query and the stored menu draft when another filter changes", () => {
@@ -231,5 +238,11 @@ describe("changing a menu filter after typing its qualifier", () => {
         { checks: "failing", draft: "hide", labels: [["wip"]] },
       ),
     ).toEqual({ checks: "passing", review: "none", draft: "hide", labels: [["wip"]] });
+    for (const query of ["author:@me", "author:ME", "author:me author:@me"]) {
+      expect(pullRequestMenuFilters(parsePullRequestQuery(query).filters, {}).author).toBe("me");
+    }
+    expect(pullRequestMenuFilters(parsePullRequestQuery("author:OctoCat").filters, {}).author).toBe(
+      "OctoCat",
+    );
   });
 });
