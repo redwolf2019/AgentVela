@@ -317,9 +317,10 @@ describe("wordsHast", () => {
     const visitMath = (node: Root | Element) => {
       for (const child of node.children) {
         if (child.type !== "element") continue;
-        const { dataMathStart, dataMathEnd } = child.properties;
-        if (typeof dataMathStart === "number" && typeof dataMathEnd === "number") {
-          mathSlices.push(withInsight.slice(dataMathStart, dataMathEnd));
+        if (child.tagName === "svg" && child.position) {
+          mathSlices.push(
+            withInsight.slice(child.position.start.offset, child.position.end.offset),
+          );
         }
         visitMath(child);
       }
