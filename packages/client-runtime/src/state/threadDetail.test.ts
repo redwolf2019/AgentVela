@@ -136,6 +136,8 @@ describe("sameThreadStructure", () => {
 
   it("holds through a recorded open", () => {
     const opened = withOpens(before, { openedAt: 1_000, score: 1, picks: [] });
+    // First open adds the optional `opens` key that newly created threads omit.
+    expect(sameThreadStructure(before, opened)).toBe(true);
     const reopened = withOpens(before, {
       openedAt: 2_000,
       score: 1.9,
@@ -145,6 +147,13 @@ describe("sameThreadStructure", () => {
     // The server answers an open with its visit mark in the same update.
     const thread = { ...reopened.thread, lastVisitedAt: later, updatedAt: later };
     expect(sameThreadStructure(opened, { ...reopened, thread })).toBe(true);
+    // Dropping `opens` while adding another optional field must still look like a structural change.
+    expect(
+      sameThreadStructure(opened, {
+        ...before,
+        thread: { ...before.thread, titleRenamed: true },
+      }),
+    ).toBe(false);
   });
 
   it("sees other thread changes", () => {

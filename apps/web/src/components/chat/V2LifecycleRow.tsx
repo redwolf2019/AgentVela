@@ -15,6 +15,7 @@ import { environmentThreadDetails } from "../../state/threads";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import ChatMarkdown from "../ChatMarkdown";
+import type { MarkdownExtensions } from "../../markdown/wordsHast";
 import { sliceThoughtPreviewSource } from "./TimelineWorkEntryRow.logic";
 import * as DateTime from "effect/DateTime";
 import { WorkLogRow } from "./WorkLog";
@@ -448,6 +449,18 @@ export function SubagentNotificationLink(props: {
 }
 
 const SUBAGENT_DETAIL_PREVIEW_MAX_LENGTH = 2_048;
+const subagentPreviews = new Map<string, MarkdownExtensions>();
+
+function subagentPreviewMarkdown(fallback: string): MarkdownExtensions {
+  let extensions = subagentPreviews.get(fallback);
+  if (!extensions) {
+    extensions = {
+      preview: { fallback, maxLength: SUBAGENT_DETAIL_PREVIEW_MAX_LENGTH, html: "text" },
+    };
+    subagentPreviews.set(fallback, extensions);
+  }
+  return extensions;
+}
 
 function SubagentTimelineLink(props: {
   readonly parentRef: ScopedThreadRef;
@@ -545,13 +558,8 @@ function SubagentTimelineLink(props: {
                 text={sliceThoughtPreviewSource(rawDetail ?? detail)}
                 cwd={undefined}
                 parseRawHtml={false}
-                extensions={{
-                  preview: {
-                    fallback: detail,
-                    maxLength: SUBAGENT_DETAIL_PREVIEW_MAX_LENGTH,
-                    html: "text",
-                  },
-                }}
+                isStreaming={!settled}
+                extensions={subagentPreviewMarkdown(statusLabel)}
               />
             </span>
           )}

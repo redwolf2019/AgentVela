@@ -171,27 +171,36 @@ const sameTurnItem = Schema.toEquivalence(OrchestrationV2TurnItem);
 const sameAppThread = Schema.toEquivalence(OrchestrationV2AppThread);
 const sameMessage = Schema.toEquivalence(OrchestrationV2ConversationMessage);
 
-// Overlays previous's structure on next, so the fields the strip functions
-// remove are exactly the ones ignored here.
+// Overlays previous's structure on next, so the fields the strip functions remove
+// are exactly the ones ignored here. Comparing stripped key sets keeps optional
+// stripped fields (such as `opens`) from triggering a rebuild on first open or
+// masking a different optional field added on `next`.
 function sameApartFromStripped<T extends object>(
   same: (left: T, right: T) => boolean,
-  previous: T,
   previousStructure: object,
+  nextStructure: object,
   next: T,
 ): boolean {
+  const nextKeys = Object.keys(nextStructure);
   return (
-    Object.keys(previous).length === Object.keys(next).length &&
+    Object.keys(previousStructure).length === nextKeys.length &&
+    nextKeys.every((key) => Object.hasOwn(previousStructure, key)) &&
     same(Object.assign({}, next, previousStructure), next)
   );
 }
 
 function sameTurnItemStructure(previous: TurnItem, next: TurnItem): boolean {
   if (previous === next) return true;
-  const structure = toThreadStructureTurnItem(previous);
-  if (previous.id !== next.id || previous.type !== next.type || structure === previous) {
+  const previousStructure = toThreadStructureTurnItem(previous);
+  if (previous.id !== next.id || previous.type !== next.type || previousStructure === previous) {
     return false;
   }
-  return sameApartFromStripped(sameTurnItem, previous, structure, next);
+  return sameApartFromStripped(
+    sameTurnItem,
+    previousStructure,
+    toThreadStructureTurnItem(next),
+    next,
+  );
 }
 
 // A streaming reply's text also lands on its message; readers of that text read the live thread.
@@ -201,8 +210,9 @@ function sameMessageStructure(
 ): boolean {
   if (previous === next) return true;
   if (!previous.streaming || !next.streaming || previous.id !== next.id) return false;
-  const { text: _text, updatedAt: _updatedAt, ...structure } = previous;
-  return sameApartFromStripped(sameMessage, previous, structure, next);
+  const { text: _previousText, updatedAt: _previousUpdatedAt, ...previousStructure } = previous;
+  const { text: _nextText, updatedAt: _nextUpdatedAt, ...nextStructure } = next;
+  return sameApartFromStripped(sameMessage, previousStructure, nextStructure, next);
 }
 
 function sameProjectionArray<T>(
@@ -275,8 +285,8 @@ export function sameThreadStructure(
     previous.thread !== next.thread &&
     !sameApartFromStripped(
       sameAppThread,
-      previous.thread,
       toThreadStructureThread(previous.thread),
+      toThreadStructureThread(next.thread),
       next.thread,
     )
   ) {

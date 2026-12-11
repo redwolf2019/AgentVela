@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import {
   claimThreadOpen,
@@ -45,14 +45,12 @@ it("matches thread titles regardless of accents and case, like the server search
   expect(threadTitleMatchesQuery("Résumé draft", "invoice")).toBe(false);
 
   const toLocaleLowerCase = String.prototype.toLocaleLowerCase;
-  String.prototype.toLocaleLowerCase = function () {
+  using _spy = vi.spyOn(String.prototype, "toLocaleLowerCase").mockImplementation(function (
+    this: string,
+  ) {
     return toLocaleLowerCase.call(this, "tr");
-  };
-  try {
-    expect(threadTitleMatchesQuery("İstanbul trip", "istanbul")).toBe(true);
-  } finally {
-    String.prototype.toLocaleLowerCase = toLocaleLowerCase;
-  }
+  });
+  expect(threadTitleMatchesQuery("İstanbul trip", "istanbul")).toBe(true);
 });
 
 it("encodes scoped thread keys without delimiter collisions", () => {
