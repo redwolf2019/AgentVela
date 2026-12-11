@@ -138,7 +138,6 @@ describe("sameThreadStructure", () => {
     const opened = withOpens(before, { openedAt: 1_000, score: 1, picks: [] });
     const reopened = withOpens(before, {
       openedAt: 2_000,
-      scoredAt: 2_000,
       score: 1.9,
       picks: [{ query: "bench", at: 2_000 }],
     });
