@@ -24,6 +24,7 @@ import { epubSource, prepareEpubDocument } from "./epubSource";
 import { EpubNarration } from "./EpubNarration";
 import { EpubMediaDialog } from "./EpubMediaDialog";
 import { Button } from "~/components/ui/button";
+import { hasRightToLeftLetter, textDirection } from "~/textDirection";
 import { previewFailureText } from "./previewFailureMessages";
 
 type Book = Extract<OfficeWorkerResult, { type: "epub" }>;
@@ -197,6 +198,7 @@ export default function EpubViewer(props: {
   ].sort((a, b) => a.index - b.index);
   const exact = options.findIndex((option) => option.index === index && option.anchor === anchor);
   const selected = exact < 0 ? options.findIndex((option) => option.index === index) : exact;
+  const title = options[selected]?.title;
   const previous = props.book.chapters.findLastIndex((chapter, i) => i < index && chapter.linear);
   const next = props.book.chapters.findIndex((chapter, i) => i > index && chapter.linear);
   return (
@@ -228,7 +230,11 @@ export default function EpubViewer(props: {
                 aria-label={gt("Chapter", { $context: "noun, book chapter picker" })}
                 size="xs"
               >
-                <SelectValue>{options[selected]?.title ?? chapterLabel(index)}</SelectValue>
+                <SelectValue
+                  dir={title && hasRightToLeftLetter(title) ? textDirection(title) : undefined}
+                >
+                  {title ?? chapterLabel(index)}
+                </SelectValue>
               </SelectTrigger>
               <SelectPopup>
                 {options.map((option, i) => (
