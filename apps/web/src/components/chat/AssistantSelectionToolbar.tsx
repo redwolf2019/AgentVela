@@ -72,14 +72,7 @@ function SelectionToolbar({
   const gt = useGT();
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const toolbar = toolbarRef.current;
-    if (
-      !toolbar ||
-      event.isComposing ||
-      event.defaultPrevented ||
-      toolbar.contains(event.target as Node)
-    ) {
-      return;
-    }
+    if (!toolbar || event.isComposing || event.defaultPrevented) return;
     const citeButton = citeButtonRef.current;
     if (citeButton && !citeButton.disabled) {
       const context = getShortcutContext?.(event.target) ?? {
@@ -97,6 +90,7 @@ function SelectionToolbar({
     }
     if (
       backgroundThread ||
+      toolbar.contains(event.target as Node) ||
       event.key !== "Tab" ||
       event.shiftKey ||
       event.altKey ||
