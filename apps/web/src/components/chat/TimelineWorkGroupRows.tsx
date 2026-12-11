@@ -130,6 +130,8 @@ function WorkingTimer({ createdAt }: { createdAt: string }) {
 }
 
 const compactWorkEntryHeight = 24;
+const workGroupOverflowAllowance = 2 * compactWorkEntryHeight;
+const workGroupOverflowAllowanceVar = "--work-group-overflow-allowance";
 
 // The thumbnail strip below the group is its own virtualized row, so the gallery an expanded
 // entry opens is built from the same entries rather than from the strip's mounted images.
@@ -271,9 +273,26 @@ function ExpandedWorkGroupEntries({
   useLayoutEffect(() => {
     const element = listRef.current?.getScrollableNode();
     if (!element) return;
-    updateScrollFades();
+    let hasAllowance = false;
+    const setAllowance = (allowed: boolean) => {
+      hasAllowance = allowed;
+      element.style.setProperty(
+        workGroupOverflowAllowanceVar,
+        `${allowed ? workGroupOverflowAllowance : 0}px`,
+      );
+    };
+    const overflow = () => element.scrollHeight - element.clientHeight;
+    const updateLayout = () => {
+      // Fractional zoom can round scrollHeight 1px above clientHeight on content that fits.
+      if (!hasAllowance && overflow() <= workGroupOverflowAllowance - 1) setAllowance(true);
+      // Content can measure taller with the allowance than without it, so it is checked once
+      // applied; otherwise each resize it causes would undo it and the list would never settle.
+      if (hasAllowance && overflow() > 1) setAllowance(false);
+      updateScrollFades();
+    };
+    updateLayout();
     const content = element.firstElementChild;
-    return observeResize(content ? [element, content] : element, updateScrollFades);
+    return observeResize(content ? [element, content] : element, updateLayout);
   }, [updateScrollFades]);
 
   const renderEntry = ({ item }: { item: TimelineWorkEntry }) => (
@@ -327,7 +346,9 @@ function ExpandedWorkGroupEntries({
           role="region"
           aria-label={gt("Tool calls")}
           data-tool-group-scroll
-          style={{ maxHeight: `calc(min(18rem, 50dvh) + ${expandedContentHeight}px)` }}
+          style={{
+            maxHeight: `calc(min(18rem, 50dvh) + ${expandedContentHeight}px + var(${workGroupOverflowAllowanceVar}, 0px))`,
+          }}
           className={cn(
             "scrollbar-gutter-stable scroll-py-6 overflow-x-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
             getVirtualizedScrollFadeClassName(fades),
