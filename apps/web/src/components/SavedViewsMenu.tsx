@@ -24,6 +24,7 @@ import { Label } from "./ui/label";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "./ui/menu";
 import { toastManager } from "./ui/toast";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { textDirection } from "../textDirection";
 
 export interface SavedView<Preferences> {
   readonly id: string;
@@ -149,7 +150,10 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
           label={selectedView?.name ?? savedViewsLabel}
         >
           <BookmarkIcon aria-hidden className="size-4" />
-          <span className="max-w-40 truncate">
+          <span
+            className="max-w-40 truncate"
+            dir={selectedView ? textDirection(selectedView.name) : undefined}
+          >
             {selectedView?.name ?? gt("Views", { $context: "saved filter views menu" })}
           </span>
           {modified ? <span aria-label={gt("Modified view")}>*</span> : null}
