@@ -290,6 +290,27 @@ it("explains a native thread another client is writing to", () => {
   assert.equal(makeProviderFailure({ cause: Cause.fail(cause) }).message, inUse.message);
 });
 
+it("surfaces Codex managed permission-profile rejections for Full access", () => {
+  const codexRejection = (message: string) => ({
+    _tag: "ProviderAdapterTurnStartError",
+    cause: {
+      _tag: "CodexAppServerRequestError",
+      method: "turn/start",
+      code: -32600,
+      message,
+    },
+  });
+  const profileFailure = makeProviderFailure({
+    cause: Cause.fail(codexRejection("managed requirements do not allow `:danger-full-access`")),
+  });
+  assert.include(profileFailure.message, "managed requirements");
+  assert.include(profileFailure.message, "Switch the thread to an access mode the policy allows.");
+
+  assert.isUndefined(
+    knownProviderFailureMessage(codexRejection("unrelated internal codex error with secret=xyz")),
+  );
+});
+
 it("does not expose defect text nested inside a known error category", () => {
   const failure = makeProviderFailure({
     cause: {
