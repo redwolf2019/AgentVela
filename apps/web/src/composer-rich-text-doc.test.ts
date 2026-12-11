@@ -831,6 +831,15 @@ describe("composer rich text document model", () => {
     expect(after.content[0]?.attrs?.skillName).toBe("my-skill");
   });
 
+  it("builds math fences as code blocks", () => {
+    const value = "before\n```math\nx + y\n```\n\n~~~math\na + b\n~~~";
+    const content = buildDocJson(value, () => ({ label: "", description: null })).content;
+    expect(content.filter((node) => node.type === "codeBlock").map((node) => node.content)).toEqual(
+      [[{ type: "text", text: "x + y" }], [{ type: "text", text: "a + b" }]],
+    );
+    expect(roundTrip(value).value).toBe(value);
+  });
+
   it("writes code holding a closing fence inside a longer fence", () => {
     const doc = ProseMirrorNode.fromJSON(schema, {
       type: "doc",
