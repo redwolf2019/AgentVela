@@ -222,6 +222,8 @@ describe("attachment preview classification", () => {
     ["episode.srt", "application/x-subrip", "text"],
     ["episode.sami", "application/x-sami", "text"],
     ["app.coffee", "application/vnd.coffeescript", "text"],
+    ["renovate.json5", "application/json5", "text"],
+    ["renovate.json5", "application/octet-stream", "text"],
     ["install.cmd", "", "text"],
     ["report.CSV", "application/vnd.ms-excel", "text"],
     ["report.xls", "application/vnd.ms-excel", "unsupported"],
