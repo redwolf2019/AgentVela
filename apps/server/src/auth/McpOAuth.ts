@@ -60,6 +60,8 @@ const MAX_REDIRECT_URI_LENGTH = 512;
 const MAX_UNBOUNDED_CLIENT_ID_REDIRECT_URIS = 5;
 const MAX_CLIENT_ID_LENGTH = 10_240;
 const DEFAULT_CLIENT_NAME = "MCP client";
+const LINKED_ENVIRONMENTS_DISABLED_DESCRIPTION =
+  'Linked environments is off on that machine. Turn it on in its Settings → Labs, or without a desktop, set "linkedEnvironmentsEnabled": true in userdata/settings.json in its AgentVela home (~/.agentvela by default).';
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const CODE_CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
@@ -134,10 +136,11 @@ export const redirectMatches = (registered: string, presented: string): boolean 
 
 const sameResource = (urls: McpOAuthUrls, presented: string | undefined): boolean => {
   if (presented === undefined) return true;
-  // URL.hash misses empty fragments, which RFC 8707 §2 also forbids.
-  if (presented.includes("#")) return false;
+  // URL.hash and URL.search miss empty fragments/queries; RFC 8707 §2 forbids fragments and our resource URI has no query or userinfo.
+  if (presented.includes("#") || presented.includes("?")) return false;
   try {
     const url = new URL(presented);
+    if (url.search !== "" || url.username !== "" || url.password !== "") return false;
     return `${url.origin}${url.pathname.replace(/\/+$/u, "")}` === urls.resource;
   } catch {
     return false;
@@ -351,8 +354,7 @@ const make = Effect.gen(function* () {
       if (peerLink && !(yield* linksEnabled)) {
         return yield* new AuthMcpRegistrationError({
           error: "invalid_client_metadata",
-          error_description:
-            'Linked environments is off on that machine. Turn it on in its Settings → Labs, or without a desktop, set "linkedEnvironmentsEnabled": true in userdata/settings.json in its AgentVela home (~/.agentvela by default).',
+          error_description: LINKED_ENVIRONMENTS_DISABLED_DESCRIPTION,
         });
       }
       const clientId = yield* signClientId(name, redirectUris, peerLink);
@@ -381,6 +383,11 @@ const make = Effect.gen(function* () {
     if (client === undefined) {
       return yield* new McpOAuthPageError({
         description: "This sign-in link names an unknown app. Start the sign-in again from it.",
+      });
+    }
+    if (client.peerLink && !(yield* linksEnabled)) {
+      return yield* new McpOAuthPageError({
+        description: LINKED_ENVIRONMENTS_DISABLED_DESCRIPTION,
       });
     }
     const redirectUri = request.redirect_uri;
@@ -468,6 +475,11 @@ const make = Effect.gen(function* () {
   });
 
   const approve: McpOAuth["Service"]["approve"] = Effect.fn("McpOAuth.approve")(function* (input) {
+    if (input.authorization.client.peerLink && !(yield* linksEnabled)) {
+      return yield* new McpOAuthPageError({
+        description: LINKED_ENVIRONMENTS_DISABLED_DESCRIPTION,
+      });
+    }
     const { decision } = input;
     // Read before the approver is checked: "revoke all others" then ends this sign-in whether
     // it lands before the check or after the code is handed out.
@@ -562,7 +574,8 @@ const make = Effect.gen(function* () {
         pending.redirectUri !== redirectUri ||
         pending.resource !== urls.resource ||
         !sameResource(urls, token.resource) ||
-        !(yield* pkceVerifies(verifier, pending.codeChallenge))
+        !(yield* pkceVerifies(verifier, pending.codeChallenge)) ||
+        (pending.peerLink && !(yield* linksEnabled))
       ) {
         return yield* fail("invalid_grant", "The authorization code is invalid or expired.");
       }
