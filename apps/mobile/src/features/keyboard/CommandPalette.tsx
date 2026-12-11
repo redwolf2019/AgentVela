@@ -713,8 +713,11 @@ export function CommandPalette(props: {
                 }}
                 keyboardShouldPersistTaps="handled"
                 keyExtractor={(item) => item.key}
-                getFixedItemSize={(_, index) =>
-                  ROW_HEIGHT + (index === firstMessageIndex ? SECTION_LABEL_HEIGHT : 0)
+                getFixedItemSize={(item, index) =>
+                  ROW_HEIGHT +
+                  (item.fromMessages && !results[index - 1]?.fromMessages
+                    ? SECTION_LABEL_HEIGHT
+                    : 0)
                 }
                 recycleItems
                 contentContainerStyle={{ paddingBottom: 8 }}
