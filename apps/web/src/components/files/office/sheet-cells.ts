@@ -1,6 +1,7 @@
 // Adapted from opencode (MIT). Copyright (c) 2025 opencode. See LICENSE.opencode.
 import type { XlsxAnchor } from "@betteroffice/xlsx";
 import {
+  extendTo,
   selectionAt,
   type CellAddr,
   type CellRange,
@@ -141,6 +142,12 @@ export function settleMerges(
   const landed = merges.find((candidate) => contains(candidate, cell));
 
   return selectionAt(landed ? { row: landed.top, col: landed.left } : cell);
+}
+
+/** Extends a selection to a cell, as a drag or Shift+click does; a cell in the anchor's merged cell selects just it. */
+export function extendSelection(from: Selection, cell: CellAddr, merges: readonly CellRange[]) {
+  const merge = merges.find((candidate) => contains(candidate, from.anchor));
+  return merge && contains(merge, cell) ? selectionAt(from.anchor) : extendTo(from, cell);
 }
 
 /** A run of hidden rows or columns, zero-based and inclusive. */
