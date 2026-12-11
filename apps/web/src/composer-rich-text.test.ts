@@ -119,6 +119,10 @@ describe("composer rich text markdown", () => {
     expect(parseInlineMarkdown("`**not bold**`")).toEqual([
       { text: "**not bold**", marks: ["code"] },
     ]);
+    expect(parseInlineMarkdown("``a ` **b** `` **c**")).toEqual([
+      { text: "``a ` **b** `` ", marks: [] },
+      { text: "c", marks: ["bold"] },
+    ]);
   });
 
   it("maps each source character to its marks, or null for a dropped delimiter", () => {
