@@ -288,7 +288,7 @@ export function deriveContextWindowDisplay(
   )?.item;
   if (compaction?.status === "running" || compaction?.status === "pending") return updating;
   const liveUsage = latestProviderTurnTokenUsage(
-    projection.providerTurns,
+    keptProviderTurns(projection),
     projection,
     providerThread,
   );

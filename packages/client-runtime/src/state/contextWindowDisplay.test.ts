@@ -1,9 +1,12 @@
 import {
+  MessageId,
   NodeId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderThreadId,
   ProviderTurnId,
+  RunAttemptId,
+  RunId,
   TurnItemId,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurnTokenUsage,
@@ -203,6 +206,80 @@ describe("composer context display", () => {
         ],
       }),
     ).toMatchObject({ status: "ready", usage: { usedTokens: 42_000 } });
+  });
+
+  it("drops a rewound turn's context usage and falls back to the last kept turn", () => {
+    const keptRunId = RunId.make("kept-run");
+    const rewoundRunId = RunId.make("rewound-run");
+    const keptAttemptId = RunAttemptId.make("kept-attempt");
+    const rewoundAttemptId = RunAttemptId.make("rewound-attempt");
+    const base = projectionWithUsage();
+    const keptTurn = {
+      ...base.providerTurns[0]!,
+      id: ProviderTurnId.make("kept-turn"),
+      runAttemptId: keptAttemptId,
+      ordinal: 1,
+      tokenUsage: { ...usage, usedTokens: 15_000, updatedAt: "2026-06-20T00:00:00.000Z" },
+    };
+    const rewoundTurn = {
+      ...base.providerTurns[0]!,
+      id: ProviderTurnId.make("rewound-turn"),
+      runAttemptId: rewoundAttemptId,
+      ordinal: 2,
+      tokenUsage: { ...usage, usedTokens: 84_000, updatedAt: "2026-06-20T00:01:00.000Z" },
+    };
+    const makeRun = (id: RunId, ordinal: number, status: "completed" | "rolled_back") => ({
+      id,
+      threadId: v2Projection.thread.id,
+      ordinal,
+      providerInstanceId: selection.instanceId,
+      modelSelection: selection,
+      providerThreadId,
+      userMessageId: MessageId.make(`msg-${ordinal}`),
+      rootNodeId: NodeId.make(`node-${ordinal}`),
+      activeAttemptId: null,
+      status,
+      requestedAt: v2Now,
+      startedAt: v2Now,
+      completedAt: v2Now,
+      checkpointId: null,
+      contextHandoffId: null,
+    });
+    const makeAttempt = (id: RunAttemptId, runId: RunId, providerTurnId: ProviderTurnId) => ({
+      id,
+      runId,
+      attemptOrdinal: 1,
+      rootNodeId: NodeId.make(`attempt-node-${id}`),
+      providerInstanceId: selection.instanceId,
+      providerThreadId,
+      providerTurnId,
+      reason: "initial" as const,
+      status: "completed" as const,
+      startedAt: v2Now,
+      completedAt: v2Now,
+      error: null,
+    });
+
+    expect(
+      deriveContextWindowDisplay({
+        ...base,
+        runs: [makeRun(keptRunId, 1, "completed"), makeRun(rewoundRunId, 2, "rolled_back")],
+        attempts: [
+          makeAttempt(keptAttemptId, keptRunId, keptTurn.id),
+          makeAttempt(rewoundAttemptId, rewoundRunId, rewoundTurn.id),
+        ],
+        providerTurns: [keptTurn, rewoundTurn],
+      }),
+    ).toMatchObject({ status: "ready", usage: { usedTokens: 15_000 } });
+
+    expect(
+      deriveContextWindowDisplay({
+        ...base,
+        runs: [makeRun(rewoundRunId, 1, "rolled_back")],
+        attempts: [makeAttempt(rewoundAttemptId, rewoundRunId, rewoundTurn.id)],
+        providerTurns: [rewoundTurn],
+      }),
+    ).toEqual({ status: "unavailable", usage: null });
   });
 });
 

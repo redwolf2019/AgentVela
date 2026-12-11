@@ -74,4 +74,24 @@ describe("sidebar list motion", () => {
     expect(viewport.scrollTop).toBe(restingMax - 100);
     expect(viewport.scrollHeight - viewport.clientHeight).toBe(restingMax);
   });
+
+  it("subtracts collapsed drag label height from scrollTop on release", async () => {
+    await using screen = await render(null);
+    const { viewport, list, motion, scroll } = createList(screen.container);
+    using _motion = { [Symbol.dispose]: () => motion.dispose() };
+    motion.suspend();
+    const label = document.createElement("li");
+    label.style.height = "24px";
+    list.prepend(label);
+    motion.update(false);
+    scroll(124);
+    const rowTopBeforeRelease = list.children[3]!.getBoundingClientRect().top;
+
+    motion.release(24);
+    label.remove();
+    motion.update(false);
+
+    expect(viewport.scrollTop).toBe(100);
+    expect(list.children[2]!.getBoundingClientRect().top).toBe(rowTopBeforeRelease);
+  });
 });
