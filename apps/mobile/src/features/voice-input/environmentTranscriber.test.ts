@@ -1,4 +1,5 @@
 import { VOICE_RECORDING_LIMIT_SECONDS } from "@t3tools/client-runtime/voice-input";
+import type { SpeechPcm } from "@t3tools/shared/speech";
 import { expect, it, vi } from "vite-plus/test";
 import { createEnvironmentTranscriber } from "./environmentTranscriber";
 
@@ -26,9 +27,9 @@ it("never uploads a recording whose grant changed while the phone decoded it", a
   expect(upload).not.toHaveBeenCalled();
 });
 
-it("uploads normalized mono samples only after the recording is finished", async () => {
-  const upload = vi.fn(async (bytes: Uint8Array) => {
-    expect(Array.from(new Float32Array(Uint8Array.from(bytes).buffer))).toEqual([-1, 0.5]);
+it("uploads the decoded 16-bit samples only after the recording is finished", async () => {
+  const upload = vi.fn(async (pcm: SpeechPcm) => {
+    expect(pcm).toEqual({ s16le: new Uint8Array([0, 128, 0, 64]) });
     return "hello";
   });
   const ready = Promise.withResolvers<string>();
@@ -54,14 +55,16 @@ it("trims at most one second of recorder padding and rejects longer recordings",
   const padded = new Uint8Array((limit + 16_000 + 1) * 2);
   padded[(limit - 1) * 2 + 1] = 64;
   let bytes = padded.subarray(0, -2);
-  const upload = vi.fn(async (body: Uint8Array) => {
-    expect(body.byteLength).toBe(limit * 4);
+  const upload = vi.fn(async (pcm: SpeechPcm) => {
+    expect("s16le" in pcm).toBe(true);
+    if (!("s16le" in pcm)) throw new Error("Expected 16-bit PCM");
+    expect(pcm.s16le.byteLength).toBe(limit * 2);
     expect(
-      new DataView(body.buffer, body.byteOffset, body.byteLength).getFloat32(
-        body.byteLength - 4,
+      new DataView(pcm.s16le.buffer, pcm.s16le.byteOffset, pcm.s16le.byteLength).getInt16(
+        pcm.s16le.byteLength - 2,
         true,
       ),
-    ).toBe(0.5);
+    ).toBe(16384);
     return "hello";
   });
   const options = { signal: new AbortController().signal };
