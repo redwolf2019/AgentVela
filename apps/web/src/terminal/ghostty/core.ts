@@ -1214,7 +1214,14 @@ export class GhosttyTerminalCore {
       if (styleView.getUint8(this.style + styleFields.faint!.offset) !== 0) {
         foreground = blend(foreground, background);
       }
+      const bold = styleView.getUint8(this.style + styleFields.bold!.offset) !== 0;
+      const italic = styleView.getUint8(this.style + styleFields.italic!.offset) !== 0;
+      const invisible = styleView.getUint8(this.style + styleFields.invisible!.offset) !== 0;
+      const strikethrough =
+        styleView.getUint8(this.style + styleFields.strikethrough!.offset) !== 0;
+      const overline = styleView.getUint8(this.style + styleFields.overline!.offset) !== 0;
       const underline = styleView.getInt32(this.style + styleFields.underline!.offset, true) !== 0;
+      // styleColor can allocate and grow WASM memory, detaching styleView.
       const underlineColor = underline
         ? this.styleColor(this.style + styleFields.underline_color!.offset)
         : undefined;
@@ -1223,11 +1230,11 @@ export class GhosttyTerminalCore {
         wide,
         foreground,
         background,
-        bold: styleView.getUint8(this.style + styleFields.bold!.offset) !== 0,
-        italic: styleView.getUint8(this.style + styleFields.italic!.offset) !== 0,
-        invisible: styleView.getUint8(this.style + styleFields.invisible!.offset) !== 0,
-        strikethrough: styleView.getUint8(this.style + styleFields.strikethrough!.offset) !== 0,
-        overline: styleView.getUint8(this.style + styleFields.overline!.offset) !== 0,
+        bold,
+        italic,
+        invisible,
+        strikethrough,
+        overline,
         underline,
         ...(underlineColor && { underlineColor }),
         selected,
