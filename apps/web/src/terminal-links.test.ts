@@ -93,7 +93,13 @@ describe("extractTerminalLinks", () => {
   ])(
     "finds an unquoted path under the terminal's folder %s, whose name has a space",
     (folder, text) => {
-      for (const line of [text, `    at run (${text})`, `error at ${text}: failed`]) {
+      for (const line of [
+        text,
+        `    at run (${text})`,
+        `error at ${text}: failed`,
+        `**${text}**`,
+        `${text}。次へ`,
+      ]) {
         const start = line.indexOf(text);
         expect(extractTerminalLinks(line, folder)).toEqual([
           { kind: "path", text, start, end: start + text.length },
