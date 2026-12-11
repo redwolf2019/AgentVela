@@ -52,7 +52,7 @@ import {
 } from "../../lib/imageCompression";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { toastManager } from "../ui/toast";
-import { type RefObject, useRef } from "react";
+import type { RefObject } from "react";
 import { serializeComposerImages } from "./composerImagePersistence";
 import {
   addPreparingComposerImages,
@@ -77,6 +77,7 @@ export function useComposerAttachmentIntake(input: {
   readonly projectSelectionRequired: boolean;
   readonly questionAttachmentTarget: DraftId | null;
   readonly attachmentTargetKey: string;
+  readonly attachmentDraftTarget: ChatComposerProps["composerDraftTarget"];
   readonly fileStagingLimit: number | null;
   readonly promptRef: ChatComposerProps["promptRef"];
   readonly composerImagesRef: ChatComposerProps["composerImagesRef"];
@@ -105,6 +106,7 @@ export function useComposerAttachmentIntake(input: {
     projectSelectionRequired,
     questionAttachmentTarget,
     attachmentTargetKey,
+    attachmentDraftTarget,
     fileStagingLimit,
     promptRef,
     composerImagesRef,
@@ -119,10 +121,7 @@ export function useComposerAttachmentIntake(input: {
     removeComposerImageFromDraft,
     insertAttachmentReferences,
   } = input;
-  const pastedTextFileNamesRef = useRef<{ targetKey: string; names: Set<string> }>({
-    targetKey: "",
-    names: new Set(),
-  });
+  const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
 
   const addComposerAttachments = async (
     files: File[],
@@ -505,18 +504,13 @@ export function useComposerAttachmentIntake(input: {
       return true;
     }
 
-    if (pastedTextFileNamesRef.current.targetKey !== attachmentTargetKey) {
-      pastedTextFileNamesRef.current = { targetKey: attachmentTargetKey, names: new Set() };
-    }
-    const reservedNames = pastedTextFileNamesRef.current.names;
-    for (const file of composerFilesRef.current) reservedNames.add(file.name);
-    const foldedFileName = nextPastedTextFileName([...reservedNames]);
-    reservedNames.add(foldedFileName);
+    // The store, unlike composerFilesRef, already holds a paste folded earlier in this tick.
+    const draftFiles = getComposerDraft(attachmentDraftTarget)?.files ?? [];
+    const foldedFileName = nextPastedTextFileName(draftFiles.map((file) => file.name));
     const foldedFile = new File([plainText], foldedFileName, {
       type: "text/plain;charset=utf-8",
     });
     if (foldedFile.size > fileStagingLimit) {
-      reservedNames.delete(foldedFileName);
       if (!wouldExceedInputLimit) return false;
       toastManager.add({
         type: "error",
