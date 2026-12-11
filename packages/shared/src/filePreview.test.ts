@@ -217,6 +217,7 @@ describe("attachment preview classification", () => {
     ["analysis.IPYNB", "application/json", "ipynb"],
     ["clip.weba", "", "audio"],
     ["setup.ps1", "application/x-powershell", "text"],
+    ["Thread-0123456789abcdef.jsonl", "application/x-ndjson", "text"],
     ["build.bat", "application/x-bat", "text"],
     ["install.cmd", "", "text"],
     ["report.CSV", "application/vnd.ms-excel", "text"],
