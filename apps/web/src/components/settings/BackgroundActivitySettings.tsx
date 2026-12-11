@@ -207,7 +207,9 @@ function BackgroundActivityAdvancedDialog({
                   }
                 />
                 <span className="text-xs text-muted-foreground">
-                  <T>seconds</T>
+                  {gt("{count, plural, one {second} other {seconds}}", {
+                    count: automaticGitFetchIntervalSeconds,
+                  })}
                 </span>
               </div>
             </div>
@@ -246,7 +248,9 @@ function BackgroundActivityAdvancedDialog({
                   }
                 />
                 <span className="text-xs text-muted-foreground">
-                  <T>seconds</T>
+                  {gt("{count, plural, one {second} other {seconds}}", {
+                    count: providerHealthRefreshIntervalSeconds,
+                  })}
                 </span>
               </div>
             </div>
@@ -282,7 +286,9 @@ function BackgroundActivityAdvancedDialog({
                   }
                 />
                 <span className="text-xs text-muted-foreground">
-                  <T>seconds</T>
+                  {gt("{count, plural, one {second} other {seconds}}", {
+                    count: hostPowerMonitorActiveIntervalSeconds,
+                  })}
                 </span>
               </div>
             </div>
@@ -318,7 +324,9 @@ function BackgroundActivityAdvancedDialog({
                   }
                 />
                 <span className="text-xs text-muted-foreground">
-                  <T>seconds</T>
+                  {gt("{count, plural, one {second} other {seconds}}", {
+                    count: hostPowerMonitorIdleIntervalSeconds,
+                  })}
                 </span>
               </div>
             </div>

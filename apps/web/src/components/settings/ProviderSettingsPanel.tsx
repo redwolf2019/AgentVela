@@ -1236,7 +1236,9 @@ export function EnvironmentProviderSettings({
                 }
               />
               <span className="text-xs text-muted-foreground">
-                <T>seconds</T>
+                {gt("{count, plural, one {second} other {seconds}}", {
+                  count: providerHealthRefreshIntervalSeconds,
+                })}
               </span>
             </div>
           }
