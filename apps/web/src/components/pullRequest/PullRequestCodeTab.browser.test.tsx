@@ -102,7 +102,7 @@ function deliverViewedPaths(paths: ReadonlySet<string> | null) {
 
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
-  useAtomCommand: (() => vi.fn()) as never,
+  useAtomCommand: (() => vi.fn(async () => ({ _tag: "Success", value: undefined }))) as never,
 }));
 vi.mock(import("./usePullRequestFilesViewed"), async () => {
   const { useSyncExternalStore } = await import("react");
@@ -793,7 +793,7 @@ it("keeps an unsent reply when the appearance switches between light and dark", 
         viewerPermissions: { ...detail.viewerPermissions, comment: true },
         reviewThreads: [
           {
-            id: "thread",
+            id: "thread-appearance",
             path: "a.ts",
             line: 3,
             side: "right",

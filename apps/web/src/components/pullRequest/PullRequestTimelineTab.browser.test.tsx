@@ -273,7 +273,7 @@ it("opens activity host links through the link-target setting", async () => {
     <div style={{ height: 600 }}>
       <PullRequestTimelineTab
         scrollerRef={() => {}}
-        detail={commented}
+        detail={{ ...commented, url: `${detail.url}/links` }}
         environmentId={threadRef.environmentId}
         threadRef={threadRef}
         reference={detail}

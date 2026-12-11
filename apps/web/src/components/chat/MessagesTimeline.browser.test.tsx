@@ -1491,13 +1491,20 @@ describe("MessagesTimeline messages", () => {
       "Plan Step one Detail",
     );
     const query = "   Step one";
-    const indexed = searchableMessageSegments({ role: "user", text: source, streaming: false });
+    const indexed = [
+      ...(searchableMessageSegments({ role: "user", text: source, streaming: false }) ?? []),
+      ...(searchableMessageSegments({ role: "assistant", text: source, streaming: false }) ?? []),
+    ];
     const ranges = collectThreadFindRanges(screen.container, query);
     expect(ranges.map(({ rowId, range }) => [rowId, range.toString()])).toEqual([
-      [user?.closest("[data-timeline-row-id]")?.getAttribute("data-timeline-row-id"), query],
+      [user?.closest("[data-timeline-row-id]")?.getAttribute("data-timeline-row-id"), `\n${query}`],
+      [
+        assistant?.closest("[data-timeline-row-id]")?.getAttribute("data-timeline-row-id"),
+        "\nStep one",
+      ],
     ]);
     expect(
-      indexed?.reduce((count, segment) => count + countThreadSearchOccurrences(segment, query), 0),
+      indexed.reduce((count, segment) => count + countThreadSearchOccurrences(segment, query), 0),
     ).toBe(ranges.length);
   });
 
