@@ -88,8 +88,7 @@ export function composerSubmissionIntentForKey(input: {
           matchCommand: (candidate) =>
             candidate === "composer.sendAlternate" ||
             candidate === "composer.sendBackground" ||
-            candidate === "composer.sendAndNewThread" ||
-            candidate === "composer.sendAndNextThread",
+            candidate === "composer.sendAndNewThread",
         }),
     readContext: () => ({
       ...(typeof input.context === "function" ? input.context() : input.context),
