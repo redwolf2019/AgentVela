@@ -47,8 +47,12 @@ describe("collectThreadFindRanges", () => {
   });
 });
 
-function Highlights(props: Parameters<typeof useThreadFindHighlights>[0]) {
-  useThreadFindHighlights(props);
+function Highlights(
+  props: Omit<Parameters<typeof useThreadFindHighlights>[0], "navigationId"> & {
+    readonly navigationId?: number;
+  },
+) {
+  useThreadFindHighlights({ navigationId: 0, ...props });
   return null;
 }
 
@@ -164,6 +168,7 @@ it("registers a row's matches only while it is near the viewport, and again afte
       query="e"
       activeRowId="far"
       activeOccurrence={1}
+      navigationId={0}
       onActiveRange={onActiveRange}
     />,
   );
@@ -196,4 +201,48 @@ it("paints a row's matches once the hidden wrapper around it is revealed", async
 
   timeline.container.querySelector("#wrap")!.removeAttribute("hidden");
   await vi.waitFor(() => expect(paintedIn(text)).toBe(2));
+});
+
+it("opens a folded match when find navigates to it, and leaves a fold the user closes closed", async () => {
+  using timeline = mountTimeline(
+    `<div data-timeline-row-id="row"><div hidden="until-found"><div data-thread-find-text>needle needle</div></div></div>`,
+  );
+  const fold = timeline.container.querySelector("[hidden]")!;
+  let reveals = 0;
+  fold.addEventListener("beforematch", () => {
+    reveals++;
+    fold.removeAttribute("hidden");
+  });
+  const onActiveRange = vi.fn<(range: Range | null) => void>();
+  const highlights = (navigationId: number, activeOccurrence: number) => (
+    <Highlights
+      container={timeline.container}
+      query="needle"
+      activeRowId="row"
+      activeOccurrence={activeOccurrence}
+      navigationId={navigationId}
+      onActiveRange={onActiveRange}
+    />
+  );
+  const shown = () => vi.waitFor(() => expect(onActiveRange.mock.lastCall?.[0]).toBeTruthy());
+  const collapseStays = async () => {
+    const calls = onActiveRange.mock.calls.length;
+    fold.setAttribute("hidden", "until-found");
+    await vi.waitFor(() => expect(onActiveRange.mock.calls.length).toBeGreaterThan(calls));
+    expect(fold.hasAttribute("hidden")).toBe(true);
+  };
+  await using screen = await render(highlights(0, 0));
+  await shown();
+  await collapseStays();
+
+  await screen.rerender(highlights(1, 1));
+  await shown();
+  // Stepping to another match inside the open fold does not let it reopen after a collapse.
+  await screen.rerender(highlights(2, 0));
+  await shown();
+  await collapseStays();
+
+  await screen.rerender(highlights(3, 0));
+  await shown();
+  expect(reveals).toBe(3);
 });
