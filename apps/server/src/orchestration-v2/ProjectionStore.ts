@@ -446,8 +446,6 @@ const PROMPT_NARROWING_BLOCKING_FILTERS = [
 
 export interface ProjectionRecordFilter {
   readonly providerThreadIds?: ReadonlyArray<ProviderThreadId>;
-  /** Only provider threads visible to this thread with pending background tasks. */
-  readonly providerThreadsWithPendingBackgroundTasksOnly?: true;
   readonly providerTurnIds?: ReadonlyArray<ProviderTurnId>;
   readonly providerTurnAttemptIds?: ReadonlyArray<RunAttemptId>;
   readonly attemptIds?: ReadonlyArray<RunAttemptId>;
@@ -708,10 +706,6 @@ export interface ProjectionStoreV2Shape {
   >;
   readonly getAgentAwarenessSnapshot: (
     threadId?: ThreadId,
-    options?: {
-      /** Limits catch-up scans to active listed threads that may be live or completed after this UTC ISO cutoff, plus live subagent children. */
-      readonly completedAfter?: string;
-    },
   ) => Effect.Effect<
     { readonly snapshotSequence: number; readonly threads: ReadonlyArray<AgentAwarenessThread> },
     ProjectionStoreV2Error
@@ -2548,10 +2542,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         WHERE todo_run.run_id = ${row}.run_id
           AND todo_run.status IN ('queued','preparing','starting','running','waiting')
       ))`;
-
-    const providerThreadHasPendingBackgroundTasks = sql`CASE WHEN json_valid(payload_json)
-      THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
-      ELSE 0 END`;
 
     // Start from the few owned provider threads; a thread can have a large settled node history.
     const nodesOwningProviderThreads = (threadId: ThreadId) => sql`
@@ -4996,62 +4986,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           (window === undefined && matchesNothing(filter?.providerThreadIds))
             ? Effect.succeed([])
             : window === undefined
-              ? filter?.providerThreadsWithPendingBackgroundTasksOnly === true
-                ? // Matches migration 98's partial index on direct rows while preserving
-                  // owner-node and subagent-linked provider threads; CROSS JOIN forces
-                  // rowid lookups instead of letting SQLite scan the outer table.
-                  sql<PayloadRow>`
-            SELECT pt.payload_json
-            FROM (
-              SELECT rowid FROM orchestration_v2_projection_provider_threads
-                INDEXED BY orchestration_v2_projection_provider_threads_pending_tasks_idx
-              WHERE thread_id = ${threadId}
-                AND ${providerThreadHasPendingBackgroundTasks}
-              UNION
-              SELECT rowid FROM orchestration_v2_projection_provider_threads
-                INDEXED BY orchestration_v2_projection_provider_threads_owner_idx
-              WHERE owner_node_id IN (${nodesOwningProviderThreads(threadId)})
-                AND ${providerThreadHasPendingBackgroundTasks}
-              UNION
-              SELECT rowid FROM orchestration_v2_projection_provider_threads
-              WHERE provider_thread_id IN (
-                SELECT provider_thread_id
-                FROM orchestration_v2_projection_subagents
-                WHERE ${
-                  filter.omitSettledSubagentRecords === true
-                    ? sql`rowid IN (${unsettledSubagentRowids(threadId)})`
-                    : sql`thread_id = ${threadId}`
-                }
-                  AND provider_thread_id IS NOT NULL
-              )
-                AND ${providerThreadHasPendingBackgroundTasks}
-              ${
-                filter.omitSettledSubagentRecords === true
-                  ? sql`UNION
-              SELECT rowid FROM orchestration_v2_projection_provider_threads AS shared
-                INDEXED BY orchestration_v2_projection_provider_threads_session_idx
-              WHERE provider_session_id IN (
-                  SELECT provider_session_id
-                  FROM orchestration_v2_projection_provider_session_bindings
-                  WHERE thread_id = ${threadId}
-                )
-                AND EXISTS (
-                  SELECT 1 FROM orchestration_v2_projection_subagents AS owner
-                  WHERE owner.provider_thread_id = shared.provider_thread_id
-                    AND owner.thread_id = ${threadId}
-                )
-                AND CASE WHEN json_valid(shared.payload_json)
-                  THEN json_array_length(shared.payload_json, '$.pendingBackgroundTasks') > 0
-                  ELSE 0 END`
-                  : sql``
-              }
-            ) AS matched
-            CROSS JOIN orchestration_v2_projection_provider_threads AS pt
-              ON pt.rowid = matched.rowid
-            ${filter.providerThreadIds === undefined ? sql`` : sql`WHERE pt.provider_thread_id IN (SELECT value FROM json_each(${encodeIdList(filter.providerThreadIds)}))`}
-            ORDER BY COALESCE(pt.first_run_ordinal, 0), pt.provider_thread_id ASC
-          `
-                : sql<PayloadRow>`
+              ? sql<PayloadRow>`
             SELECT payload_json
             FROM orchestration_v2_projection_provider_threads
             WHERE ${
@@ -11109,75 +11044,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     `;
 
     const getAgentAwarenessSnapshot = Effect.fn("ProjectionStore.getAgentAwarenessSnapshot")(
-      function* (
-        threadId?: ThreadId,
-        options?: {
-          readonly completedAfter?: string;
-        },
-      ) {
+      function* (threadId?: ThreadId) {
         const { threadRows, providerThreadRows, pendingTurnItemRows, sequenceRows } =
           yield* sql.withTransaction(
             Effect.gen(function* () {
-              let threadRows: ReadonlyArray<ShellThreadRow>;
-              if (threadId === undefined && options?.completedAfter !== undefined) {
-                const completedAfter = options.completedAfter;
-                const candidates = yield* sql<{
-                  readonly thread_id: string;
-                  readonly is_child: number;
-                }>`
-                  SELECT t.thread_id, 0 AS is_child
-                  FROM orchestration_v2_projection_threads t
-                  WHERE t.deleted_at IS NULL
-                    AND t.archived_at IS NULL
-                    AND ${indexedField("$.lineage.relationshipToParent")} IS NOT 'subagent'
-                    AND ${indexedField("$.lineage.sideChat")} IS NOT 1
-                    AND (
-                      ${mayBeLiveSql}
-                      OR EXISTS (
-                        SELECT 1 FROM orchestration_v2_projection_runs r
-                        WHERE r.thread_id = t.thread_id
-                          AND r.status <> 'queued'
-                          AND NOT (
-                            r.status = 'cancelled'
-                            AND json_extract(r.payload_json, '$.startedAt') IS NULL
-                          )
-                          AND (r.completed_at IS NULL) = 0
-                          AND r.completed_at > ${completedAfter}
-                      )
-                    )
-                  UNION ALL
-                  SELECT t.thread_id, 1 AS is_child
-                  FROM orchestration_v2_projection_threads t
-                  WHERE t.deleted_at IS NULL
-                    AND t.archived_at IS NULL
-                    AND ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
-                    AND (${mayBeLiveSql})
-                `;
-                if (candidates.length === 0) {
-                  threadRows = [];
-                } else {
-                  const candidateIds = candidates.map((row) => ThreadId.make(row.thread_id));
-                  const childIds = new Set(
-                    candidates.flatMap((row) => (row.is_child === 1 ? [row.thread_id] : [])),
-                  );
-                  const fetchedRows = yield* selectShellThreadRows(undefined, {
-                    location: "active",
-                    threadIds: candidateIds,
-                  });
-                  threadRows =
-                    childIds.size === 0
-                      ? fetchedRows
-                      : [
-                          ...fetchedRows.filter((row) => !childIds.has(row.thread_id)),
-                          ...fetchedRows.filter((row) => childIds.has(row.thread_id)),
-                        ];
-                }
-              } else {
-                threadRows = yield* selectShellThreadRows(
-                  threadId,
-                  threadId === undefined ? { location: "active", listedOnly: true } : {},
-                );
-              }
+              const threadRows = yield* selectShellThreadRows(
+                threadId,
+                threadId === undefined ? { location: "active", listedOnly: true } : {},
+              );
               const ids = threadRows.map((row) => ThreadId.make(row.thread_id));
               const providerThreadRows =
                 ids.length === 0 ? [] : yield* selectShellProviderThreadRows(ids);

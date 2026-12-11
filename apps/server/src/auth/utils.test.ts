@@ -140,9 +140,9 @@ describe("isDirectRouteRequest", () => {
       headers: { "x-forwarded-for": "100.101.102.103" },
       direct: true,
     },
-    // cloudflared reaches the server on loopback, so only its headers show the tunnel.
+    // Tunnel forwarders reach the server on loopback, so only their headers show the tunnel.
     {
-      route: "a T3 Connect tunnel",
+      route: "a Cloudflare tunnel",
       peer: "127.0.0.1",
       headers: { "x-forwarded-for": "203.0.113.7", "cf-ray": "8f1-SJC" },
       direct: false,
@@ -151,6 +151,39 @@ describe("isDirectRouteRequest", () => {
       route: "a tunnel that hides the client address",
       peer: "127.0.0.1",
       headers: { "cf-ray": "8f1-SJC" },
+      direct: false,
+    },
+    {
+      route: "a self-hosted relay behind a local proxy",
+      peer: "127.0.0.1",
+      headers: {
+        "x-forwarded-prefix": "/e/0123456789abcdef",
+        "x-forwarded-for": "127.0.0.1",
+      },
+      direct: false,
+    },
+    {
+      route: "a self-hosted relay with an unknown client address",
+      peer: "127.0.0.1",
+      headers: {
+        "x-forwarded-prefix": "/e/0123456789abcdef",
+        "x-forwarded-for": "unknown",
+      },
+      direct: false,
+    },
+    {
+      route: "a self-hosted relay reached from a tailnet IP",
+      peer: "127.0.0.1",
+      headers: {
+        "x-forwarded-prefix": "/e/0123456789abcdef",
+        "x-forwarded-for": "100.101.102.103",
+      },
+      direct: false,
+    },
+    {
+      route: "a loopback proxy using only RFC 7239 Forwarded",
+      peer: "127.0.0.1",
+      headers: { forwarded: "for=203.0.113.7" },
       direct: false,
     },
     {

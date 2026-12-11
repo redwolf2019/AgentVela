@@ -172,6 +172,10 @@ describe("stripUnservedToolOutputImageBytes", () => {
     ["a non-image path", "/repo/notes.txt"],
     ["a line break", "/repo/sh\not.png"],
     ["a remote URL", "https://example.com/shot.png"],
+    ["a home-relative path", "~/shot.png"],
+    ["a protocol-relative URL", "//example.com/shot.png"],
+    ["a data URI", "data:text/plain,shot.png"],
+    ["a blob URI", "blob:https://example.com/shot.png"],
   ])("keeps served images when viewedImagePath is %s", (_, viewedImagePath) => {
     const item = toolItem(
       { content: [{ type: "image", data: PNG_BASE64, mimeType: "image/png" }] },

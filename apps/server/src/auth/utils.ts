@@ -186,10 +186,22 @@ function resolveClientIpAddress(request: HttpServerRequest.HttpServerRequest): s
 
 /**
  * Whether the client is on this machine or reaches it over Tailscale, with no tunnel between.
- * Cloudflare marks every request it carries; without that mark a tunnel looks like loopback.
+ * Cloudflare (`cf-ray`), AgentVela's self-hosted relay (`x-forwarded-prefix`), and `Forwarded`-only
+ * proxies reach the server on loopback, so reject those headers before trusting the peer address.
  */
 export function isDirectRouteRequest(request: HttpServerRequest.HttpServerRequest): boolean {
-  if (request.headers["cf-ray"] !== undefined) return false;
+  if (
+    request.headers["cf-ray"] !== undefined ||
+    request.headers["x-forwarded-prefix"] !== undefined
+  ) {
+    return false;
+  }
+  if (
+    request.headers["forwarded"] !== undefined &&
+    request.headers["x-forwarded-for"] === undefined
+  ) {
+    return false;
+  }
   const address = resolveClientIpAddress(request);
   return (
     address !== undefined &&
