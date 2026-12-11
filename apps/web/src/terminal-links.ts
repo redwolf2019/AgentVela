@@ -96,6 +96,13 @@ const SCHEME_URL_PATTERN = new RegExp(
 // path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
 
+const OPENER_BY_CLOSER = new Map([
+  [")", "("],
+  ["]", "["],
+  ["}", "{"],
+]);
+const OPENERS = new Set(OPENER_BY_CLOSER.values());
+
 function trimClosingDelimiters(value: string, emphasis = ""): string {
   const unpunctuated = value.replace(TRAILING_PUNCTUATION_PATTERN, "");
   const closesEmphasis = emphasis.length > 0 && unpunctuated.endsWith(emphasis);
@@ -103,21 +110,28 @@ function trimClosingDelimiters(value: string, emphasis = ""): string {
     ? unpunctuated.slice(0, -emphasis.length).replace(TRAILING_PUNCTUATION_PATTERN, "")
     : unpunctuated;
   if (output.length === 0) return output;
+  // A closer with no opener before it belongs to a wrapper, so `a)b(c)` keeps its balanced `(c)`.
+  const depth = new Map<string, number>();
+  const unmatched = new Set<number>();
+  for (let index = 0; index < output.length; index += 1) {
+    const char = output.charAt(index);
+    const open = OPENER_BY_CLOSER.get(char);
+    if (open === undefined) {
+      if (OPENERS.has(char)) depth.set(char, (depth.get(char) ?? 0) + 1);
+    } else if ((depth.get(open) ?? 0) > 0) depth.set(open, (depth.get(open) ?? 0) - 1);
+    else unmatched.add(index);
+  }
   let end = output.length;
-
-  const trimUnbalanced = (open: string, close: string) => {
-    if (output[end - 1] !== close) return;
-    let excess = output.split(close).length - output.split(open).length;
-    while (excess > 0 && output[end - 1] === close) {
-      end -= 1;
-      excess -= 1;
-    }
-  };
-
-  trimUnbalanced("(", ")");
-  trimUnbalanced("[", "]");
-  trimUnbalanced("{", "}");
+  // Walk the suffix so mixed wrappers such as `[(url)]` peel from the outside in. Peeling a
+  // closer can expose sentence punctuation, as in `(see (https://example.com/docs).)`.
+  while (
+    end > 0 &&
+    (unmatched.has(end - 1) || TRAILING_PUNCTUATION_PATTERN.test(output.charAt(end - 1)))
+  ) {
+    end -= 1;
+  }
   const peeled = output.slice(0, end);
+  // It can also expose the closing marks, as in `(**https://example.com**)`, if none went yet.
   return !closesEmphasis && end < output.length && emphasis.length > 0 && peeled.endsWith(emphasis)
     ? trimClosingDelimiters(peeled.slice(0, -emphasis.length), "")
     : peeled;
