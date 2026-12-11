@@ -13,7 +13,6 @@ import {
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -148,6 +147,27 @@ export const layer: Layer.Layer<
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
 
+    // Merges `from` into `to` by renaming; an entry `to` already has stays as it is there.
+    const moveMissingEntries = Effect.fn("orchestrationV2.checkpointRollback.moveMissingEntries")(
+      function* (from: string, to: string) {
+        const pending = [{ from, to }];
+        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+          for (const name of yield* fileSystem.readDirectory(next.from)) {
+            const source = path.join(next.from, name);
+            const target = path.join(next.to, name);
+            if (!(yield* fileSystem.exists(target))) {
+              yield* fileSystem.rename(source, target);
+            } else if (
+              (yield* fileSystem.lstat(source)).type === "Directory" &&
+              (yield* fileSystem.lstat(target)).type === "Directory"
+            ) {
+              pending.push({ from: source, to: target });
+            }
+          }
+        }
+      },
+    );
+
     const execute = Effect.fn("orchestrationV2.checkpointRollback.execute")(function* (input: {
       readonly threadId: ThreadId;
       readonly providerThreadId: ProviderThreadId;
@@ -156,6 +176,23 @@ export const layer: Layer.Layer<
       readonly restoreFiles?: boolean;
       readonly requestId?: CommandId;
     }) {
+      // A leftover folder set aside for a new checkout, kept until the session opens: a failure puts it back.
+      let setAside: { readonly worktreePath: string; readonly aside: string } | undefined;
+      yield* Effect.addFinalizer(() => {
+        if (setAside === undefined) return Effect.void;
+        const { worktreePath, aside } = setAside;
+        return fileSystem.remove(worktreePath, { recursive: true, force: true }).pipe(
+          Effect.andThen(fileSystem.rename(path.join(aside, "folder"), worktreePath)),
+          Effect.andThen(fileSystem.remove(aside, { recursive: true, force: true })),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Edit from here left a worktree folder set aside", {
+              worktreePath,
+              setAside: path.join(aside, "folder"),
+              cause,
+            }),
+          ),
+        );
+      });
       const context = yield* projections.getCheckpointRollbackContext(input.threadId, input);
       if (context.thread.deletedAt !== null) return;
       if (context.hasActiveRun === true) {
@@ -312,37 +349,17 @@ export const layer: Layer.Layer<
             if (leftover) {
               if (!(yield* isolated)) return yield* sharedWorkspace();
               // Set aside, not removed: a checkout that fails puts the folder and its files back.
-              yield* Effect.acquireUseRelease(
+              yield* Effect.uninterruptible(
                 Effect.gen(function* () {
                   const aside = yield* fileSystem.makeTempDirectory({
                     directory: path.dirname(worktreePath),
                     prefix: ".t3-replaced-",
                   });
                   yield* fileSystem.rename(worktreePath, path.join(aside, "folder"));
-                  return aside;
+                  setAside = { worktreePath, aside };
                 }),
-                () => recreate,
-                (aside, exit) =>
-                  (Exit.isSuccess(exit)
-                    ? Effect.void
-                    : fileSystem
-                        .remove(worktreePath, { recursive: true, force: true })
-                        .pipe(
-                          Effect.andThen(
-                            fileSystem.rename(path.join(aside, "folder"), worktreePath),
-                          ),
-                        )
-                  ).pipe(
-                    Effect.andThen(fileSystem.remove(aside, { recursive: true, force: true })),
-                    Effect.catchCause((cause) =>
-                      Effect.logWarning("Edit from here left a worktree folder set aside", {
-                        worktreePath,
-                        setAside: path.join(aside, "folder"),
-                        cause,
-                      }),
-                    ),
-                  ),
               );
+              yield* recreate;
             } else {
               yield* recreate;
             }
@@ -427,6 +444,23 @@ export const layer: Layer.Layer<
               initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
             }),
       });
+      if (setAside !== undefined) {
+        const { aside } = setAside;
+        const recreated = setAside.worktreePath;
+        setAside = undefined;
+        // The restore below resets tracked and untracked files, so ignored ones such as
+        // .env.local survive as in any file rewind; a failed move keeps the set-aside copy.
+        yield* moveMissingEntries(path.join(aside, "folder"), recreated).pipe(
+          Effect.andThen(fileSystem.remove(aside, { recursive: true, force: true })),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Edit from here left a worktree folder set aside", {
+              worktreePath,
+              setAside: path.join(aside, "folder"),
+              cause,
+            }),
+          ),
+        );
+      }
 
       // Rolled-back turns remain in audit history but no longer exist in the provider conversation.
       const rolledBackAttemptIds = new Set(context.rolledBackAttemptIds);
@@ -596,7 +630,7 @@ export const layer: Layer.Layer<
           yield* eventSink.write({ events });
         }),
       );
-    });
+    }, Effect.scoped);
 
     return CheckpointRollbackServiceV2.of({
       // The inner execute owns the rollback span; this wrapper selects the workspace lease.
