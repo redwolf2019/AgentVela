@@ -116,7 +116,8 @@ export function buildAntigravityModelsFromSession(
         ...(entry.value === defaultModel
           ? { isDefault: true, aliases: [ANTIGRAVITY_DEFAULT_MODEL] }
           : {}),
-        // Options differ per model; an unobserved model reports none so the registry keeps its cached ones.
+        // Options differ per model. The registry keeps cached options for a model reported without
+        // any, and a cached default for one learned from a live session.
         capabilities: antigravityModelCapabilities(observed),
       },
     ];
