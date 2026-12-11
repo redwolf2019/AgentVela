@@ -583,6 +583,13 @@ describe("sidebar render isolation", () => {
     await vi.waitFor(() => expect(requestedMenuProjectCwds().size).toBeGreaterThan(0));
     expect(requestedMenuProjectCwds().has("/projects/project-002")).toBe(false);
 
+    await userEvent.type(reopenedSearch, "project-0z");
+    await expect.element(page.getByText("No matching projects.")).toBeVisible();
+    await userEvent.keyboard("{Backspace}");
+    await expect.element(page.getByText("project-000")).toBeVisible();
+    await userEvent.clear(reopenedSearch);
+    await expect.element(page.getByText("project-095")).toBeVisible();
+
     await userEvent.type(reopenedSearch, "project-001");
     await expect.element(page.getByText("project-001")).toBeVisible();
     await userEvent.clear(reopenedSearch);
