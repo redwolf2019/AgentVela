@@ -50,6 +50,7 @@ export function findPromptLinkPullRequestThread<
     host: "github.com",
     repository: `${pullRequest.owner}/${pullRequest.name}`,
     number: pullRequest.number,
+    url: pullRequest.url,
   });
   let latest: T | undefined;
   for (const thread of threads) {
