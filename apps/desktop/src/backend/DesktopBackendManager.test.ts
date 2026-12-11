@@ -472,7 +472,16 @@ describe("DesktopBackendManager", () => {
             Effect.andThen(Deferred.await(finishRecording)),
             Effect.as(Ref.set(forgotten, true)),
           ),
-      }).pipe(Effect.provide(Layer.merge(layerSpawner, layerHealthyHttpClient)), Effect.forkChild);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            layerSpawner,
+            layerHealthyHttpClient,
+            Layer.mock(NetService.NetService, {}),
+          ),
+        ),
+        Effect.forkChild,
+      );
 
       yield* Deferred.await(recording);
       yield* TestClock.adjust(Duration.seconds(2));
@@ -506,7 +515,16 @@ describe("DesktopBackendManager", () => {
       const exit = yield* DesktopBackendManager.runBackendProcess({
         ...baseConfig,
         desktopTelemetryStream: Stream.empty,
-      }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSpawner, layerHealthyHttpClient)));
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            layerSpawner,
+            layerHealthyHttpClient,
+            Layer.mock(NetService.NetService, {}),
+          ),
+        ),
+      );
 
       assert.deepEqual(exit, { code: Option.none(), reason: "killed by SIGKILL" });
     }),

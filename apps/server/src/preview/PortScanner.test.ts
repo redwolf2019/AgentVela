@@ -868,8 +868,8 @@ effectIt.effect.each(["linux", "darwin"] as const)(
                 processOutput(
                   input.command === "lsof"
                     ? `p4242\ncnode\nn127.0.0.1:${appPort}\np6000\ncchrome\nn127.0.0.1:${devToolsPort}\n`
-                    : `  4242 1 node server.js PATH=/usr/bin ${PortScanner.AGENT_THREAD_ENV}=thread-agent\n` +
-                        `  6000 1 /opt/google/chrome/chrome --remote-debugging-port=0 about:blank PATH=/usr/bin ${PortScanner.AGENT_THREAD_ENV}=thread-agent\n`,
+                    : `  4242 1 4242 node server.js PATH=/usr/bin ${PortScanner.AGENT_THREAD_ENV}=thread-agent\n` +
+                        `  6000 1 6000 /opt/google/chrome/chrome --remote-debugging-port=0 about:blank PATH=/usr/bin ${PortScanner.AGENT_THREAD_ENV}=thread-agent\n`,
                 ),
               ),
           }),
@@ -1137,14 +1137,17 @@ effectIt.effect(
     let lsofStdout =
       `p4300\ncagy\nn127.0.0.1:43200\n` +
       `p4301\ncclaude\nn127.0.0.1:43199\n` +
+      `p4243\ncpython\nn127.0.0.1:43203\n` +
       `p4242\ncnode\nn127.0.0.1:${firstDevPort}\n`;
     const procFiles: Record<string, string> = {
       "/proc/4300/environ": `${PortScanner.AGENT_THREAD_ENV}=thread-agy\0`,
       "/proc/4300/stat": `4300 (agy) S ${launcherPid} 4300 4300 0`,
       "/proc/4301/environ": `${PortScanner.AGENT_THREAD_ENV}=thread-claude\0`,
       "/proc/4301/stat": `4301 (claude) S ${process.pid} 4301 4301 0`,
+      "/proc/4243/environ": `${PortScanner.AGENT_THREAD_ENV}=thread-agy\0`,
+      "/proc/4243/stat": "4243 (python) S 4300 4300 4300 0",
       "/proc/4242/environ": `${PortScanner.AGENT_THREAD_ENV}=thread-agy\0`,
-      "/proc/4242/stat": "4242 (node) S 4300 4300 4300 0",
+      "/proc/4242/stat": "4242 (node) S 4300 4242 4242 0",
     };
     const missing = FileSystem.makeNoop({});
     const layer = layerScanner.pipe(
@@ -1164,7 +1167,8 @@ effectIt.effect(
                     processOutput(
                       `${launcherPid} ${process.pid} ${process.pid}\n` +
                         `4300 ${launcherPid} 4300\n` +
-                        "4242 4300 4300\n",
+                        "4243 4300 4300\n" +
+                        "4242 4300 4242\n",
                     ),
                   ),
           }),
@@ -1180,14 +1184,22 @@ effectIt.effect(
     );
 
     return Effect.gen(function* () {
+      const signal = vi.spyOn(ProcessGroup, "signalProcessGroup").mockImplementation(() => {
+        throw Object.assign(new Error("No such process"), { code: "ESRCH" });
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => signal.mockRestore()));
       const scanner = yield* PortScanner.PortDiscovery;
       expect(yield* scanner.scan()).toMatchObject([
         { port: firstDevPort, pid: 4242, agent: { threadId: "thread-agy" } },
       ]);
 
-      // Refuses to stop a server sharing the ProcessLauncher-spawned agent CLI's process group.
-      const stop = yield* Effect.flip(scanner.stopServer({ pid: 4242, port: firstDevPort }));
-      expect(stop.reason).toBe("shared-group");
+      // A child sharing the ProcessLauncher-spawned agent CLI's group is excluded and not stoppable.
+      const stopMcp = yield* Effect.flip(scanner.stopServer({ pid: 4243, port: 43_203 }));
+      expect(stopMcp.reason).toBe("not-found");
+
+      // A dev server in its own process group can still be stopped.
+      yield* scanner.stopServer({ pid: 4242, port: firstDevPort });
+      expect(signal).toHaveBeenCalledExactlyOnceWith(4242, "SIGTERM");
 
       // After ProcessLauncher restarts with a new helper PID, new agent CLIs are still excluded.
       launcherPid = 9_001;

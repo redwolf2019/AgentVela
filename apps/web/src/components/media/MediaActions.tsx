@@ -106,7 +106,7 @@ export function useMediaActions(source: MediaActionSource) {
     assertCanReadMedia();
     const desktop = typeof window === "undefined" ? undefined : window.desktopBridge;
     if (desktop) {
-      const png = await readMediaPng(source.copyImageSrc ?? (await actionUrl()));
+      const png = await readMediaPng(await actionUrl());
       await desktop.writeClipboardPng(new Uint8Array(await png.arrayBuffer()));
       return;
     }
