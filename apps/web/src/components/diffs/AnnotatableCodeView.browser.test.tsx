@@ -59,9 +59,10 @@ function file(
   fileVersion = 1,
   type: FileDiffMetadata["type"] = "change",
   prevName?: string,
+  hunk = "@@ -1 +1 @@\n-old\n+new\n",
 ) {
   const fileDiff = parsePatchFiles(
-    `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-old\n+new\n`,
+    `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n${hunk}`,
     { cacheKeyPrefix: name },
   )[0]!.files[0]!;
   fileDiff.type = type;

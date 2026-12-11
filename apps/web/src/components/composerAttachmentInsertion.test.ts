@@ -198,7 +198,7 @@ it.each([
   try {
     using _alive = vi.spyOn(editor, "isDestroyed", "get").mockReturnValue(false);
     select(editor);
-    expect(captureComposerAttachmentInsertion(editor, () => "draft").insert([image])).toBe(true);
+    expect(captureComposerAttachmentInsertion(editor).insert([image])).toBe(true);
     let chips = 0;
     editor.state.doc.descendants((node) => {
       if (node.type.name === "composer-context-reference") chips++;
