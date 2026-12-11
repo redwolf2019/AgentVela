@@ -252,19 +252,20 @@ export function sameQuietThread(
   after: OrchestrationV2ThreadShell,
   running: boolean,
 ): boolean {
+  const { opens: _beforeOpens, ...beforeRest } = before;
+  const normalizedBefore: OrchestrationV2ThreadShell = {
+    ...beforeRest,
+    ...(after.opens === undefined ? {} : { opens: after.opens }),
+  };
   if (!running) {
-    const { opens: _beforeOpens, ...beforeRest } = before;
-    return sameWireThreadShell(
-      { ...beforeRest, ...(after.opens === undefined ? {} : { opens: after.opens }) },
-      after,
-    );
+    return sameWireThreadShell(normalizedBefore, after);
   }
   return (
     before.itemCount > 0 === after.itemCount > 0 &&
     before.visibleItemCount > 0 === after.visibleItemCount > 0 &&
     sameWireThreadShell(
       {
-        ...before,
+        ...normalizedBefore,
         updatedAt: after.updatedAt,
         itemCount: after.itemCount,
         visibleItemCount: after.visibleItemCount,

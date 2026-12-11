@@ -60,7 +60,7 @@ export function WorkspaceTabToolbarButtons() {
   );
 }
 
-export function useSectionHeaderCompose() {
+function useSectionHeaderCompose() {
   const sidebarTabs = useSidebarWorkspaceTabs();
   const floatingTabs = useFloatingWorkspaceTabs();
   const compose = useWorkspaceCompose();
@@ -70,16 +70,12 @@ export function useSectionHeaderCompose() {
     : null;
 }
 
-export function WorkspaceSectionToolbar({
-  showCompose = true,
-}: {
-  readonly showCompose?: boolean;
-}) {
+export function WorkspaceSectionToolbar() {
   const sidebarTabs = useSidebarWorkspaceTabs();
   const compose = useSectionHeaderCompose();
   return (
     <>
-      {showCompose && compose !== null ? (
+      {compose !== null ? (
         <Toolbar placement="right">
           <Toolbar.Button
             identifier="workspace-compose"

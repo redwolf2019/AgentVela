@@ -21,6 +21,7 @@ import {
   childThreadInputsTitle,
   createEnvironmentThreadShellAtoms,
   resolveListedAncestorThreadRef,
+  sameQuietThread,
 } from "./threadShell.ts";
 
 const environmentId = EnvironmentId.make("environment-v2");
@@ -842,5 +843,31 @@ describe("resolveListedAncestorThreadRef", () => {
     expect(rowOf(task.id, environmentId, [parent, task])).toEqual(
       ref(remoteEnvironmentId, parent.id),
     );
+  });
+});
+
+describe("sameQuietThread", () => {
+  it("ignores opens-only changes whether idle or running", () => {
+    const base: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      itemCount: 2,
+      visibleItemCount: 2,
+      opens: null,
+    };
+    const opened: OrchestrationV2ThreadShell = {
+      ...base,
+      opens: { openedAt: 1, score: 1, picks: [{ query: "upl", at: 1 }] },
+    };
+
+    expect(sameQuietThread(base, opened, false)).toBe(true);
+    expect(sameQuietThread(base, opened, true)).toBe(true);
+    expect(
+      sameQuietThread(
+        opened,
+        { ...base, updatedAt: DateTime.makeUnsafe("2026-03-20T00:00:05.000Z"), itemCount: 3 },
+        true,
+      ),
+    ).toBe(true);
+    expect(sameQuietThread(base, { ...opened, title: "Renamed" }, true)).toBe(false);
   });
 });
