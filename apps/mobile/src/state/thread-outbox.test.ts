@@ -1415,7 +1415,7 @@ describe("thread outbox", () => {
     ).toBe(true);
   });
 
-  it("retains queued messages when settings synchronization fails before startTurn", () => {
+  it("restores queued messages on deterministic failures in both settings-sync and start-turn", () => {
     const deterministicFailure = new Error("Thread no longer exists");
 
     expect(
@@ -1424,7 +1424,7 @@ describe("thread outbox", () => {
         error: deterministicFailure,
         interrupted: false,
       }),
-    ).toBe("retry");
+    ).toBe("restore");
     expect(
       resolveThreadOutboxFailureAction({
         stage: "start-turn",
