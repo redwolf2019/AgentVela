@@ -25,7 +25,7 @@ import {
 } from "./composerAttachmentFiles";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
-import { fitComposerImage, renderPhoto } from "./composerImageFit";
+import { assertDecodableImage, fitComposerImage, renderPhoto } from "./composerImageFit";
 import { beginForegroundHandoff } from "./foreground-handoff";
 import { uuidv4 } from "./uuid";
 import { writeFileAtomically } from "./atomic-file";
@@ -379,6 +379,9 @@ export async function pickComposerFiles(input: {
       let fileUri = attachment.fileUri;
       try {
         const original = await new File(fileUri).base64();
+        await assertDecodableImage({ uri: fileUri, base64: original }).catch(() => {
+          throw new Error(m(msg("''{name}'' is empty or could not be read.", { name })));
+        });
         const candidate = await fitComposerImage({ uri: fileUri, mimeType, base64: original });
         const fitted =
           candidate !== null &&

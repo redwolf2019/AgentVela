@@ -67,6 +67,13 @@ export async function renderPhoto(
   }
 }
 
+function decodeBase64HeaderDimensions(base64: string): ReturnType<typeof readImageDimensions> {
+  const header = atob(base64.slice(0, Math.ceil(IMAGE_DIMENSIONS_HEADER_BYTES / 3) * 4));
+  const bytes = new Uint8Array(header.length);
+  for (let index = 0; index < header.length; index += 1) bytes[index] = header.charCodeAt(index);
+  return readImageDimensions(bytes);
+}
+
 /** Returns null to keep original bytes if they fit, use another format, or native rendering fails. */
 export async function fitComposerImage(image: {
   readonly uri: string;
@@ -76,14 +83,28 @@ export async function fitComposerImage(image: {
   const mimeType = downscalableImageMimeType(image.mimeType);
   if (mimeType === null) return null;
   try {
-    const header = atob(image.base64.slice(0, Math.ceil(IMAGE_DIMENSIONS_HEADER_BYTES / 3) * 4));
-    const bytes = new Uint8Array(header.length);
-    for (let index = 0; index < header.length; index += 1) bytes[index] = header.charCodeAt(index);
-    const dimensions = readImageDimensions(bytes);
+    const dimensions = decodeBase64HeaderDimensions(image.base64);
     if (dimensions === null || fitImageAttachmentSize(dimensions) === null) return null;
     return await renderPhoto(image.uri, mimeType === "image/png" ? "png" : "jpeg");
   } catch (error) {
     console.warn("[composer-images] could not scale an oversized image", error);
     return null;
   }
+}
+
+/** Throws when a file claiming to be an image has no recognized header and does not decode. */
+export async function assertDecodableImage(image: {
+  readonly uri: string;
+  readonly base64: string;
+}): Promise<void> {
+  let dimensions: ReturnType<typeof readImageDimensions> = null;
+  try {
+    dimensions = decodeBase64HeaderDimensions(image.base64);
+  } catch {
+    dimensions = null;
+  }
+  if (dimensions !== null) return;
+  // Metadata can push a valid JPEG's dimensions past the header window, so decode before rejecting.
+  const { ImageManipulator } = await import("expo-image-manipulator");
+  (await ImageManipulator.manipulate(image.uri).renderAsync()).release();
 }
