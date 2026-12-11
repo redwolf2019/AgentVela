@@ -68,7 +68,11 @@ function failureMessage(result: Parameters<typeof squashAtomCommandFailure>[0]):
  * Resolves when the clone finishes, or null once it is removed. A failed or
  * cancelled clone keeps waiting, since the composer offers a retry.
  */
-function waitForClone(environmentId: EnvironmentId, projectId: ProjectId) {
+function waitForClone(
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  earlierStart: string | undefined,
+) {
   return new Promise<ProjectCloneSnapshot | null>((resolve) => {
     const atom = environmentProjectClonesAtom(environmentId);
     let seen = false;
@@ -76,7 +80,9 @@ function waitForClone(environmentId: EnvironmentId, projectId: ProjectId) {
     let unsubscribe: (() => void) | null = null;
     const check = (clones: ReadonlyArray<ProjectCloneSnapshot>) => {
       if (settled) return;
-      const clone = clones.find((candidate) => candidate.projectId === projectId);
+      const clone = clones.find(
+        (candidate) => candidate.projectId === projectId && candidate.startedAt !== earlierStart,
+      );
       if (clone) seen = true;
       const result = clone?.phase === "done" ? clone : !clone && seen ? null : undefined;
       if (result === undefined) return;
@@ -145,6 +151,10 @@ export async function addProjectToMachine(input: AddProjectToMachineInput): Prom
   const requestedRef = { environmentId: input.target.environmentId, projectId: input.projectId };
   const requestedKey = scopedProjectKey(requestedRef);
   if (reads.length > 0) setFileCopy(requestedKey, { phase: "copying" });
+  // A reused project's earlier clone can still be listed when the start reply arrives.
+  const earlierClones = appAtomRegistry.get(
+    environmentProjectClonesAtom(input.target.environmentId),
+  );
   const started = await runAtomCommand(
     appAtomRegistry,
     sourceControlEnvironment.startProjectClone,
@@ -166,6 +176,7 @@ export async function addProjectToMachine(input: AddProjectToMachineInput): Prom
   }
   // The server clones for the existing project when one already owns the empty destination.
   const { projectId } = started.value;
+  const earlierStart = earlierClones.find((clone) => clone.projectId === projectId)?.startedAt;
   const targetRef = { environmentId: input.target.environmentId, projectId };
   const copyKey = scopedProjectKey(targetRef);
   if (projectId !== input.projectId) {
@@ -178,7 +189,7 @@ export async function addProjectToMachine(input: AddProjectToMachineInput): Prom
   if (reads.length === 0) return projectId;
 
   void (async () => {
-    const clone = await waitForClone(input.target.environmentId, projectId);
+    const clone = await waitForClone(input.target.environmentId, projectId, earlierStart);
     if (!clone) {
       setFileCopy(copyKey, null);
       return;
