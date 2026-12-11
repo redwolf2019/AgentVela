@@ -41,6 +41,13 @@ describe("textDirection", () => {
       "This long English sentence describes the technology sector in the U.S. هذه جملة عربية. وهذه جملة عربية أخرى.",
       "rtl",
     ],
+    ["slash-joined Hebrew words", "English. שלום/עולם", "rtl"],
+    ["Arabic around a path with an Arabic file name", "راجع src/components/ui/forms/زر.tsx", "rtl"],
+    [
+      "Arabic around a file mention",
+      "راجع @apps/web/src/components/ChatView.tsx وأصلح الخطأ",
+      "rtl",
+    ],
   ])("reads %s", (_, text, direction) => {
     expect(textDirection(text)).toBe(direction);
   });
