@@ -1023,7 +1023,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "privacy-policy",
     title: msg("Privacy"),
     to: "/settings/about",
-    searchTerms: [msg("privacy data analytics telemetry tracking legal")],
+    searchTerms: [msg("Legal"), msg("privacy data analytics telemetry tracking legal")],
   },
   {
     id: "telemetry-export",
@@ -1055,7 +1055,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "open-source-licenses",
     title: msg("Open source licenses"),
     to: "/settings/about",
-    searchTerms: [msg("Third-party notices")],
+    searchTerms: [msg("Legal"), msg("Third-party notices")],
   },
   {
     id: "keybindings",
