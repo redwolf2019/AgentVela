@@ -181,7 +181,7 @@ describe("useActiveRowReveal", () => {
       { router: false },
     );
     const row = screen.getByText("thread-40", { exact: true }).element();
-    expect(observe).toHaveBeenCalledWith(row);
+    await vi.waitFor(() => expect(observe).toHaveBeenCalledWith(row));
 
     // A widening viewport unmounts the closed sheet before it ever opens.
     await screen.rerender(<div hidden />);
