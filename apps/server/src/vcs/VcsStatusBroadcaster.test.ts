@@ -1610,10 +1610,10 @@ describe("VcsStatusBroadcaster", () => {
         return polled;
       });
 
-      // The first poll publishes the fetched remote status; each unchanged poll after it doubles
-      // the wait: 1, 2, 4, then 8 intervals.
-      const idle = [true, true, false, true, false, false, false, true];
-      assert.deepStrictEqual(yield* pollsOverTicks(16), [...idle, ...Array(7).fill(false), true]);
+      // `getStatus` already cached the unchanged remote status, so each unchanged poll doubles
+      // the wait starting from the first tick: 2, 4, then 8 intervals.
+      const idle = [true, false, true, false, false, false, true];
+      assert.deepStrictEqual(yield* pollsOverTicks(15), [...idle, ...Array(7).fill(false), true]);
 
       state.currentLocalStatus = { ...baseLocalStatus, hasWorkingTreeChanges: true };
       yield* broadcaster.refreshLocalStatus("/repo");
