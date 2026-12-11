@@ -295,7 +295,10 @@ function SvgFileChip(props: ComponentProps<typeof FileChip>) {
     : asset._tag === "Success"
       ? asset.url
       : undefined;
-  if (url !== undefined && failedPreviewUrl === url) {
+  if (
+    (!preview?.file && asset._tag === "Failure") ||
+    (url !== undefined && failedPreviewUrl === url)
+  ) {
     return <FileChip {...props} svgPreview={undefined} />;
   }
   return (
@@ -310,7 +313,7 @@ function SvgFileChip(props: ComponentProps<typeof FileChip>) {
           onClick={props.onOpen}
           onPreviewError={() => setFailedPreviewUrl(url)}
           data-markdown-copy={props.copyMarkdown}
-          aria-label={props.accessibleLabel}
+          aria-label={[props.accessibleLabel, props.suffix].filter(Boolean).join(", ")}
           {...(props.error ? { state: "invalid" as const } : {})}
         />
       }
