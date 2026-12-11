@@ -306,6 +306,12 @@ const makeHarness = (options: HarnessOptions = {}) => {
           listRefs,
           listLocalBranchNames,
           localStatus,
+          currentBranch: () =>
+            Effect.succeed(
+              options.currentBranch !== undefined
+                ? options.currentBranch
+                : (options.thread?.branch ?? "dev"),
+            ),
           fetchWorktreeBaseCommit,
           createWorktree,
           removeWorktree,

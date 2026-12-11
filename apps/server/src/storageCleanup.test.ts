@@ -5046,10 +5046,13 @@ describe("settled worktree rechecks", () => {
             }),
           remove: (input) =>
             Effect.gen(function* () {
-              const verdict = yield* input.inspect!({
-                worktreePath: fixture.worktree,
-                repositoryPath: fixture.repo,
-              });
+              const verdict = yield* input.inspect!(
+                {
+                  worktreePath: fixture.worktree,
+                  repositoryPath: fixture.repo,
+                },
+                "remove",
+              );
               return {
                 removed: [],
                 kept:
