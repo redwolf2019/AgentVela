@@ -17,12 +17,12 @@ export function hasCutLines(patch: string): boolean {
   return new RegExp(CUT_LINE_NOTE.source, "m").test(patch);
 }
 
-export interface DiffExcerptLine {
+interface DiffExcerptLine {
   readonly change: "context" | "add" | "delete";
   readonly content: string;
 }
 
-export function diffChangeMarker(change: DiffExcerptLine["change"]): string {
+function diffChangeMarker(change: DiffExcerptLine["change"]): string {
   if (change === "add") return "+";
   if (change === "delete") return "-";
   return " ";

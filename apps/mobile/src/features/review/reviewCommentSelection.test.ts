@@ -288,9 +288,6 @@ describe("review comment serialization", () => {
       {
         number: 42,
         title: "Keep $x^2$ literal",
-        repository: "org/repo",
-        host: "github.com",
-        provider: "github",
         url: "https://github.com/org/repo/pull/42",
         headBranch: "fix/math",
         baseBranch: "main",
