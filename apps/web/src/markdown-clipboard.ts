@@ -246,7 +246,7 @@ function serializeDetails(details: Element): string {
 // singleTilde: false). A closing bracket stays bare: `\[…\]` would read as display math.
 const INLINE_MARKDOWN = /\\(?=[!-/:-@[-`{-~\n]|$)|[`[]|\*+|_+|~{2,}/g;
 const ESCAPED_PUNCTUATION = /\\([!-/:-@[-`{-~])/g;
-const DRIVE_COLON = /(^|\W)([A-Za-z]):(?=[\\/])/g;
+export const DRIVE_COLON = /(^|\W)([A-Za-z]):(?=[\\/])/g;
 const ODD_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
 
 /** Where a word's unfinished drive path starts, after which backslashes and brackets read literally. */
