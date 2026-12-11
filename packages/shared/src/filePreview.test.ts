@@ -219,6 +219,8 @@ describe("attachment preview classification", () => {
     ["setup.ps1", "application/x-powershell", "text"],
     ["Thread-0123456789abcdef.jsonl", "application/x-ndjson", "text"],
     ["build.bat", "application/x-bat", "text"],
+    ["episode.srt", "application/x-subrip", "text"],
+    ["episode.sami", "application/x-sami", "text"],
     ["install.cmd", "", "text"],
     ["report.CSV", "application/vnd.ms-excel", "text"],
     ["report.xls", "application/vnd.ms-excel", "unsupported"],
