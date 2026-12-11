@@ -230,6 +230,8 @@ describe("attachment preview classification", () => {
     [".gitignore", "application/octet-stream", "text"],
     [".dockerignore", "application/octet-stream", "text"],
     [".npmignore", "", "text"],
+    [".npmrc", "", "text"],
+    [".prettierrc", "application/octet-stream", "text"],
     ["report.CSV", "application/vnd.ms-excel", "text"],
     ["report.xls", "application/vnd.ms-excel", "unsupported"],
     ["image.bmp", "application/octet-stream", "image"],
