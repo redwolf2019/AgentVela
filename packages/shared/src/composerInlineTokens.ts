@@ -1,5 +1,6 @@
 import { collectComposerContextReferences } from "./composerContextReferences.ts";
 import { composerFileLinkPath } from "./composerTrigger.ts";
+import { SCRIPT_PUNCTUATION } from "./markdownLinks.ts";
 import { fileBasename } from "./path.ts";
 
 /** The formulas a Markdown parser finds in text, as source offsets. */

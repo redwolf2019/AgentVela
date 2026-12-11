@@ -124,6 +124,7 @@ const makeFakeHarness = Effect.fn("ProviderSubscriptionUsageService.test.makeHar
       reloadSecretsAndRefresh: () => Ref.get(providersRef),
       rebuildMissingAndRefresh: Ref.get(providersRef),
       applySecretAndRefresh: () => Ref.get(providersRef),
+      prepareUpdate: () => Effect.void,
       refreshAfterUpdate: () => Ref.get(providersRef),
       refreshWorkspaceSnapshot: () => Ref.get(providersRef),
       runtimeModeLimits: () => Effect.succeed([]),

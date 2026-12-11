@@ -2362,6 +2362,8 @@ describe("AcpRegistryAdapterV2", () => {
       };
       const pendingWork = session.runtime.hasPendingBackgroundWork ?? Effect.succeed(false);
       assert.isFalse(yield* pendingWork);
+      // Same-thread forceNewNativeThread reuses a live process; terminate first so replacement spawns the wrapper.
+      yield* session.terminate();
       const providerThread = yield* session.runtime.ensureThread(replaceThread);
       yield* session.runtime.startTurn({ ...session.turnInput(1), providerThread });
       assert.equal((yield* session.terminal).status, "completed");

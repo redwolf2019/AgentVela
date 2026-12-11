@@ -180,7 +180,7 @@ describe("AntigravityModelOptions", () => {
       plannerOption("neon"),
       verboseThinkingOption(true),
     ];
-    const withoutDefault = <T extends { readonly currentValue: string }>(option: T) => {
+    const withoutDefault = <T extends { readonly currentValue: unknown }>(option: T) => {
       const { currentValue: _selected, ...rest } = option;
       return rest;
     };

@@ -788,6 +788,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           interactionMode: "default",
           cwd: yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-ag-default-" }),
         });
+        const refreshRequestCount = (yield* h.readRequests).length;
         const session = yield* h.instance.orchestrationAdapter.openSession({
           threadId,
           providerSessionId: ProviderSessionId.make("provider-session-default-alias"),
@@ -795,15 +796,22 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           runtimePolicy,
         });
         yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
-        expect(
-          (yield* h.readRequests)
+        const requests = yield* h.readRequests;
+        const modelRequests = (from: number, to?: number) =>
+          requests
+            .slice(from, to)
             .filter(
               (request) =>
                 request.method === "session/set_config_option" &&
                 request.params?.configId === "model",
             )
-            .map((request) => request.params?.value),
-        ).toEqual(["gemini-test-high"]);
+            .map((request) => request.params?.value);
+        // The refresh probe returns to the model the agent started on.
+        expect(modelRequests(0, refreshRequestCount)).toEqual([
+          "gemini-test-high",
+          "gemini-test-low",
+        ]);
+        expect(modelRequests(refreshRequestCount)).toEqual(["gemini-test-high"]);
       }),
   );
 

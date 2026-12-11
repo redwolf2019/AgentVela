@@ -42,6 +42,7 @@ import {
   antigravityModelConfigOptions,
   mergeLiveAntigravityModelConfigOptions,
   type AntigravityModelConfigOptions,
+  type AntigravityObservedConfigOption,
 } from "./acp/AntigravityModelOptions.ts";
 
 const MAX_WORKSPACE_SNAPSHOTS = 32;
@@ -246,7 +247,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const discoveredSkills = new Map<string, ServerProvider["skills"]>();
   // Commands of folders whose draft entry a skill scan dropped, so later scans still report them.
   const workspaceCommands = new Map<string, ServerProvider["slashCommands"]>();
-  const modelConfigOptions = new Map<string, ReadonlyArray<EffectAcpSchema.SessionConfigOption>>();
+  const modelConfigOptions = new Map<string, ReadonlyArray<AntigravityObservedConfigOption>>();
   let defaultModelSlug: string | undefined;
   const observeModelConfigOptions = (
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,

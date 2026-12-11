@@ -47,10 +47,9 @@ export function antigravityModelCapabilities(
       .filter((option) => option.type === "select" && option.currentValue === undefined)
       .map((option) => option.id),
   );
-  const rawOptions = configOptions.map((option) =>
-    option.type === "select" && option.currentValue === undefined
-      ? { ...option, currentValue: "" }
-      : option,
+  const rawOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = configOptions.map(
+    (option) =>
+      option.type === "select" ? { ...option, currentValue: option.currentValue ?? "" } : option,
   );
   const optionDescriptors = acpProviderOptionDescriptors({
     configOptions: rawOptions,
