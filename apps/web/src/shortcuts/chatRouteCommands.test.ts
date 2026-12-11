@@ -9,6 +9,7 @@ import * as newThread from "../hooks/useHandleNewThread";
 import * as settings from "../hooks/useSettings";
 import * as storage from "../hooks/useLocalStorage";
 import * as threadActions from "../lib/chatThreadActions";
+import * as previewFocus from "../lib/previewFocus";
 import * as entities from "../state/entities";
 import * as projectsState from "../state/projects";
 import * as session from "../state/session";
@@ -132,6 +133,7 @@ describe("preview commands", () => {
     using stack = new DisposableStack();
     stack.defer(() => useComposerDraftStore.getState().clearDraftThread(draftId));
     using _scope = vi.spyOn(session, "readEnvironmentScope").mockReturnValue(true);
+    using _focus = vi.spyOn(previewFocus, "isBrowserSurfaceFocused").mockReturnValue(true);
     using dispatch = vi.spyOn(previewActions, "dispatchPreviewAction").mockImplementation(() => {});
     using register = vi.spyOn(dispatcher, "registerCommands").mockReturnValue(() => {});
     const router = {
