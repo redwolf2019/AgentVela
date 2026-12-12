@@ -1,4 +1,10 @@
-import { ProviderSetupError, TextGenerationError } from "@t3tools/contracts";
+import {
+  ANTIGRAVITY_DEFAULT_MODEL,
+  DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
+  type OrchestrationV2ProviderFailure,
+  ProviderSetupError,
+  TextGenerationError,
+} from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -16,6 +22,7 @@ import {
   applyAntigravityAcpModelSelection,
 } from "../provider/acp/AntigravityAcpSupport.ts";
 import { removeAntigravitySessionFiles } from "../provider/acp/AntigravitySessionFiles.ts";
+import { watchAntigravityPromptOutcome } from "../provider/acp/AntigravityTurnOutcome.ts";
 import {
   ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
   isAntigravitySignInRequiredError,
@@ -28,7 +35,48 @@ const ANTIGRAVITY_TIMEOUT_MS = 180_000;
 const MAX_OUTPUT_CHARS = 128_000;
 const isTextGenerationError = Schema.is(TextGenerationError);
 const isProviderSetupError = Schema.is(ProviderSetupError);
+const isAcpRequestError = Schema.is(AcpRequestError);
 const isNativeSessionId = Schema.is(Schema.String.check(Schema.isUUID(4)));
+const USAGE_LIMIT_ERROR = /\b429\b|RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|rate[_ ]?limit/i;
+const FORBIDDEN_ERROR = /SUBSCRIPTION_REQUIRED|VALIDATION_REQUIRED|\b403\b/i;
+const LIGHTWEIGHT_FLASH_MODEL = /-flash(?:-low)?$/i;
+const ANTIGRAVITY_USAGE_LIMIT_DETAIL =
+  "Antigravity usage limit reached. Wait for quota reset before retrying.";
+const ANTIGRAVITY_FORBIDDEN_DETAIL =
+  "Antigravity access forbidden (403). Verify your Google account before retrying.";
+
+function selectLightweightAntigravityTextModel(
+  configOptions: ReadonlyArray<Effect.Success<AntigravityTextRuntime["getConfigOptions"]>[number]>,
+  requestedModel: string,
+): string {
+  if (requestedModel !== ANTIGRAVITY_DEFAULT_MODEL) return requestedModel;
+  const modelOption = configOptions.find(
+    (option) => option.id === "model" || option.category === "model",
+  );
+  if (modelOption?.type !== "select") return requestedModel;
+  const listed = collectSessionConfigOptionValues(modelOption);
+  return (
+    listed.find((slug) => slug === "gemini-4-hydrogen") ??
+    listed.find((slug) => LIGHTWEIGHT_FLASH_MODEL.test(slug)) ??
+    requestedModel
+  );
+}
+
+function antigravityTextOutcomeDetail(failure: OrchestrationV2ProviderFailure): string {
+  if (failure.class === "usage_limit") return ANTIGRAVITY_USAGE_LIMIT_DETAIL;
+  if (failure.class === "permission_error") return ANTIGRAVITY_FORBIDDEN_DETAIL;
+  return "Antigravity text generation failed.";
+}
+
+function antigravityTextRequestErrorDetail(cause: unknown): string {
+  if (isProviderSetupError(cause)) return cause.detail;
+  if (isAntigravitySignInRequiredError(cause)) return ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE;
+  if (isAcpRequestError(cause)) {
+    if (USAGE_LIMIT_ERROR.test(cause.errorMessage)) return ANTIGRAVITY_USAGE_LIMIT_DETAIL;
+    if (FORBIDDEN_ERROR.test(cause.errorMessage)) return ANTIGRAVITY_FORBIDDEN_DETAIL;
+  }
+  return "Antigravity text generation failed.";
+}
 const Configuration = Schema.Record(Schema.String, Schema.Unknown);
 const decodeConfiguration = Schema.decodeEffect(Schema.fromJsonString(Configuration));
 const decodeConfigurationObject = Schema.decodeUnknownEffect(Configuration);
@@ -253,9 +301,13 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
               });
             }
             yield* runtime.setMode("default");
+            const selectedModel = selectLightweightAntigravityTextModel(
+              yield* runtime.getConfigOptions,
+              input.modelSelection.model,
+            );
             yield* applyAntigravityAcpModelSelection({
               runtime,
-              model: input.modelSelection.model,
+              model: selectedModel,
               defaultModel: yield* options.defaultModel ?? Effect.undefined,
               mapError: (cause) =>
                 new TextGenerationError({
@@ -264,15 +316,22 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
                   cause,
                 }),
             });
-            const savedOptions = input.modelSelection.options;
-            if (savedOptions?.length) {
-              const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);
-              const selected = savedOptions.find((option) => option.id === thinking?.id)?.value;
+            const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);
+            if (thinking !== undefined) {
+              const saved = input.modelSelection.options?.find(
+                (option) => option.id === thinking.id,
+              )?.value;
+              const choices = collectSessionConfigOptionValues(thinking);
+              const selected =
+                typeof saved === "string"
+                  ? saved
+                  : choices.includes(DEFAULT_TEXT_GENERATION_REASONING_EFFORT)
+                    ? DEFAULT_TEXT_GENERATION_REASONING_EFFORT
+                    : undefined;
               if (
-                thinking !== undefined &&
-                typeof selected === "string" &&
+                selected !== undefined &&
                 selected !== thinking.currentValue &&
-                collectSessionConfigOptionValues(thinking).includes(selected)
+                choices.includes(selected)
               ) {
                 yield* runtime.setConfigOption(thinking.id, selected).pipe(
                   Effect.catchTags({
@@ -288,6 +347,10 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
               }
             }
 
+            const checkOutcome = yield* watchAntigravityPromptOutcome(
+              options.profileDirectory,
+              sessionId,
+            );
             const result = yield* runtime.prompt({
               prompt: [
                 {
@@ -308,6 +371,13 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
               return yield* new TextGenerationError({
                 operation,
                 detail: "Antigravity text generation was cancelled.",
+              });
+            }
+            const outcome = yield* checkOutcome(result);
+            if (outcome !== undefined && outcome !== "completed") {
+              return yield* new TextGenerationError({
+                operation,
+                detail: antigravityTextOutcomeDetail(outcome.failure),
               });
             }
             return (yield* Ref.get(output)).trim();
@@ -360,11 +430,7 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
             ? cause
             : new TextGenerationError({
                 operation: input.operation,
-                detail: isProviderSetupError(cause)
-                  ? cause.detail
-                  : isAntigravitySignInRequiredError(cause)
-                    ? ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE
-                    : "Antigravity text generation failed.",
+                detail: antigravityTextRequestErrorDetail(cause),
                 cause,
               }),
         ),

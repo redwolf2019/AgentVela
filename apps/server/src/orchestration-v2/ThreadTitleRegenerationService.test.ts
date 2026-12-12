@@ -945,15 +945,28 @@ describe("ThreadTitleRegenerationService", () => {
     }),
   );
 
-  it.effect("does not retry an initial title after the provider refuses with 403", () =>
+  it.effect.each([
+    {
+      label: "403",
+      detail:
+        "Codex CLI command failed: OpenAI Codex\nERROR: Reconnecting... 5/5\nERROR: unexpected status 403 Forbidden: model: gpt-6-luna\n",
+    },
+    {
+      label: "429 rate limit",
+      detail: "Antigravity usage limit reached. Wait for quota reset before retrying.",
+    },
+    {
+      label: "RESOURCE_EXHAUSTED",
+      detail: "Error 429 RESOURCE_EXHAUSTED: rate_limit exceeded",
+    },
+  ])("does not retry an initial title after the provider refuses with $label", ({ detail }) =>
     Effect.gen(function* () {
       const harness = makeHarness({
         generateTitle: () =>
           Effect.fail(
             new TextGenerationError({
               operation: "generateThreadTitle",
-              detail:
-                "Codex CLI command failed: OpenAI Codex\nERROR: Reconnecting... 5/5\nERROR: unexpected status 403 Forbidden: model: gpt-6-luna\n",
+              detail,
             }),
           ),
       });

@@ -1,3 +1,5 @@
+import * as NodeSqlite from "node:sqlite";
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import {
@@ -63,7 +65,10 @@ const makeFixture = Effect.fn("makeAntigravityTextGenerationFixture")(function* 
     readonly sessionId?: string;
     readonly startupSkills?: boolean;
     readonly initialModel?: string;
+    readonly models?: ReadonlyArray<string>;
+    readonly thinkingChoices?: ReadonlyArray<string>;
     readonly rejectThinkingUpdate?: boolean;
+    readonly sqliteSessionDb?: boolean;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -151,7 +156,18 @@ const makeFixture = Effect.fn("makeAntigravityTextGenerationFixture")(function* 
               }
             }
             yield* fs.makeDirectory(brainDirectory, { recursive: true }).pipe(Effect.orDie);
-            yield* fs.writeFileString(`${sessionBase}.db`, "helper session").pipe(Effect.orDie);
+            if (options.sqliteSessionDb) {
+              const db = new NodeSqlite.DatabaseSync(`${sessionBase}.db`);
+              try {
+                db.exec(
+                  "CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
+                );
+              } finally {
+                db.close();
+              }
+            } else {
+              yield* fs.writeFileString(`${sessionBase}.db`, "helper session").pipe(Effect.orDie);
+            }
             yield* fs.writeFileString(`${sessionBase}.db-wal`, "helper journal").pipe(Effect.orDie);
             const metadata = yield* encodeMetadata({ cwd }).pipe(Effect.orDie);
             yield* fs.writeFileString(`${sessionBase}.meta`, metadata).pipe(Effect.orDie);
@@ -171,6 +187,13 @@ const makeFixture = Effect.fn("makeAntigravityTextGenerationFixture")(function* 
             return {};
           }),
         getConfigOptions: Effect.sync(() => {
+          const modelOptions = (
+            options.models ?? [modelSelection.model, "gemini-native-default"]
+          ).map((value) => ({ value, name: value }));
+          const thinkingChoices = (options.thinkingChoices ?? ["low", "high"]).map((value) => ({
+            value,
+            name: value,
+          }));
           const config: Array<AcpSchema.SessionConfigOption> = [
             {
               id: "model",
@@ -178,23 +201,17 @@ const makeFixture = Effect.fn("makeAntigravityTextGenerationFixture")(function* 
               category: "model",
               type: "select",
               currentValue: currentModel,
-              options: [
-                { value: modelSelection.model, name: "Gemini test" },
-                { value: "gemini-native-default", name: "Gemini native default" },
-              ],
+              options: modelOptions,
             },
           ];
-          if (currentModel === modelSelection.model) {
+          if (currentModel === modelSelection.model || options.models !== undefined) {
             config.push({
               id: "thinking_level",
               name: "Thinking level",
               category: "thought_level",
               type: "select",
               currentValue: thinkingLevel,
-              options: [
-                { value: "low", name: "Low" },
-                { value: "high", name: "High" },
-              ],
+              options: thinkingChoices,
             });
           }
           return config;
@@ -494,21 +511,76 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
   it.effect.each([
     {
       code: -32000,
+      errorMessage: "Raw provider failure text.",
       detail: "Sign in to Antigravity in Settings before you continue.",
     },
-    { code: -32603, detail: "Antigravity text generation failed." },
-  ])("maps ACP error $code from the prompt request to a fixed detail", ({ code, detail }) =>
+    {
+      code: -32603,
+      errorMessage: "Raw provider failure text.",
+      detail: "Antigravity text generation failed.",
+    },
+    {
+      code: -32603,
+      errorMessage: "Error 429 RESOURCE_EXHAUSTED: secret internal bucket info",
+      detail: "Antigravity usage limit reached. Wait for quota reset before retrying.",
+    },
+    {
+      code: -32603,
+      errorMessage: "SUBSCRIPTION_REQUIRED: secret account info",
+      detail: "Antigravity access forbidden (403). Verify your Google account before retrying.",
+    },
+  ])(
+    "maps ACP error $code from the prompt request to a fixed detail",
+    ({ code, errorMessage, detail }) =>
+      Effect.gen(function* () {
+        const fixture = yield* makeFixture({
+          prompt: () => Effect.fail(new AcpRequestError({ code, errorMessage })),
+        });
+        const error = yield* fixture.textGeneration
+          .generateThreadTitle(fixture.titleInput)
+          .pipe(Effect.flip);
+        expect(error.detail).toBe(detail);
+        expect(error.detail).not.toContain("Raw provider failure text.");
+        expect(error.detail).not.toContain("secret");
+        yield* fixture.assertCleaned;
+      }),
+  );
+
+  it.effect("surfaces quota exhaustion from refusal stopReason and native SQLite error steps", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture({
-        prompt: () =>
-          Effect.fail(new AcpRequestError({ code, errorMessage: "Raw provider failure text." })),
+      const refusalFixture = yield* makeFixture({
+        prompt: () => Effect.succeed({ stopReason: "refusal" }),
       });
-      const error = yield* fixture.textGeneration
-        .generateThreadTitle(fixture.titleInput)
+      const refusalError = yield* refusalFixture.textGeneration
+        .generateThreadTitle(refusalFixture.titleInput)
         .pipe(Effect.flip);
-      expect(error.detail).toBe(detail);
-      expect(error.detail).not.toContain("Raw provider failure text.");
-      yield* fixture.assertCleaned;
+      expect(refusalError.detail).toContain("usage limit");
+      yield* refusalFixture.assertCleaned;
+
+      const sqliteFixture = yield* makeFixture({
+        sqliteSessionDb: true,
+        prompt: () =>
+          Effect.sync(() => {
+            const db = new NodeSqlite.DatabaseSync(`${sqliteFixture.sessionBase}.db`);
+            try {
+              db.prepare(
+                "INSERT INTO steps (idx, step_type, status, step_payload) VALUES (1, 17, 3, ?)",
+              ).run(
+                Buffer.from(
+                  "Error 429, Message: Quota exhausted., Status: RESOURCE_EXHAUSTED, Details: [reason:QUOTA_EXHAUSTED]",
+                ),
+              );
+            } finally {
+              db.close();
+            }
+            return { stopReason: "end_turn" as const };
+          }),
+      });
+      const sqliteError = yield* sqliteFixture.textGeneration
+        .generateThreadTitle(sqliteFixture.titleInput)
+        .pipe(Effect.flip);
+      expect(sqliteError.detail).toContain("usage limit");
+      yield* sqliteFixture.assertCleaned;
     }),
   );
 
@@ -560,7 +632,19 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
   );
 
   it.effect.each([
-    { name: "native default", selected: undefined, expected: "high", updates: [] },
+    {
+      name: "default lowers to low when advertised",
+      selected: undefined,
+      expected: "low",
+      updates: ["low"],
+    },
+    {
+      name: "native default when low is not advertised",
+      selected: undefined,
+      expected: "high",
+      updates: [],
+      thinkingChoices: ["medium", "high"],
+    },
     {
       name: "after switching models",
       selected: "low",
@@ -578,10 +662,11 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
     },
   ])(
     "generates a title with the thinking level $name",
-    ({ selected, expected, updates, initialModel, rejectThinkingUpdate }) =>
+    ({ selected, expected, updates, initialModel, thinkingChoices, rejectThinkingUpdate }) =>
       Effect.gen(function* () {
         const fixture = yield* makeFixture({
           initialModel: initialModel ?? modelSelection.model,
+          ...(thinkingChoices === undefined ? {} : { thinkingChoices }),
           rejectThinkingUpdate: rejectThinkingUpdate === true,
         });
         const result = yield* fixture.textGeneration.generateThreadTitle({
@@ -602,6 +687,43 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
         expect(fixture.state.promptThinkingLevels).toEqual([expected]);
         yield* fixture.assertCleaned;
       }),
+  );
+
+  it.effect.each([
+    {
+      name: "prefers gemini-4-hydrogen for antigravity-default",
+      requested: ANTIGRAVITY_DEFAULT_MODEL,
+      models: ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash"],
+      expectedSelected: ["gemini-4-hydrogen"],
+    },
+    {
+      name: "falls back to flash model when hydrogen is absent",
+      requested: ANTIGRAVITY_DEFAULT_MODEL,
+      models: ["gemini-4-neon", "gemini-3.8-flash-high", "gemini-3.8-flash"],
+      expectedSelected: ["gemini-3.8-flash"],
+    },
+    {
+      name: "honors an explicit flagship model choice",
+      requested: "gemini-4-neon",
+      models: ["gemini-4-neon", "gemini-4-hydrogen"],
+      expectedSelected: ["gemini-4-neon"],
+    },
+  ])("$name", ({ requested, models, expectedSelected }) =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({
+        initialModel: "gemini-4-neon",
+        models,
+      });
+      expect(
+        yield* fixture.textGeneration.generateThreadTitle({
+          ...fixture.titleInput,
+          modelSelection: { ...modelSelection, model: requested },
+        }),
+      ).toEqual({ title: "Repair login" });
+      expect(fixture.state.selectedModels).toEqual(expectedSelected);
+      expect(fixture.state.promptThinkingLevels).toEqual(["low"]);
+      yield* fixture.assertCleaned;
+    }),
   );
 
   it.effect.each([

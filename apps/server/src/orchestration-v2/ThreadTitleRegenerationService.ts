@@ -58,8 +58,9 @@ type Outcome =
 const MAX_FAILURE_MESSAGE_LENGTH = 300;
 const isTextGenerationError = Schema.is(TextGenerationError);
 const isProjectionStoreThreadNotFoundError = Schema.is(ProjectionStoreThreadNotFoundError);
-// An auth, permission or quota refusal fails the same way on every attempt.
-const PROVIDER_REFUSAL = /\b(?:40[13]|forbidden|unauthori[sz]ed|quota|usage limit)\b/iu;
+// An auth, permission, quota, or rate-limit refusal fails the same way on immediate retry.
+const PROVIDER_REFUSAL =
+  /\b(?:40[13]|429|forbidden|unauthori[sz]ed|quota|usage limit|rate[_ ]?limit|resource_exhausted)\b/iu;
 
 const isRetryableFailure = (error: unknown) =>
   !(isTextGenerationError(error) && PROVIDER_REFUSAL.test(error.detail));
