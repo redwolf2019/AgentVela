@@ -588,7 +588,9 @@ describe("EnvironmentProviderSettings instance removal", () => {
     await userEvent.click(page.getByRole("button", { name: /^Reset .* provider settings/ }));
 
     expect(state.confirm).toHaveBeenCalledWith(
-      expect.stringContaining("It will also be turned off."),
+      expect.stringContaining(
+        "It will also be turned off. Its saved sign-in and local Antigravity profile files will be removed.",
+      ),
       {
         variant: "destructive",
       },

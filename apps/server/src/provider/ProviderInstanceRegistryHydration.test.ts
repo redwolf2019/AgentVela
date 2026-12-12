@@ -219,6 +219,57 @@ describe("layerSettingsWatcher", () => {
         expect(reloads()).toBe(1);
       }).pipe(Effect.scoped, Effect.provide(ServerSettingsService.layerTest())),
   );
+
+  effectIt.effect(
+    "runs beforeReconcile and afterReconcile with previous and current settings around reconcile",
+    () =>
+      Effect.gen(function* () {
+        const settings = yield* ServerSettingsService;
+        const changes = yield* Queue.unbounded<ServerSettings>();
+        const events: Array<string> = [];
+        const done = yield* Queue.unbounded<void>();
+        const mutator = Layer.succeed(ProviderInstanceRegistryMutator, {
+          reconcile: () => Effect.sync(() => void events.push("reconcile")),
+          reloadSecrets: () => Effect.void,
+          rebuild: () => Effect.void,
+          applySecret: () => Effect.succeed([]),
+        });
+        const initial = yield* settings.updateProviderInstance({
+          operation: "upsert",
+          instanceId: ProviderInstanceId.make("antigravity_extra"),
+          instance: {
+            driver: ProviderDriverKind.make("antigravity"),
+            enabled: true,
+            config: { authMethod: "oauth-personal" },
+          },
+        });
+        yield* Layer.build(
+          layerSettingsWatcher(Stream.fromQueue(changes), initial, {
+            beforeReconcile: (previous, current) =>
+              Effect.sync(
+                () =>
+                  void events.push(
+                    `before:${Object.keys(previous?.providerInstances ?? {}).length}->${Object.keys(current.providerInstances).length}`,
+                  ),
+              ),
+            afterReconcile: (previous, current) =>
+              Effect.sync(
+                () =>
+                  void events.push(
+                    `after:${Object.keys(previous?.providerInstances ?? {}).length}->${Object.keys(current.providerInstances).length}`,
+                  ),
+              ).pipe(Effect.andThen(Queue.offer(done, undefined))),
+          }).pipe(Layer.provide(mutator)),
+        );
+        const removed = yield* settings.updateProviderInstance({
+          operation: "remove",
+          instanceId: ProviderInstanceId.make("antigravity_extra"),
+        });
+        yield* Queue.offer(changes, removed);
+        yield* Queue.take(done);
+        expect(events).toEqual(["before:1->0", "reconcile", "after:1->0"]);
+      }).pipe(Effect.scoped, Effect.provide(ServerSettingsService.layerTest())),
+  );
 });
 
 describe("providerHostLayer", () => {

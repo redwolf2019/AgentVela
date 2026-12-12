@@ -3646,6 +3646,8 @@
   "162699b9dc5c06fa": "Supprimer la connexion incomplète",
   "0d8f9a4696420c8d": "Se déconnecter ?",
   "7fa92b78ba609ca7": "Les fils en cours qui partagent cette connexion sur {environment} s’arrêteront. L’historique des fils est conservé.",
+  "a15349c5a2b7668e": "Change shared account?",
+  "43df5e7371337933": "This signs out of the shared Gemini Enterprise account on {environment} and stops running threads that share it. Cancelling leaves it signed out.",
   "99bb27b91bab1824": "Changer de compte",
   "f2e393e1419f8c99": "Documentation",
   "7418b73b1961e980": "Impossible d’ouvrir la documentation du fournisseur.",

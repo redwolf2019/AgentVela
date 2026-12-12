@@ -881,6 +881,9 @@ export function EnvironmentProviderSettings({
         gt("Remove the {provider} provider instance?", {
           provider: providerInstanceName(instance),
         }),
+        instance.driver === ProviderDriverKind.make("antigravity")
+          ? ` ${gt("Its saved sign-in and local Antigravity profile files will also be removed. Thread history is kept.")}`
+          : "",
       );
       if (!confirmed) return;
       const updateResult = await persistProviderInstance({
@@ -930,11 +933,18 @@ export function EnvironmentProviderSettings({
     const turnsOff =
       resolveProviderInstanceEnabled(instance) &&
       !resolveProviderInstanceEnabled({ driver: driverKind });
+    const isAntigravity = driverKind === ProviderDriverKind.make("antigravity");
     const confirmed = await confirmProviderInstanceRemoval(
       gt("Reset the {provider} provider to its defaults?", {
         provider: providerInstanceName(instance),
       }),
-      turnsOff ? ` ${gt("It will also be turned off.")}` : "",
+      isAntigravity && turnsOff
+        ? ` ${gt("It will also be turned off. Its saved sign-in and local Antigravity profile files will be removed. Thread history is kept.")}`
+        : isAntigravity
+          ? ` ${gt("Its saved sign-in and local Antigravity profile files will also be removed. Thread history is kept.")}`
+          : turnsOff
+            ? ` ${gt("It will also be turned off.")}`
+            : "",
     );
     if (!confirmed) return;
     const result = await persistProviderInstance({ operation: "remove", instanceId });

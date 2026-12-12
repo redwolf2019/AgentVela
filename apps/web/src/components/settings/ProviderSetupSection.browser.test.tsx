@@ -281,4 +281,29 @@ describe("Antigravity setup", () => {
     expect(screen.button("Sign in")?.disabled).toBe(true);
     expect(setup.startAuth).not.toHaveBeenCalled();
   });
+
+  it("confirms before changing a signed-in shared Gemini Enterprise account", async () => {
+    resetSetup();
+    setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+    setup.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await using screen = await renderSetup({
+      provider: {
+        ...provider,
+        status: "ready",
+        auth: { status: "authenticated", type: "oauth-business", label: "Gemini Enterprise" },
+      },
+    });
+    expect(screen.container.textContent).toContain("share one system keyring sign-in");
+
+    await userEvent.click(screen.button("Change account")!);
+    expect(setup.confirm).toHaveBeenCalledTimes(1);
+    expect(setup.startAuth).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.button("Change account")!);
+    expect(setup.confirm).toHaveBeenCalledTimes(2);
+    expect(setup.startAuth).toHaveBeenCalledWith({
+      environmentId,
+      input: { instanceId },
+    });
+  });
 });

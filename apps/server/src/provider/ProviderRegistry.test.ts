@@ -2356,6 +2356,39 @@ it.layer(
           }).auth,
           signedIn.auth,
         );
+        // Switching authMethod or account profileId must not inherit the previous account's catalog or folders.
+        const signedInWithProfile: ServerProvider = {
+          ...signedIn,
+          auth: { ...signedIn.auth, profileId: "acct-a" },
+          workspaceSnapshots: [
+            { cwd: "/old-workspace", checkedAt: signedIn.checkedAt, slashCommands: [], skills: [] },
+          ],
+        };
+        const switchedAuthMethod = ProviderRegistry.mergeProviderSnapshot(signedInWithProfile, {
+          ...restartProbe,
+          auth: { status: "unknown", type: "gemini-api-key" },
+          models: [],
+        });
+        assert.deepStrictEqual(switchedAuthMethod.models, []);
+        assert.deepStrictEqual(switchedAuthMethod.workspaceSnapshots, undefined);
+        const switchedProfile = ProviderRegistry.mergeProviderSnapshot(signedInWithProfile, {
+          ...signedIn,
+          auth: { ...signedIn.auth, profileId: "acct-b" },
+          models: [
+            {
+              slug: "gemini-account-b",
+              name: "Gemini B",
+              isCustom: false,
+              capabilities: null,
+            },
+          ],
+          workspaceSnapshots: [],
+        });
+        assert.deepStrictEqual(
+          switchedProfile.models.map((m) => m.slug),
+          ["gemini-account-b"],
+        );
+        assert.deepStrictEqual(switchedProfile.workspaceSnapshots, []);
       });
 
       it("keeps scanned folders through health checks until Antigravity cannot run", () => {

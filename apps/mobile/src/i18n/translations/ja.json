@@ -3642,6 +3642,8 @@
   "162699b9dc5c06fa": "未完了の接続を削除",
   "0d8f9a4696420c8d": "サインアウトしますか？",
   "7fa92b78ba609ca7": "{environment} でこのサインインを共有している実行中のスレッドは停止します。スレッドの履歴は保持されます。",
+  "a15349c5a2b7668e": "Change shared account?",
+  "43df5e7371337933": "This signs out of the shared Gemini Enterprise account on {environment} and stops running threads that share it. Cancelling leaves it signed out.",
   "99bb27b91bab1824": "アカウントを変更",
   "f2e393e1419f8c99": "ドキュメント",
   "7418b73b1961e980": "プロバイダーのドキュメントを開けませんでした。",

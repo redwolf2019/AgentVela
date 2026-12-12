@@ -111,6 +111,9 @@ export interface AntigravityAuthOptions<
     runtime: Runtime,
   ) => Effect.Effect<void>;
   readonly onSignedOut: Effect.Effect<void>;
+  readonly onCredentialsReplaced?: Effect.Effect<void>;
+  readonly logoutBeforeSignIn?: Effect.Effect<boolean>;
+  readonly credentialBinding?: ProviderAuthController["credentialBinding"];
   readonly forwardCallback?: (callback: URL) => Effect.Effect<void, ProviderSetupError>;
   readonly usesBrowser?: boolean;
   /** Undefined when the runtime signs in through ACP `authenticate` and T3's browser helper. */
@@ -335,6 +338,21 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
       Effect.forkScoped,
     );
 
+  const runNativeLogout = (name: "start" | "logout") =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const runtime = yield* options.makeRuntime({});
+        const initialized = yield* runtime.initialize();
+        if (!initialized.agentCapabilities?.auth?.logout) {
+          return yield* setupError(
+            name,
+            "This Antigravity version does not support sign-out. Update the provider.",
+          );
+        }
+        yield* runtime.request("logout", {});
+      }),
+    );
+
   const runSignIn = Effect.fn("AntigravityAuth.runSignIn")(
     function* (flow: AuthFlow, stopSessions: Effect.Effect<void, ProviderSetupError>) {
       yield* stopSessions.pipe(Effect.ensuring(stopOwnedProcesses));
@@ -351,6 +369,12 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
           return true;
         }),
       );
+      if (signedIn) {
+        yield* options.onCredentialsReplaced ?? Effect.void;
+      } else if (options.logoutBeforeSignIn && (yield* options.logoutBeforeSignIn)) {
+        yield* runNativeLogout("start");
+        yield* options.onSignedOut;
+      }
       const runtime = yield* options.makeRuntime(
         signedIn
           ? {}
@@ -446,6 +470,30 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
   });
 
   const controller: ProviderAuthController = {
+    ...(options.credentialBinding ? { credentialBinding: options.credentialBinding } : {}),
+    isChangingCredentials: Effect.sync(() => operation !== "idle"),
+    invalidate: Effect.gen(function* () {
+      const detached = yield* lock.withPermits(1)(
+        Effect.sync(() => {
+          const flow = activeFlow;
+          activeFlow = undefined;
+          if (flow) flow.pending = undefined;
+          if (operation === "auth") operation = "idle";
+          return flow;
+        }),
+      );
+      if (detached?.forwarding) yield* Fiber.interrupt(detached.forwarding);
+      if (detached?.fiber) yield* Fiber.interrupt(detached.fiber);
+      yield* stopOwnedProcesses;
+      yield* options.onSignedOut;
+      yield* lock.withPermits(1)(
+        Effect.gen(function* () {
+          if (activeFlow === undefined && operation === "idle") {
+            yield* SubscriptionRef.set(snapshot, { ownerSessionId: null, state: emptyState });
+          }
+        }),
+      );
+    }),
     start: (ownerSessionId, stopSessions = Effect.void) =>
       lock.withPermits(1)(
         Effect.uninterruptible(
@@ -616,18 +664,9 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
           const result = yield* restore(
             Effect.gen(function* () {
               yield* stopSessions.pipe(Effect.ensuring(stopRemaining));
-              const runtime = yield* options.makeRuntime({});
-              const initialized = yield* runtime.initialize();
-              if (!initialized.agentCapabilities?.auth?.logout) {
-                return yield* setupError(
-                  "logout",
-                  "This Antigravity version does not support sign-out. Update the provider.",
-                );
-              }
-              yield* runtime.request("logout", {});
+              yield* runNativeLogout("logout");
               yield* options.onSignedOut;
             }).pipe(
-              Effect.scoped,
               Effect.timeoutOrElse({
                 duration: "90 seconds",
                 orElse: () => Effect.fail(setupError("logout", "Antigravity sign-out timed out.")),

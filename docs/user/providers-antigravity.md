@@ -44,13 +44,15 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 
 ## Multiple accounts and removal
 
-Add a separate Antigravity instance in **Settings → Providers** for each Google account (runtimes are shared on disk).
+Add a separate Antigravity instance in **Settings → Providers** for each personal **Google account** (each instance has its own isolated profile directory; runtimes are shared on disk). **Gemini Enterprise** instances on the same host share one OS keyring sign-in, so changing accounts or signing out affects every Gemini Enterprise instance on that environment.
 
-| Action                              | Effect                                                                  |
-| ----------------------------------- | ----------------------------------------------------------------------- |
-| **Disable**                         | Stops sessions; keeps saved login and history.                          |
-| **Sign out** (or `/logout` in chat) | Stops sessions and removes saved login; keeps history.                  |
-| **Remove downloaded runtime**       | Deletes shared runtime after instances are disabled; keeps credentials. |
+| Action                              | Effect                                                                                                                                                                                                                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Change account**                  | Replaces the active sign-in, clears cached models/usage/profile caches, and archives old native session databases for local usage stats (existing threads use portable handoff). Personal Google sign-in keeps the current account if cancelled; Gemini Enterprise signs out first. |
+| **Disable**                         | Stops sessions; keeps saved login and history.                                                                                                                                                                                                                                      |
+| **Sign out** (or `/logout` in chat) | Stops sessions, removes saved login, clears cached models/usage/profile caches, and archives native session databases; thread history is kept.                                                                                                                                      |
+| **Delete** / **Reset to defaults**  | Stops sessions and deletes the instance's profile directory, saved credentials, temp directory, and status cache (also clears the shared keyring when removing the last Gemini Enterprise instance); thread history is kept.                                                        |
+| **Remove downloaded runtime**       | Deletes shared runtime after instances are disabled; keeps credentials.                                                                                                                                                                                                             |
 
 ## Check access and troubleshoot
 

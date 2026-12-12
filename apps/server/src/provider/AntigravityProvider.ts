@@ -181,7 +181,12 @@ interface AntigravityProviderOptions {
   readonly auth?: { readonly type: string; readonly label: string };
   /** Modes the last session advertised, saved because initialize alone does not report them. */
   readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
-  readonly rememberRuntimeModes?: (modes: ReadonlyArray<RuntimeMode>) => Effect.Effect<void>;
+  readonly initialAccountId?: string;
+  readonly nextAccountId?: Effect.Effect<string>;
+  readonly rememberRuntimeModes?: (
+    modes: ReadonlyArray<RuntimeMode>,
+    accountId?: string,
+  ) => Effect.Effect<void>;
 }
 
 const RUNTIME_MODES_WITHOUT_AUTO = [
@@ -250,6 +255,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const workspaceCommands = new Map<string, ServerProvider["slashCommands"]>();
   const modelConfigOptions = new Map<string, ReadonlyArray<AntigravityObservedConfigOption>>();
   let defaultModelSlug: string | undefined;
+  let accountId = options.initialAccountId;
+  let savedAccountId = options.initialAccountId;
   const observeModelConfigOptions = (
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
     authoritative: boolean,
@@ -271,9 +278,14 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const rememberRuntimeModes = Effect.fn("AntigravityProvider.rememberRuntimeModes")(function* (
     previous: ReadonlyArray<RuntimeMode> | undefined,
     next: ReadonlyArray<RuntimeMode>,
+    nextAccountId: string | undefined,
   ) {
-    if (options.rememberRuntimeModes && previous?.join() !== next.join()) {
-      yield* options.rememberRuntimeModes(next);
+    if (
+      options.rememberRuntimeModes &&
+      (previous?.join() !== next.join() || savedAccountId !== nextAccountId)
+    ) {
+      savedAccountId = nextAccountId;
+      yield* options.rememberRuntimeModes(next, nextAccountId);
     }
   });
   const getSnapshot = SubscriptionRef.get(metadata).pipe(
@@ -397,60 +409,79 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     const supportsTextGeneration = yield* options.supportsTextGeneration;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
     const supportedRuntimeModes = antigravityRuntimeModes(started.sessionSetupResult);
-    const previousModes = yield* SubscriptionRef.modify(metadata, (state) => {
-      if (
-        state.authRevision !== before.authRevision &&
-        state.draft.auth.status === "unauthenticated"
-      ) {
-        return [supportedRuntimeModes, state] as const;
-      }
-      const { message: _previousMessage, ...draft } = state.draft;
-      const workspaces = draft.workspaceSnapshots ?? [];
-      const workspace = cwd ? workspaces.find((entry) => entry.cwd === cwd) : undefined;
-      const skills = cwd ? discoveredSkills.get(cwd) : undefined;
-      const next = {
-        authRevision: state.authRevision + 1,
-        draft: {
-          ...draft,
-          installed: true,
-          status: "ready",
-          version: started.initializeResult.agentInfo?.version || draft.version,
-          auth: {
-            status: "authenticated",
-            type: options.auth?.type ?? "oauth-personal",
-            label: options.auth?.label ?? "Google account",
-          },
-          checkedAt: updatedAt,
-          models: buildAntigravityModelsFromSession(
-            started.sessionSetupResult,
-            modelConfigOptions,
-            {
-              defaultModel: defaultModelSlug,
-              authoritative,
-            },
-          ),
-          supportedRuntimeModes,
-          supportsTextGeneration,
-          ...(cwd
-            ? {
-                workspaceSnapshots: [
-                  ...workspaces.filter((entry) => entry.cwd !== cwd),
-                  {
-                    cwd,
-                    checkedAt: updatedAt,
-                    slashCommands:
-                      workspace?.slashCommands ?? workspaceCommands.get(cwd) ?? draft.slashCommands,
-                    skills: skills ?? workspace?.skills ?? [],
-                    ...(skills ? {} : { slashCommandsPending: true }),
-                  },
-                ].slice(-MAX_WORKSPACE_SNAPSHOTS),
-              }
-            : {}),
+    const nextAccountId =
+      accountId ?? (options.nextAccountId ? yield* options.nextAccountId : undefined);
+    const transition = yield* SubscriptionRef.modify(
+      metadata,
+      (
+        state,
+      ): readonly [
+        {
+          readonly applied: boolean;
+          readonly previousModes: ReadonlyArray<RuntimeMode> | undefined;
         },
-      } satisfies AntigravityProviderState;
-      return [draft.supportedRuntimeModes, next] as const;
-    });
-    yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
+        AntigravityProviderState,
+      ] => {
+        if (
+          state.authRevision !== before.authRevision &&
+          state.draft.auth.status === "unauthenticated"
+        ) {
+          return [{ applied: false, previousModes: supportedRuntimeModes }, state] as const;
+        }
+        accountId = nextAccountId;
+        const { message: _previousMessage, ...draft } = state.draft;
+        const workspaces = draft.workspaceSnapshots ?? [];
+        const workspace = cwd ? workspaces.find((entry) => entry.cwd === cwd) : undefined;
+        const skills = cwd ? discoveredSkills.get(cwd) : undefined;
+        const next = {
+          authRevision: state.authRevision + 1,
+          draft: {
+            ...draft,
+            installed: true,
+            status: "ready",
+            version: started.initializeResult.agentInfo?.version || draft.version,
+            auth: {
+              status: "authenticated",
+              type: options.auth?.type ?? "oauth-personal",
+              label: options.auth?.label ?? "Google account",
+              ...(nextAccountId ? { profileId: nextAccountId } : {}),
+            },
+            checkedAt: updatedAt,
+            models: buildAntigravityModelsFromSession(
+              started.sessionSetupResult,
+              modelConfigOptions,
+              {
+                defaultModel: defaultModelSlug,
+                authoritative,
+              },
+            ),
+            supportedRuntimeModes,
+            supportsTextGeneration,
+            ...(cwd
+              ? {
+                  workspaceSnapshots: [
+                    ...workspaces.filter((entry) => entry.cwd !== cwd),
+                    {
+                      cwd,
+                      checkedAt: updatedAt,
+                      slashCommands:
+                        workspace?.slashCommands ??
+                        workspaceCommands.get(cwd) ??
+                        draft.slashCommands,
+                      skills: skills ?? workspace?.skills ?? [],
+                      ...(skills ? {} : { slashCommandsPending: true }),
+                    },
+                  ].slice(-MAX_WORKSPACE_SNAPSHOTS),
+                }
+              : {}),
+          },
+        } satisfies AntigravityProviderState;
+        return [{ applied: true, previousModes: draft.supportedRuntimeModes }, next] as const;
+      },
+    );
+    if (transition.applied) {
+      yield* rememberRuntimeModes(transition.previousModes, supportedRuntimeModes, nextAccountId);
+    }
   });
 
   const onConfigOptionsUpdated = Effect.fn("AntigravityProvider.onConfigOptionsUpdated")(function* (
@@ -512,29 +543,32 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const clearAccountMetadata = Effect.fn("AntigravityProvider.clearAccountMetadata")(function* () {
     if (!settings.enabled) return;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
-    const previousModes = yield* SubscriptionRef.modify(metadata, (state) => [
-      state.draft.supportedRuntimeModes,
-      {
-        authRevision: state.authRevision + 1,
-        draft: {
-          ...state.draft,
-          auth: {
-            status: "unauthenticated",
-            ...(usesCredentials ? options.auth : {}),
+    const previousModes = yield* SubscriptionRef.modify(metadata, (state) => {
+      accountId = undefined;
+      return [
+        state.draft.supportedRuntimeModes,
+        {
+          authRevision: state.authRevision + 1,
+          draft: {
+            ...state.draft,
+            auth: {
+              status: "unauthenticated",
+              ...(usesCredentials ? options.auth : {}),
+            },
+            status: "warning",
+            message: signInMessage,
+            checkedAt: updatedAt,
+            models: [],
+            slashCommands: [],
+            skills: [],
+            workspaceSnapshots: [],
+            supportedRuntimeModes: RUNTIME_MODES_WITHOUT_AUTO,
+            supportsTextGeneration: false,
           },
-          status: "warning",
-          message: signInMessage,
-          checkedAt: updatedAt,
-          models: [],
-          slashCommands: [],
-          skills: [],
-          workspaceSnapshots: [],
-          supportedRuntimeModes: RUNTIME_MODES_WITHOUT_AUTO,
-          supportsTextGeneration: false,
-        },
-      } satisfies AntigravityProviderState,
-    ]);
-    yield* rememberRuntimeModes(previousModes, RUNTIME_MODES_WITHOUT_AUTO);
+        } satisfies AntigravityProviderState,
+      ];
+    });
+    yield* rememberRuntimeModes(previousModes, RUNTIME_MODES_WITHOUT_AUTO, undefined);
     discoveredSkills.clear();
     workspaceCommands.clear();
     modelConfigOptions.clear();

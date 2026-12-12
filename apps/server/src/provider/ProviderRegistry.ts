@@ -38,6 +38,7 @@ import * as ServerConfig from "../config.ts";
 import { refreshPathFromLoginShell, refreshWindowsPath } from "../os-jank.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
+import { hasAccountIdentityChanged } from "./providerSubscriptionUsageMerge.ts";
 import {
   hydrateCachedProvider,
   isCachedProviderCorrelated,
@@ -412,7 +413,7 @@ export const mergeProviderSnapshot = (
   previousProvider: ServerProvider | undefined,
   nextProvider: ServerProvider,
 ): ServerProvider => {
-  if (!previousProvider) {
+  if (!previousProvider || hasAccountIdentityChanged(previousProvider.auth, nextProvider.auth)) {
     return nextProvider;
   }
   const savedAccount = carrySavedAntigravityAccount(previousProvider, nextProvider);

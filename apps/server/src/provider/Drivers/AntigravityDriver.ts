@@ -37,6 +37,12 @@ import {
   isAntigravityTextGenerationAvailable,
   makeAntigravityTextGeneration,
 } from "../../textGeneration/AntigravityTextGeneration.ts";
+import {
+  antigravityCredentialBinding,
+  cleanAntigravityAccountData,
+  hasPersistedAntigravityOauthBusinessSession,
+  readAntigravityStoredAuthMethod,
+} from "../antigravityAccountCleanup.ts";
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
@@ -97,7 +103,11 @@ const isAcpRequestError = Schema.is(AcpErrors.AcpRequestError);
 const isProviderSetupError = Schema.is(ProviderSetupError);
 const isAcpErrorDetails = Schema.is(Schema.Struct({ details: Schema.String }));
 const RememberedRuntimeModes = Schema.fromJsonString(
-  Schema.Struct({ authMethod: Schema.String, modes: Schema.Array(RuntimeMode) }),
+  Schema.Struct({
+    authMethod: Schema.String,
+    modes: Schema.Array(RuntimeMode),
+    accountId: Schema.optional(Schema.String),
+  }),
 );
 const decodeRememberedRuntimeModes = Schema.decodeUnknownOption(RememberedRuntimeModes);
 const encodeRememberedRuntimeModes = Schema.encodeSync(RememberedRuntimeModes);
@@ -186,13 +196,25 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
       ),
     );
     const profileDirectory = directories.profile;
+    const cleanProfile = (preserveCredentials: boolean) =>
+      cleanAntigravityAccountData({ profileDirectory, preserveCredentials }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+        Effect.provideService(SecureRandom.SecureRandom, random),
+      );
+    const storedAuthMethod = yield* readAntigravityStoredAuthMethod(profileDirectory).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    if (storedAuthMethod !== undefined && storedAuthMethod !== auth.authMethod) {
+      yield* cleanProfile(false);
+    }
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
     const runtimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
-    const rememberedRuntimeModes = yield* fileSystem.readFileString(runtimeModesPath).pipe(
+    const rememberedState = yield* fileSystem.readFileString(runtimeModesPath).pipe(
       Effect.map((contents) =>
         decodeRememberedRuntimeModes(contents).pipe(
           Option.filter((saved) => saved.authMethod === auth.authMethod),
-          Option.map((saved) => saved.modes),
           Option.getOrUndefined,
         ),
       ),
@@ -599,11 +621,34 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
       yield* runtime.drainEvents;
     }, Effect.scoped);
 
+    const credentialBinding = antigravityCredentialBinding(auth.authMethod, profileDirectory);
     const authFlow: AntigravityAuth = yield* makeAntigravityAuth({
       instanceId,
       makeRuntime: makeDisposableRuntime,
       onAuthenticated: publishCatalog,
-      onSignedOut: Effect.suspend(() => provider.onSignedOut),
+      onSignedOut: Effect.suspend(() =>
+        cleanProfile(false).pipe(Effect.andThen(provider.onSignedOut)),
+      ),
+      onCredentialsReplaced: Effect.suspend(() =>
+        cleanProfile(true).pipe(Effect.andThen(provider.onSignedOut)),
+      ),
+      ...(auth.authMethod === "oauth-business"
+        ? {
+            logoutBeforeSignIn: Effect.suspend(() =>
+              provider.snapshot.getSnapshot.pipe(
+                Effect.flatMap((snapshot) =>
+                  snapshot.auth.status === "authenticated"
+                    ? Effect.succeed(true)
+                    : hasPersistedAntigravityOauthBusinessSession(profileDirectory).pipe(
+                        Effect.provideService(FileSystem.FileSystem, fileSystem),
+                        Effect.provideService(Path.Path, path),
+                      ),
+                ),
+              ),
+            ),
+          }
+        : {}),
+      ...(credentialBinding ? { credentialBinding } : {}),
       usesBrowser: antigravityAuthUsesBrowser(auth.authMethod),
       codeLogin,
     });
@@ -693,12 +738,21 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
       stampIdentity: classifyModels,
       probe,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
-      ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
-      rememberRuntimeModes: (modes) =>
-        writeFileStringAtomically({
-          filePath: runtimeModesPath,
-          contents: encodeRememberedRuntimeModes({ authMethod: auth.authMethod, modes }),
-        }).pipe(
+      ...(rememberedState ? { rememberedRuntimeModes: rememberedState.modes } : {}),
+      ...(rememberedState?.accountId ? { initialAccountId: rememberedState.accountId } : {}),
+      nextAccountId: random.uuidV4(),
+      rememberRuntimeModes: (modes, accountId) =>
+        (accountId === undefined
+          ? fileSystem.remove(runtimeModesPath, { force: true })
+          : writeFileStringAtomically({
+              filePath: runtimeModesPath,
+              contents: encodeRememberedRuntimeModes({
+                authMethod: auth.authMethod,
+                modes,
+                accountId,
+              }),
+            })
+        ).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
           Effect.catch(() => Effect.logWarning("Could not save Antigravity permission modes.")),

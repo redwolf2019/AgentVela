@@ -11,17 +11,28 @@ import {
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import type * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Digest from "effect/crypto/Digest";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Path from "effect/Path";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ManagedProviders from "../policy/managedProviders.ts";
 import * as Settings from "../serverSettings.ts";
 import * as SecretResolver from "../secrets/SecretResolver.ts";
+import {
+  bestEffortAntigravityKeyringLogout,
+  diffAntigravitySettingsRemoval,
+  hasAntigravityOauthBusinessInstance,
+  removeAntigravityInstanceFiles,
+} from "./antigravityAccountCleanup.ts";
+import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import { BUILT_IN_DRIVERS, type BuiltInDriversEnv } from "./builtInDrivers.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
@@ -138,12 +149,23 @@ export const layerSettingsWatcher = (
   settingsChanges: Stream.Stream<ServerSettings>,
   // The settings the registry was built from: a change queued during startup differs from these.
   initialSettings: ServerSettings | undefined,
+  hooks?: {
+    readonly beforeReconcile?: (
+      previous: ServerSettings | undefined,
+      current: ServerSettings,
+    ) => Effect.Effect<void>;
+    readonly afterReconcile?: (
+      previous: ServerSettings | undefined,
+      current: ServerSettings,
+    ) => Effect.Effect<void>;
+  },
 ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const mutator = yield* ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator;
       const serverSettings = yield* Settings.ServerSettingsService;
       let secretProviders = initialSettings && vaultConfigs(initialSettings);
+      let previousSettings = initialSettings;
       yield* settingsChanges.pipe(
         Stream.runForEach(() =>
           // The subscription predates the seed read, so a queued change can be
@@ -151,6 +173,8 @@ export const layerSettingsWatcher = (
           serverSettings.getSettings.pipe(
             Effect.flatMap((current) =>
               Effect.gen(function* () {
+                const previous = previousSettings;
+                yield* hooks?.beforeReconcile?.(previous, current) ?? Effect.void;
                 yield* mutator.reconcile(deriveProviderInstanceConfigMap(current));
                 // Reconcile leaves instances parked on an unreadable secret alone,
                 // and a corrected secret provider is what can make them readable.
@@ -159,6 +183,8 @@ export const layerSettingsWatcher = (
                   secretProviders = next;
                   yield* mutator.reloadSecrets();
                 }
+                yield* hooks?.afterReconcile?.(previous, current) ?? Effect.void;
+                previousSettings = current;
               }),
             ),
             Effect.catchCause((cause) =>
@@ -212,9 +238,71 @@ export const layer: Layer.Layer<
       Layer.provide(SecretResolver.layer),
     );
 
-    return layerSettingsWatcher(settingsChanges, initialSettings).pipe(
-      Layer.provideMerge(layerMutable),
+    const config = yield* ServerConfig.ServerConfig;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const digest = yield* Digest.Digest;
+    const random = yield* SecureRandom.SecureRandom;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const installation = yield* AntigravityInstallation.AntigravityInstallation;
+    const watcherScope = yield* Scope.Scope;
+    let keyringLogoutFiber: Fiber.Fiber<void> | undefined;
+
+    const antigravityCleanupLayer = Layer.unwrap(
+      Effect.gen(function* () {
+        const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+        return layerSettingsWatcher(settingsChanges, initialSettings, {
+          beforeReconcile: Effect.fn("ProviderInstanceRegistryHydration.beforeReconcile")(
+            function* (previous, current) {
+              if (keyringLogoutFiber && hasAntigravityOauthBusinessInstance(current)) {
+                yield* Fiber.interrupt(keyringLogoutFiber);
+                keyringLogoutFiber = undefined;
+              }
+              const { removedInstanceIds } = diffAntigravitySettingsRemoval(previous, current);
+              for (const instanceId of removedInstanceIds) {
+                const instance = yield* registry.getInstance(instanceId);
+                yield* instance?.auth?.invalidate?.pipe(Effect.ignore) ?? Effect.void;
+              }
+            },
+          ),
+          afterReconcile: Effect.fn("ProviderInstanceRegistryHydration.afterReconcile")(
+            function* (previous, current) {
+              const { removedInstanceIds, leftLastOauthBusiness } = diffAntigravitySettingsRemoval(
+                previous,
+                current,
+              );
+              for (const instanceId of removedInstanceIds) {
+                yield* removeAntigravityInstanceFiles({
+                  stateDir: config.stateDir,
+                  providerStatusCacheDir: config.providerStatusCacheDir,
+                  instanceId,
+                }).pipe(
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  Effect.provideService(Path.Path, path),
+                  Effect.provideService(Digest.Digest, digest),
+                );
+              }
+              if (leftLastOauthBusiness !== undefined) {
+                if (keyringLogoutFiber) yield* Fiber.interrupt(keyringLogoutFiber);
+                keyringLogoutFiber = yield* bestEffortAntigravityKeyringLogout({
+                  entry: leftLastOauthBusiness.entry,
+                  installation,
+                  hostEnvironment,
+                }).pipe(
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  Effect.provideService(Path.Path, path),
+                  Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                  Effect.provideService(SecureRandom.SecureRandom, random),
+                  Effect.forkIn(watcherScope),
+                );
+              }
+            },
+          ),
+        });
+      }),
     );
+
+    return antigravityCleanupLayer.pipe(Layer.provideMerge(layerMutable));
   }),
 ) as Layer.Layer<
   | ProviderInstanceRegistry.ProviderInstanceRegistry

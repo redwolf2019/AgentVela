@@ -81,6 +81,8 @@ export function ProviderAuthenticationSection({
   const usesCredentials =
     provider.driver === "antigravity" &&
     (provider.auth.type === "gemini-api-key" || provider.auth.type === "agent-platform");
+  const sharesEnterpriseSignIn =
+    provider.driver === "antigravity" && provider.auth.type === "oauth-business";
   const accountDescription = active
     ? auth?.phase === "starting"
       ? (auth.message ?? (usesCredentials ? gt("Connecting…") : gt("Starting sign-in…")))
@@ -197,10 +199,19 @@ export function ProviderAuthenticationSection({
         )
       }
       status={
-        statusMessage ? (
-          <p role="status" className="[overflow-wrap:anywhere]">
-            {statusMessage}
-          </p>
+        statusMessage || sharesEnterpriseSignIn ? (
+          <div className="space-y-1">
+            {statusMessage ? (
+              <p role="status" className="[overflow-wrap:anywhere]">
+                {statusMessage}
+              </p>
+            ) : null}
+            {sharesEnterpriseSignIn ? (
+              <p className="text-muted-foreground">
+                <T>Gemini Enterprise instances on this device share one system keyring sign-in.</T>
+              </p>
+            ) : null}
+          </div>
         ) : undefined
       }
       control={
@@ -306,19 +317,34 @@ export function ProviderAuthenticationSection({
                 size="sm"
                 variant="outline"
                 disabled={disabled || !provider.enabled || !provider.installed || !auth}
-                onClick={() =>
-                  void run(() =>
-                    start({
-                      environmentId,
-                      input: {
-                        instanceId,
-                        ...(methodId && auth?.methods?.some((method) => method.id === methodId)
-                          ? { methodId }
-                          : {}),
-                      },
-                    }),
-                  )
-                }
+                onClick={() => {
+                  const begin = () =>
+                    void run(() =>
+                      start({
+                        environmentId,
+                        input: {
+                          instanceId,
+                          ...(methodId && auth?.methods?.some((method) => method.id === methodId)
+                            ? { methodId }
+                            : {}),
+                        },
+                      }),
+                    );
+                  if (signedIn && sharesEnterpriseSignIn) {
+                    void ensureLocalApi()
+                      .dialogs.confirm(
+                        gt(
+                          "Sign out of the shared Gemini Enterprise account on {environment} and sign in with another account? This stops running threads that share this sign-in. Cancelling leaves it signed out.",
+                          { environment: environmentLabel },
+                        ),
+                      )
+                      .then((confirmed) => {
+                        if (confirmed) begin();
+                      });
+                    return;
+                  }
+                  begin();
+                }}
               >
                 {signedIn
                   ? gt("Change account")

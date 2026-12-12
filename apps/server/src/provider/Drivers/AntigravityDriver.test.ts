@@ -971,4 +971,63 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         yield* h.assertClosed;
       }),
   );
+
+  it.effect.skipIf(windowsHost)(
+    "cleans previous account files when authMethod changes and shares keyring binding for oauth-business",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+        const instanceId = ProviderInstanceId.make("antigravity-auth-method-switch");
+        const dirs = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
+        const acpDir = path.join(dirs.profile, "antigravity-acp");
+        yield* fs.makeDirectory(path.join(acpDir, "conversations"), { recursive: true });
+        yield* fs.makeDirectory(path.join(acpDir, "brain", "old-session"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(acpDir, "settings.json"),
+          '{"auth":{"type":"oauth-personal"}}\n',
+        );
+        yield* fs.writeFileString(path.join(acpDir, "antigravity-oauth-token"), "personal-token");
+        yield* fs.writeFileString(path.join(acpDir, "conversations", "old-session.db"), "db");
+        yield* fs.writeFileString(
+          path.join(dirs.profile, "t3-runtime-modes.json"),
+          '{"authMethod":"oauth-personal","modes":["full-access"],"accountId":"acct-old"}',
+        );
+
+        const unusedInstallation = Layer.mock(AntigravityInstallation.AntigravityInstallation)({
+          managedDirectory: config.stateDir,
+          resolve: () => Effect.die("unused"),
+          acquire: () => Effect.die("unused"),
+        });
+        const businessA = yield* AntigravityDriver.create({
+          instanceId,
+          displayName: "Business A",
+          enabled: false,
+          config: { ...AntigravityDriver.defaultConfig(), authMethod: "oauth-business" },
+          environment: [],
+        }).pipe(Effect.provide(unusedInstallation));
+        const businessB = yield* AntigravityDriver.create({
+          instanceId: ProviderInstanceId.make("antigravity-business-b"),
+          displayName: "Business B",
+          enabled: false,
+          config: { ...AntigravityDriver.defaultConfig(), authMethod: "oauth-business" },
+          environment: [],
+        }).pipe(Effect.provide(unusedInstallation));
+
+        expect(yield* fs.exists(path.join(acpDir, "antigravity-oauth-token"))).toBe(false);
+        expect(yield* fs.exists(path.join(acpDir, "brain"))).toBe(false);
+        expect(yield* fs.exists(path.join(acpDir, "conversations"))).toBe(false);
+        expect(yield* fs.exists(path.join(dirs.profile, "t3-runtime-modes.json"))).toBe(false);
+        const archivedRuns = yield* fs.readDirectory(path.join(dirs.profile, "archived-usage"));
+        expect(archivedRuns).toHaveLength(1);
+        expect(
+          yield* fs.exists(
+            path.join(dirs.profile, "archived-usage", archivedRuns[0]!, "old-session.db"),
+          ),
+        ).toBe(true);
+        expect(businessA.auth?.credentialBinding).toEqual(businessB.auth?.credentialBinding);
+        expect(businessA.auth?.credentialBinding?.key).toBe("antigravity:oauth-business:keyring");
+      }),
+  );
 });

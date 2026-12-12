@@ -140,9 +140,12 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
+    readonly initialAccountId?: string;
+    readonly nextAccountId?: Effect.Effect<string>;
   } = {},
 ) {
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
+  const savedAccountIds = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
   const initialProbe = yield* Deferred.make<EffectAcpSchema.InitializeResponse, ProbeError>();
   const probeCalls = yield* Ref.make(0);
   const safetyCalls = yield* Ref.make(0);
@@ -158,7 +161,12 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
       ...(options.rememberedRuntimeModes
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
-      rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
+      ...(options.initialAccountId ? { initialAccountId: options.initialAccountId } : {}),
+      ...(options.nextAccountId ? { nextAccountId: options.nextAccountId } : {}),
+      rememberRuntimeModes: (modes, accountId) =>
+        Ref.update(savedRuntimeModes, (saved) => [...saved, modes]).pipe(
+          Effect.andThen(Ref.update(savedAccountIds, (saved) => [...saved, accountId])),
+        ),
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
         Effect.flatten,
@@ -194,6 +202,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     initialize,
     nextPublish,
     savedRuntimeModes,
+    savedAccountIds,
   };
 });
 
@@ -1040,6 +1049,27 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect(snapshot.workspaceSnapshots?.[0]?.cwd).toBe("/workspace-3");
       expect(snapshot.slashCommands).toEqual(expectedCommands);
       expect(yield* Ref.get(harness.probeCalls)).toBe(1);
+    }),
+  );
+
+  it.effect("assigns a stable profileId per sign-in and rotates it after sign-out", () =>
+    Effect.gen(function* () {
+      let counter = 0;
+      const harness = yield* makeHarness({
+        nextAccountId: Effect.sync(() => `acct-${++counter}`),
+      });
+      yield* harness.initialize;
+      yield* harness.provider.onSessionStarted(started);
+      expect((yield* harness.provider.snapshot.getSnapshot).auth.profileId).toBe("acct-1");
+      yield* harness.provider.onSessionStarted(started);
+      expect((yield* harness.provider.snapshot.getSnapshot).auth.profileId).toBe("acct-1");
+
+      yield* harness.provider.onSignedOut;
+      expect((yield* harness.provider.snapshot.getSnapshot).auth.profileId).toBeUndefined();
+
+      yield* harness.provider.onSessionStarted(started);
+      expect((yield* harness.provider.snapshot.getSnapshot).auth.profileId).toBe("acct-2");
+      expect(yield* Ref.get(harness.savedAccountIds)).toEqual(["acct-1", undefined, "acct-2"]);
     }),
   );
 });

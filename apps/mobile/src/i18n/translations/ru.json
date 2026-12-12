@@ -3700,6 +3700,8 @@
   "162699b9dc5c06fa": "Удалить незавершённое подключение",
   "0d8f9a4696420c8d": "Выйти?",
   "7fa92b78ba609ca7": "Запущенные треды, использующие этот вход в {environment}, остановятся. История тредов сохранится.",
+  "a15349c5a2b7668e": "Change shared account?",
+  "43df5e7371337933": "This signs out of the shared Gemini Enterprise account on {environment} and stops running threads that share it. Cancelling leaves it signed out.",
   "99bb27b91bab1824": "Сменить аккаунт",
   "f2e393e1419f8c99": "Документация",
   "7418b73b1961e980": "Не удалось открыть документацию провайдера.",

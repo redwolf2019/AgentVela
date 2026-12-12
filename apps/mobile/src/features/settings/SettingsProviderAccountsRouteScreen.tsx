@@ -275,6 +275,8 @@ function ProviderAccount({
   const usesCredentials =
     provider.driver === "antigravity" &&
     (provider.auth.type === "gemini-api-key" || provider.auth.type === "agent-platform");
+  const sharesEnterpriseSignIn =
+    provider.driver === "antigravity" && provider.auth.type === "oauth-business";
   const status =
     active || state?.phase === "failed" || state?.phase === "cancelled"
       ? state.message
@@ -333,6 +335,27 @@ function ProviderAccount({
       ],
     );
   }
+  function changeAccount() {
+    if (!signedIn || !sharesEnterpriseSignIn) {
+      startSignIn();
+      return;
+    }
+    Dialog.alert(
+      gt("Change shared account?"),
+      gt(
+        "This signs out of the shared Gemini Enterprise account on {environment} and stops running threads that share it. Cancelling leaves it signed out.",
+        { environment: environment.label },
+      ),
+      [
+        { text: gt("Cancel"), style: "cancel" },
+        {
+          text: gt("Continue"),
+          style: "destructive",
+          onPress: () => startSignIn(),
+        },
+      ],
+    );
+  }
   function onMenuAction(id: string) {
     if (id === "signOut") signOut();
     // iOS keeps a disabled submenu's children selectable, so sign-in guards here too.
@@ -343,7 +366,7 @@ function ProviderAccount({
       if (!removableMethods.some((method) => method.id === methodId)) return;
       void run(() => removeMethod({ environmentId, input: { instanceId, methodId } }));
     } else if (id.startsWith("method:")) startSignIn(id.slice("method:".length));
-    else if (id === "change") startSignIn();
+    else if (id === "change") changeAccount();
   }
   const accountActions: MenuAction[] = [
     ...removeActions,

@@ -63,6 +63,8 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
     readonly beforeInitialize?: Effect.Effect<void>;
     readonly forwardCallback?: Effect.Effect<void, ProviderSetupError>;
     readonly codeLogin?: boolean;
+    readonly logoutBeforeSignIn?: boolean;
+    readonly credentialBinding?: { readonly owner: "provider" | "t3"; readonly key: string };
   } = {},
 ) {
   const loginCodes: string[] = [];
@@ -132,6 +134,12 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
       catalog = [];
       events.push("catalog-cleared");
     }),
+    onCredentialsReplaced: Effect.sync(() => {
+      catalog = [];
+      events.push("credentials-replaced");
+    }),
+    ...(options.logoutBeforeSignIn ? { logoutBeforeSignIn: Effect.succeed(true) } : {}),
+    ...(options.credentialBinding ? { credentialBinding: options.credentialBinding } : {}),
     forwardCallback: () =>
       options.forwardCallback ??
       Effect.sync(() => {
@@ -220,6 +228,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       assert.deepEqual(harness.events, [
         "login-open",
         "login-close",
+        "credentials-replaced",
         "process-open",
         "initialize",
         "authenticate",
@@ -588,8 +597,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
         "process-open",
         "initialize",
         "logout",
-        "catalog-cleared",
         "process-close",
+        "catalog-cleared",
       ]);
       assert.deepEqual(harness.catalog(), []);
       yield* harness.auth.withProcess(Effect.void, Effect.void).pipe(Effect.scoped);
@@ -683,6 +692,69 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       assert.isTrue(Exit.isFailure(result));
       assert.deepEqual(harness.events, ["process-open", "initialize", "process-close"]);
       assert.deepEqual(harness.catalog(), ["previous-account-model"]);
+    }),
+  );
+
+  it.effect(
+    "code login keeps previous state on cancel and clears old state after code succeeds",
+    () =>
+      Effect.gen(function* () {
+        const cancelled = yield* makeHarness({ codeLogin: true });
+        const cancelStart = yield* cancelled.auth.controller.start(owner);
+        yield* phase(cancelled.auth, "waiting");
+        yield* cancelled.auth.controller.cancel(owner, cancelStart.flowId!);
+        assert.notInclude(cancelled.events, "credentials-replaced");
+        assert.deepEqual(cancelled.catalog(), ["previous-account-model"]);
+
+        const switched = yield* makeHarness({ codeLogin: true });
+        const state = yield* switched.auth.controller.start(owner);
+        yield* phase(switched.auth, "waiting");
+        yield* switched.auth.controller.respond!(owner, {
+          instanceId,
+          flowId: state.flowId!,
+          interactionId: state.flowId!,
+          response: { type: "credentials", values: { code: "new-code" } },
+        });
+        yield* Deferred.succeed(switched.authenticated, undefined);
+        yield* Deferred.succeed(switched.discovered, undefined);
+        yield* phase(switched.auth, "succeeded");
+        assert.isBelow(
+          switched.events.indexOf("login-close"),
+          switched.events.indexOf("credentials-replaced"),
+        );
+        assert.isBelow(
+          switched.events.indexOf("credentials-replaced"),
+          switched.events.indexOf("process-open"),
+        );
+      }),
+  );
+
+  it.effect("runs native logout before re-authenticating when logoutBeforeSignIn is true", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        logoutBeforeSignIn: true,
+        credentialBinding: { owner: "provider", key: "antigravity:oauth-business:keyring" },
+      });
+      assert.deepEqual(harness.auth.controller.credentialBinding, {
+        owner: "provider",
+        key: "antigravity:oauth-business:keyring",
+      });
+      const state = yield* harness.auth.controller.start(owner);
+      assert.isTrue(yield* harness.auth.controller.isChangingCredentials!);
+      yield* phase(harness.auth, "waiting");
+      assert.isBelow(harness.events.indexOf("logout"), harness.events.indexOf("catalog-cleared"));
+      assert.isBelow(
+        harness.events.indexOf("catalog-cleared"),
+        harness.events.indexOf("authenticate"),
+      );
+      yield* harness.auth.controller.complete(owner, { flowId: state.flowId!, callbackUrl });
+      yield* Deferred.succeed(harness.authenticated, undefined);
+      yield* Deferred.succeed(harness.discovered, undefined);
+      yield* phase(harness.auth, "succeeded");
+      assert.isFalse(yield* harness.auth.controller.isChangingCredentials!);
+
+      yield* harness.auth.controller.invalidate!;
+      assert.deepEqual(harness.catalog(), []);
     }),
   );
 });
