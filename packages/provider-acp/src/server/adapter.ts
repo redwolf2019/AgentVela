@@ -137,6 +137,7 @@ import {
   flattenSelectChoices,
 } from "./sessionConfig.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
+import * as PromptDelivery from "./promptDelivery.ts";
 import {
   t3AcpPromptWithInstructions,
   type T3AcpInstructionState,
@@ -185,35 +186,6 @@ function isAgentBusyPromptError(error: EffectAcpErrors.AcpError): boolean {
   return (
     error._tag === "AcpRequestError" && error.errorMessage.startsWith("Agent is already processing")
   );
-}
-
-type AcpAppContextEntry = NonNullable<
-  ProviderAdapter.ProviderAdapterV2TurnInput["appContext"]
->[number];
-
-function formatAcpAppContextEntry(entry: AcpAppContextEntry): string {
-  const updatedAt = entry.updatedAt === undefined ? "" : ` updated_at="${entry.updatedAt}"`;
-  return `<external_${entry.key}${updatedAt}>${entry.text}</external_${entry.key}>`;
-}
-
-function unsentAcpAppContext(
-  appContext: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"],
-  seen: ReadonlyMap<string, string> | undefined,
-  isNativeSlashCommand: boolean,
-): ReadonlyArray<AcpAppContextEntry> {
-  if (isNativeSlashCommand || appContext === undefined || appContext.length === 0) return [];
-  return appContext.filter((entry) => seen?.get(entry.key) !== entry.text);
-}
-
-function mergeAcpAppContext(
-  base: ReadonlyMap<string, string> | undefined,
-  entries: ReadonlyArray<AcpAppContextEntry>,
-): ReadonlyMap<string, string> {
-  const merged = new Map(base);
-  for (const entry of entries) {
-    merged.set(entry.key, entry.text);
-  }
-  return merged;
 }
 
 function sendPromptWhenIdle<A>(
@@ -2887,9 +2859,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         const configuredRuntimeMode = yield* Ref.make<
           ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"] | null
         >(null);
-        const promptInstructionStates = yield* Ref.make(new Map<string, T3AcpInstructionState>());
-        const promptRuntimeInstructions = yield* Ref.make(new Map<string, string>());
-        const deliveredAppContext = yield* Ref.make(new Map<string, ReadonlyMap<string, string>>());
+        const deliveredPromptContext = yield* Ref.make(
+          new Map<string, ReadonlyMap<string, string>>(),
+        );
         // Unique markers keep delayed prompt completions from clearing later compactions.
         const compactionMarkers = yield* Ref.make(new Map<string, symbol>());
         // ACP may patch a completed compaction again; each compaction id marks its session once.
@@ -2912,16 +2884,25 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* Ref.update(compactionMarkers, (current) =>
             new Map(current).set(sessionId, Symbol()),
           );
-          yield* Ref.update(deliveredAppContext, (current) => {
-            if (!current.has(sessionId)) return current;
-            const updated = new Map(current);
-            updated.delete(sessionId);
-            return updated;
-          });
+          yield* Ref.update(deliveredPromptContext, (current) =>
+            PromptDelivery.deleteSessionEntry(current, sessionId),
+          );
+          const clearedMetadata = yield* Ref.modify(nativeMetadataBySessionId, (current) =>
+            PromptDelivery.clearSessionMetadataPromptContext(current, sessionId),
+          );
+          const clearedKnownThread = yield* Ref.modify(providerThreadByNativeSessionId, (current) =>
+            PromptDelivery.clearProviderThreadPromptContext(current, sessionId),
+          );
           const currentTurn = yield* Ref.get(activeTurn);
           if (currentTurn !== null && currentTurn.nativeThreadId === sessionId) {
+            currentTurn.nativeMetadata =
+              clearedMetadata !== undefined
+                ? clearedMetadata
+                : PromptDelivery.clearAcpDeliveredPromptContext(currentTurn.nativeMetadata);
             currentTurn.appContextOffered = undefined;
             currentTurn.appContextCommittedSequence.clear();
+          } else if (clearedKnownThread) {
+            yield* publishProviderThreadState(sessionId, null);
           }
         });
         const advertisedCommandNames = yield* SubscriptionRef.make(
@@ -9231,9 +9212,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             yield* setActiveSessionSetup(candidate);
             yield* Ref.set(activeSelection, null);
             yield* Ref.set(activeInteractionMode, null);
-            yield* Ref.set(promptInstructionStates, new Map());
-            yield* Ref.set(promptRuntimeInstructions, new Map());
-            yield* Ref.set(deliveredAppContext, new Map());
+            yield* Ref.set(deliveredPromptContext, new Map());
             yield* Ref.set(compactionMarkers, new Map());
             yield* Ref.set(completedCompactionIds, new Set());
             yield* Ref.set(snapshot, emptySnapshotState());
@@ -10421,20 +10400,27 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           );
           // Read delivery state after the awaits above, so a compaction that lands
           // while the prompt is prepared still resends the notes in this prompt.
-          const previousInstructionState = (yield* Ref.get(promptInstructionStates)).get(sessionId);
           const compactionMarker = (yield* Ref.get(compactionMarkers)).get(sessionId);
-          const deliveredContext = (yield* Ref.get(deliveredAppContext)).get(sessionId);
-          const appContextEntries = unsentAcpAppContext(
+          const delivered = yield* Ref.modify(deliveredPromptContext, (current) =>
+            PromptDelivery.hydrateSessionPromptContext(
+              current,
+              sessionId,
+              turnInput.providerThread.nativeMetadata,
+              compactionMarker !== undefined,
+            ),
+          );
+          const appContextEntries = PromptDelivery.unsentAcpAppContext(
             turnInput.appContext,
-            deliveredContext,
+            delivered,
             isNativeSlashCommand,
           );
           const text = t3AcpPromptWithInstructions({
             prompt: messageText,
             state: instructionState,
-            ...(previousInstructionState === undefined || compactionMarker !== undefined
-              ? {}
-              : { previousState: previousInstructionState }),
+            ...(compactionMarker === undefined &&
+            PromptDelivery.hasDeliveredAcpInstructions(delivered, instructionState)
+              ? { previousState: instructionState }
+              : {}),
           });
           const sessionSetup = yield* Ref.get(activeSessionSetup);
           const runtimeInstructions = buildRuntimeInstructions({
@@ -10449,7 +10435,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const sendRuntimeInstructions =
             !isNativeSlashCommand &&
             (compactionMarker !== undefined ||
-              (yield* Ref.get(promptRuntimeInstructions)).get(sessionId) !== runtimeInstructions);
+              !PromptDelivery.hasDeliveredAcpRuntimeInstructions(delivered, runtimeInstructions));
           const promptText = flavor.buildAttachmentPrompt ? trimMessageText(text) : text;
           const prompt: Array<EffectAcpSchema.ContentBlock> =
             promptText.length > 0 ? [{ type: "text", text: promptText }] : [];
@@ -10461,12 +10447,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             });
           }
           if (appContextEntries.length > 0) {
-            prompt.unshift(
-              ...appContextEntries.map((entry) => ({
-                type: "text" as const,
-                text: formatAcpAppContextEntry(entry),
-              })),
-            );
+            prompt.unshift(...PromptDelivery.toAcpAppContextBlocks(appContextEntries));
           }
           if (sendRuntimeInstructions) {
             prompt.push({ type: "text", text: runtimeInstructions });
@@ -10495,19 +10476,39 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* resetPublishedCatalogKey;
           yield* Ref.set(activeSelection, null);
           yield* Ref.set(activeInteractionMode, null);
-          // A failed prompt may have been dropped, so the fresh runtime sends T3's notes again.
-          yield* Ref.set(promptInstructionStates, new Map());
-          yield* Ref.set(promptRuntimeInstructions, new Map());
-          yield* Ref.set(deliveredAppContext, new Map());
+          // A failed prompt may have been dropped, so the fresh runtime re-reads persisted delivery state.
+          yield* Ref.set(deliveredPromptContext, new Map());
           yield* Ref.set(compactionMarkers, new Map());
           yield* Ref.set(completedCompactionIds, new Set());
           yield* Ref.set(snapshot, emptySnapshotState());
           return true;
         });
 
+        const persistDeliveredPromptContext = (
+          context: ActiveAcpTurn,
+          delivered: ReadonlyMap<string, string> | undefined,
+        ) =>
+          delivered === undefined || delivered.size === 0
+            ? Effect.void
+            : Ref.modify(nativeMetadataBySessionId, (current) =>
+                PromptDelivery.setSessionMetadataPromptContext(
+                  current,
+                  context.nativeThreadId,
+                  context.nativeMetadata,
+                  delivered,
+                ),
+              ).pipe(
+                Effect.flatMap((next) => {
+                  context.nativeMetadata = next;
+                  return context.finalized && context.finalizedStatus === "completed"
+                    ? publishProviderThreadState(context.nativeThreadId, null)
+                    : Effect.void;
+                }),
+              );
+
         const commitAcpAppContext = Effect.fnUntraced(function* (input: {
           readonly context: ActiveAcpTurn;
-          readonly entries: ReadonlyArray<AcpAppContextEntry>;
+          readonly entries: ReadonlyArray<PromptDelivery.AcpAppContextEntry>;
           readonly compactionMarker: symbol | undefined;
           readonly sequence: number;
         }) {
@@ -10526,14 +10527,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           for (const entry of freshEntries) {
             input.context.appContextCommittedSequence.set(entry.key, input.sequence);
           }
-          yield* Ref.update(deliveredAppContext, (current) => {
-            const updated = new Map(current);
-            updated.set(
+          const nextDelivered = yield* Ref.modify(deliveredPromptContext, (current) =>
+            PromptDelivery.commitSessionAppContext(
+              current,
               input.context.nativeThreadId,
-              mergeAcpAppContext(current.get(input.context.nativeThreadId), freshEntries),
-            );
-            return updated;
-          });
+              freshEntries,
+            ),
+          );
+          yield* persistDeliveredPromptContext(input.context, nextDelivered);
         });
 
         /** Follows a turn's `session/prompt`; a prompt-steer's prompt supersedes the one before. */
@@ -10550,7 +10551,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             readonly promptParts: Effect.Success<ReturnType<typeof resolvePromptParts>> | null;
             readonly appContext?:
               | {
-                  readonly entries: ReadonlyArray<AcpAppContextEntry>;
+                  readonly entries: ReadonlyArray<PromptDelivery.AcpAppContextEntry>;
                   readonly offered: ReadonlyMap<string, string> | undefined;
                   readonly before: ReadonlyMap<string, string> | undefined;
                   readonly compactionMarker: symbol | undefined;
@@ -10594,30 +10595,44 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   if (sessionEpoch !== promptSessionEpoch) return;
                   // Grok cancels locally, refusals discard the prompt, and errors need a retry.
                   // Native compaction sends no prompt, and the compacted session needs the notes.
+                  const outcome =
+                    !context.finalized &&
+                    !followsAgentWorkState &&
+                    !superseded() &&
+                    settle.checkPromptOutcome !== undefined &&
+                    !context.interrupted &&
+                    result.stopReason !== "error" &&
+                    result.stopReason !== "cancelled"
+                      ? yield* settle.checkPromptOutcome(result)
+                      : undefined;
+                  const hiddenFailure = outcome === "completed" ? undefined : outcome;
                   if (settle.compactSession !== undefined) {
                     yield* markSessionCompacted(context.nativeThreadId);
                   } else if (
+                    hiddenFailure === undefined &&
                     result.stopReason !== "cancelled" &&
                     result.stopReason !== "refusal" &&
                     result.stopReason !== "error"
                   ) {
                     const promptParts = settle.promptParts;
-                    yield* Ref.update(promptInstructionStates, (current) => {
-                      if (promptParts?.instructionState === undefined) return current;
-                      const updated = new Map(current);
-                      updated.set(context.nativeThreadId, promptParts.instructionState);
-                      return updated;
-                    });
-                    yield* Ref.update(promptRuntimeInstructions, (current) => {
-                      if (promptParts?.runtimeInstructions === undefined) return current;
-                      const updated = new Map(current);
-                      updated.set(context.nativeThreadId, promptParts.runtimeInstructions);
-                      return updated;
-                    });
                     if (
                       !context.interrupted &&
                       !(context.finalized && context.finalizedStatus !== "completed")
                     ) {
+                      if (
+                        promptParts !== null &&
+                        (yield* Ref.get(compactionMarkers)).get(context.nativeThreadId) ===
+                          promptParts.compactionMarker
+                      ) {
+                        const nextDelivered = yield* Ref.modify(deliveredPromptContext, (current) =>
+                          PromptDelivery.commitSessionPromptState(
+                            current,
+                            context.nativeThreadId,
+                            promptParts,
+                          ),
+                        );
+                        yield* persistDeliveredPromptContext(context, nextDelivered);
+                      }
                       if (settle.appContext !== undefined) {
                         yield* commitAcpAppContext({
                           context,
@@ -10626,34 +10641,20 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                           sequence: settle.appContext.sequence,
                         });
                       }
+                      yield* Ref.update(compactionMarkers, (current) =>
+                        PromptDelivery.clearMatchingCompactionMarker(
+                          current,
+                          context.nativeThreadId,
+                          promptParts,
+                        ),
+                      );
                     } else {
                       rollbackOfferedAppContext();
                     }
-                    yield* Ref.update(compactionMarkers, (current) => {
-                      if (promptParts?.instructionState === undefined) return current;
-                      const observedMarker = promptParts.compactionMarker;
-                      if (
-                        observedMarker === undefined ||
-                        current.get(context.nativeThreadId) !== observedMarker
-                      )
-                        return current;
-                      const updated = new Map(current);
-                      updated.delete(context.nativeThreadId);
-                      return updated;
-                    });
                   } else {
                     rollbackOfferedAppContext();
                   }
                   if (context.finalized || followsAgentWorkState || superseded()) return;
-                  // ACP v2 reports a failed prompt through its idle stop reason, not an RPC error.
-                  const outcome =
-                    settle.checkPromptOutcome === undefined ||
-                    context.interrupted ||
-                    result.stopReason === "error" ||
-                    result.stopReason === "cancelled"
-                      ? undefined
-                      : yield* settle.checkPromptOutcome(result);
-                  const hiddenFailure = outcome === "completed" ? undefined : outcome;
                   const resumeWith = hiddenFailure?.resumeWith;
                   if (
                     hiddenFailure !== undefined &&
@@ -10967,16 +10968,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             const rememberedContextUsage = (yield* Ref.get(contextUsageBySessionId)).get(
               requestedSessionId,
             );
-            const rememberedNativeMetadata = (yield* Ref.get(nativeMetadataBySessionId)).get(
-              requestedSessionId,
+            const initialNativeMetadata = PromptDelivery.resolveInitialNativeMetadata(
+              (yield* Ref.get(nativeMetadataBySessionId)).get(requestedSessionId),
+              turnInput.providerThread.nativeMetadata,
+              (yield* Ref.get(compactionMarkers)).has(requestedSessionId),
             );
-            const initialNativeMetadata =
-              rememberedNativeMetadata === undefined
-                ? (turnInput.providerThread.nativeMetadata ?? null)
-                : {
-                    ...turnInput.providerThread.nativeMetadata,
-                    ...rememberedNativeMetadata,
-                  };
             if (initialNativeMetadata !== null) {
               yield* Ref.update(nativeMetadataBySessionId, (current) =>
                 new Map(current).set(requestedSessionId, initialNativeMetadata),
@@ -10999,8 +10995,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 promptParts.appContextEntries.length > 0 &&
                 (yield* Ref.get(compactionMarkers)).get(requestedSessionId) ===
                   promptParts.compactionMarker
-                  ? mergeAcpAppContext(
-                      (yield* Ref.get(deliveredAppContext)).get(requestedSessionId),
+                  ? PromptDelivery.mergeAcpAppContext(
+                      (yield* Ref.get(deliveredPromptContext)).get(requestedSessionId),
                       promptParts.appContextEntries,
                     )
                   : undefined,
@@ -11327,8 +11323,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   );
                   const seenAppContext =
                     context.appContextOffered ??
-                    (yield* Ref.get(deliveredAppContext)).get(context.nativeThreadId);
-                  const appContextEntries = unsentAcpAppContext(
+                    (yield* Ref.get(deliveredPromptContext)).get(context.nativeThreadId);
+                  const appContextEntries = PromptDelivery.unsentAcpAppContext(
                     turnInput.appContext,
                     seenAppContext,
                     isNativeSlashCommand,
@@ -11337,7 +11333,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   const appContextOffered =
                     appContextEntries.length === 0
                       ? undefined
-                      : mergeAcpAppContext(seenAppContext, appContextEntries);
+                      : PromptDelivery.mergeAcpAppContext(seenAppContext, appContextEntries);
                   const steerAppContext =
                     appContextOffered === undefined
                       ? undefined
@@ -11352,10 +11348,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     context.appContextOffered = appContextOffered;
                   }
                   const steerPrompt: Array<EffectAcpSchema.ContentBlock> = [
-                    ...appContextEntries.map((entry) => ({
-                      type: "text" as const,
-                      text: formatAcpAppContextEntry(entry),
-                    })),
+                    ...PromptDelivery.toAcpAppContextBlocks(appContextEntries),
                     { type: "text", text },
                     ...attachmentBlocks,
                   ];
@@ -11759,8 +11752,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               );
               const seenAppContext =
                 context.appContextOffered ??
-                (yield* Ref.get(deliveredAppContext)).get(context.nativeThreadId);
-              const appContextEntries = unsentAcpAppContext(
+                (yield* Ref.get(deliveredPromptContext)).get(context.nativeThreadId);
+              const appContextEntries = PromptDelivery.unsentAcpAppContext(
                 turnInput.appContext,
                 seenAppContext,
                 isNativeSlashCommand,
@@ -11769,8 +11762,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 appContextEntries.length === 0
                   ? text
                   : text.length > 0
-                    ? `${appContextEntries.map(formatAcpAppContextEntry).join("\n")}\n\n${text}`
-                    : appContextEntries.map(formatAcpAppContextEntry).join("\n");
+                    ? `${appContextEntries.map(PromptDelivery.formatAcpAppContextEntry).join("\n")}\n\n${text}`
+                    : appContextEntries.map(PromptDelivery.formatAcpAppContextEntry).join("\n");
               const appContextSequence =
                 appContextEntries.length === 0 ? 0 : ++context.appContextSequence;
               const steerId = yield* steering.send(
@@ -11805,9 +11798,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 !context.interrupted &&
                 (yield* Ref.get(compactionMarkers)).get(context.nativeThreadId) === compactionMarker
               ) {
-                context.appContextOffered = mergeAcpAppContext(
+                context.appContextOffered = PromptDelivery.mergeAcpAppContext(
                   context.appContextOffered ??
-                    (yield* Ref.get(deliveredAppContext)).get(context.nativeThreadId),
+                    (yield* Ref.get(deliveredPromptContext)).get(context.nativeThreadId),
                   appContextEntries,
                 );
                 yield* commitAcpAppContext({
@@ -12350,7 +12343,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       },
                       nativeConversationHeadRef: null,
                       nativeMetadata: {
-                        ...rollbackInput.providerThread.nativeMetadata,
+                        ...PromptDelivery.clearAcpDeliveredPromptContext(
+                          rollbackInput.providerThread.nativeMetadata,
+                        ),
                         itemIdentityVersion: 2 as const,
                       },
                       status: "idle" as const,
