@@ -238,13 +238,19 @@ export interface ProviderUpdateRun {
   >;
 }
 
+export type ProviderUpdateRunOutcome =
+  | { readonly status: "interrupted" }
+  | {
+      readonly status: "updated";
+      readonly driver: ProviderDriverKind;
+      readonly message: string | null;
+    }
+  | { readonly status: "failed"; readonly line: string };
+
 export function getProviderUpdateRunOutcome(
   run: ProviderUpdateRun,
   resolve: MessageResolver = m,
-):
-  | { readonly status: "interrupted" }
-  | { readonly status: "updated"; readonly message: string | null }
-  | { readonly status: "failed"; readonly line: string } {
+): ProviderUpdateRunOutcome {
   if (isAtomCommandInterrupted(run.result)) return { status: "interrupted" };
   const label = `${run.machineLabel} · ${PROVIDER_DISPLAY_NAMES[run.driver] ?? run.driver}`;
   if (run.result._tag === "Failure") {
@@ -260,11 +266,21 @@ export function getProviderUpdateRunOutcome(
   const updateState = provider?.updateState;
   const restartNotice = provider ? getProviderRestartNotice(provider) : null;
   return updateState?.status === "succeeded"
-    ? { status: "updated", message: restartNotice ? `${label}: ${restartNotice}` : null }
+    ? {
+        status: "updated",
+        driver: run.driver,
+        message: restartNotice ? `${label}: ${restartNotice}` : null,
+      }
     : {
         status: "failed",
         line: `${label}: ${updateState?.message ?? resolve(msg("Provider update did not finish."))}`,
       };
+}
+
+export function countUpdatedProviders(outcomes: ReadonlyArray<ProviderUpdateRunOutcome>) {
+  return new Set(
+    outcomes.flatMap((outcome) => (outcome.status === "updated" ? [outcome.driver] : [])),
+  ).size;
 }
 
 export function getProviderUpdateRunToastView(
@@ -292,19 +308,19 @@ export function getProviderUpdateRunToastView(
     ),
   ];
   if (failureLines.length === 0) {
+    const count = countUpdatedProviders(settled);
     return {
       type: "success",
       title:
-        settled.length === 1
+        count === 1
           ? resolve(msg("Provider updated"))
           : resolve(
               msg(
                 "{count, plural, one {{count} providers updated} other {{count} providers updated}}",
-                { count: settled.length },
+                { count },
               ),
             ),
-      description:
-        successMessages.join("\n") || getProviderUpdatedDescription(settled.length, resolve),
+      description: successMessages.join("\n") || getProviderUpdatedDescription(count, resolve),
     };
   }
   return {

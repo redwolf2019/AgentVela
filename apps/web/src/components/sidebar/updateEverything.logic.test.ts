@@ -1,4 +1,8 @@
-import { EnvironmentId, type ServerSelfUpdateCapability } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  type ServerSelfUpdateCapability,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -254,7 +258,9 @@ describe("runUpdateEverything", () => {
 describe("describeUpdateEverything", () => {
   it("gives each machine one row with its AgentVela and provider updates", () => {
     const id = EnvironmentId.make;
-    const { rows } = describeUpdateEverything({
+    const codex = { driver: ProviderDriverKind.make("codex") };
+    const claude = { driver: ProviderDriverKind.make("claudeAgent") };
+    const { providerCount, rows } = describeUpdateEverything({
       localVersion: "1.1.0",
       localMachines: [
         { environmentId: id("local"), label: "Mainbook" },
@@ -269,9 +275,9 @@ describe("describeUpdateEverything", () => {
         },
       ],
       providerMachines: [
-        { environmentId: id("npm"), label: "bb-1", providers: ["Codex", "Claude"] },
-        { environmentId: id("local"), label: "Mainbook", providers: ["Codex"] },
-        { environmentId: id("manual"), label: "alvin", providers: ["Claude"] },
+        { environmentId: id("npm"), label: "bb-1", candidates: [codex, claude] },
+        { environmentId: id("local"), label: "Mainbook", candidates: [codex] },
+        { environmentId: id("manual"), label: "alvin", candidates: [claude] },
       ],
       skipped: [
         { environmentId: id("manual"), label: "alvin", reason: "needs a manual update" },
@@ -279,6 +285,7 @@ describe("describeUpdateEverything", () => {
       ],
     });
 
+    expect(providerCount).toBe(2);
     expect(
       rows.map(({ label, app, skipped, providers }) => [label, app, skipped, providers]),
     ).toEqual([
