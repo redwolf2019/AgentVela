@@ -97,6 +97,7 @@ import {
 } from "@t3tools/shared/threadLinks";
 import { resolveHostedAppUrl } from "../cloud/publicConfig";
 import { PROMPT_LINK_MAX_PROMPT_LENGTH } from "@t3tools/shared/promptLinks";
+import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import {
   parseComposerContextHref,
   collectComposerContextReferences,
@@ -3529,6 +3530,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (parseMessageThreadLink(href)) {
       const target = resolveLinkedThread(href);
       if (target) openThreadLink(target);
+      return;
+    }
+    const workflowRun = parseWorkflowRunHref(href);
+    if (workflowRun) {
+      navigation.navigate("WorkflowRun", workflowRun);
       return;
     }
     const media = resolveMarkdownMediaPreview(href, {
