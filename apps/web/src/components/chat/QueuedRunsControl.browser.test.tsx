@@ -106,6 +106,7 @@ function setup() {
 }
 
 const baseProps = {
+  canOperateThread: true,
   environmentId: "environment:test" as never,
   optimisticMessages: [],
   threadId: "thread:test" as never,
@@ -362,7 +363,6 @@ it("does not re-render while assistant text streams into the thread", async () =
   state.workflow = {
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
-    canReorder: true,
     queuedRuns: [
       {
         run: { id: "run:queued", userMessageId: "message:queued" },
@@ -516,6 +516,33 @@ it("shares the hover tooltip between Remove and Edit and keeps it when Edit is d
   await act(() => vi.advanceTimersByTime(1));
   expect(page.getByText("Edit in the composer").element()).toBeVisible();
   expect(page.getByText("Remove from queue").query()).toBeNull();
+});
+
+it("reorders queued messages only when the user can operate the thread", async () => {
+  setup();
+  const firstRunId = RunId.make("run:queued-1");
+  const secondRunId = RunId.make("run:queued-2");
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: firstRunId, userMessageId: "message:queued-1" },
+        text: "First",
+        attachments: [],
+      },
+      {
+        run: { id: secondRunId, userMessageId: "message:queued-2" },
+        text: "Second",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderQueue({ editingRunId: secondRunId });
+  const moveDown = page.getByRole("button", { name: "Move down" });
+  await expect.element(moveDown).toBeEnabled();
+  await screen.rerender(<QueuedRunsControl {...baseProps} canOperateThread={false} />);
+  await expect.element(moveDown).not.toBeInTheDocument();
 });
 
 it("shows a queued code fragment with its first line's indentation", async () => {

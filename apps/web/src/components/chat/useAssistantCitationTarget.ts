@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isInSideChatPane } from "../../lib/sideChatPane";
 import type { AssistantCitationRequest, AssistantCitationTarget } from "./AssistantCitationSource";
 import type { CitationPhase } from "./citationProcedure";
 
@@ -81,17 +82,27 @@ export function useAssistantCitationTarget({
       // User navigation stops a pending citation scroll; Escape dismisses it outright.
       const dismiss = (onlyPending: boolean) => {
         const activation = activationRef.current;
-        if (activation.dismissed || (onlyPending && (activation.scrolled || done))) return;
+        if (activation.dismissed || (onlyPending && (activation.scrolled || done))) return false;
         activation.dismissed = true;
         activation.cancelScroll?.();
         if (!activation.scrolled && !done) onManualNavigation();
         done = true;
         setSettlement({ target, dismissed: true });
+        return true;
       };
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") {
-          dismiss(false);
+          // Find in Thread closes on window bubble after this document listener.
+          if (!event.defaultPrevented) {
+            const inSideChat = isInSideChatPane(event.target);
+            const findBars = document.querySelectorAll("[data-thread-find-bar]");
+            if (Array.from(findBars).some((bar) => isInSideChatPane(bar) === inSideChat)) return;
+          }
+          const bareEscape = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+          if (dismiss(false) && bareEscape) {
+            event.preventDefault();
+          }
         } else if (
           CITATION_SCROLL_KEYS.has(event.key) &&
           event.target instanceof Node &&
@@ -129,17 +140,22 @@ export function useAssistantCitationTarget({
     activatedRef.current = current;
     current?.activate();
   }, [current]);
+  const settled = current !== null && settlement?.target === current.target ? settlement : null;
+  const phaseFailed = phase?._tag === "failed";
+  const canDismiss = !phaseFailed && settled?.dismissed !== true;
   // Escape and pointerdown dismiss before the viewport mounts; the viewport
   // listeners join once it exists.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document and viewport listeners that dismiss the pending citation scroll
-  useEffect(() => current?.attachDismissal(viewport), [current, viewport]);
+  useEffect(
+    () => (canDismiss ? current?.attachDismissal(viewport) : undefined),
+    [canDismiss, current, viewport],
+  );
 
-  const settled = current !== null && settlement?.target === current.target ? settlement : null;
   const target =
     current !== null && phase?._tag === "ready" && listLoaded && settled?.dismissed !== true
       ? current.target
       : null;
-  const positioning = current !== null && phase?._tag !== "failed" && settled === null;
+  const positioning = current !== null && !phaseFailed && settled === null;
 
   return {
     target,
