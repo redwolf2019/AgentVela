@@ -22,6 +22,7 @@ import { shouldRestoreNativeSearch } from "./workspace-tabs-state";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
+import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
 
 const SEARCH_LABELS = {
   threads: msg("Search threads"),
@@ -52,6 +53,7 @@ export function WorkspaceToolbar(props: {
   const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const searchRef = useRef<SearchBarCommands>(null);
+  const openPullRequestReference = useOpenPullRequestReference();
   const settingsMenu = useSettingsEnvironmentMenu();
   // The Settings list takes the selected tab's place, so search follows it.
   const selectedTab = workspace.settingsOpen ? "settings" : workspace.state.selectedTab;
@@ -193,7 +195,13 @@ export function WorkspaceToolbar(props: {
                   cancelButtonHidden: foldedSearch,
                   onFocus: searchFocused,
                   onBlur: () => workspace.dispatch({ type: "expand", tab: selectedTab }),
-                  onSearchButtonPress: () => searchRef.current?.blur(),
+                  onSearchButtonPress: () => {
+                    if (selectedTab === "pullRequests" && openPullRequestReference(tab.query)) {
+                      workspace.dispatch({ type: "query", query: "", tab: selectedTab });
+                      searchRef.current?.setText("");
+                    }
+                    searchRef.current?.blur();
+                  },
                   onChangeText: ({ nativeEvent }) =>
                     workspace.dispatch({
                       type: "query",
