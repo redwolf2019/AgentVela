@@ -231,6 +231,7 @@ export interface TriageContextInput {
     readonly terminalLogsDir: string;
     readonly providerStatusCacheDir: string;
     readonly secretsDir: string;
+    readonly providersDir: string;
     readonly sourceCacheDir: string;
   };
 }
@@ -316,6 +317,7 @@ ${input.entry.kind === "app" ? IN_APP_SECTION : ""}${input.sourceClone === undef
 - Terminal logs: ${input.paths.terminalLogsDir}
 - Provider status cache: ${input.paths.providerStatusCacheDir}
 - Secrets dir (NEVER read this): ${input.paths.secretsDir}
+- Provider credentials dir (NEVER read this): ${input.paths.providersDir}
 - Source cache dir (clone the repo here): ${input.paths.sourceCacheDir}
 `;
 };

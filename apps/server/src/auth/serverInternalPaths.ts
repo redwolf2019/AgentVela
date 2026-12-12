@@ -19,8 +19,10 @@ export const makeIsServerInternalPath = Effect.gen(function* () {
       [realPath(filePath), realPath(config.stateDir), realPath(config.secretsDir)],
       { concurrency: "unbounded" },
     );
+    const providersDir = yield* realPath(path.join(stateDir, "providers"));
     return (
       isWithinRoot(path, file, secretsDir) ||
+      isWithinRoot(path, file, providersDir) ||
       (path.dirname(file) === stateDir && path.basename(file).includes(".sqlite")) ||
       // macOS does not resolve `/dev/fd/N` to the open file's path.
       isWithinRoot(path, file, "/dev/fd")

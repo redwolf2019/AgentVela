@@ -678,7 +678,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
                         {
                           name: LOGIN_CODE_FIELD,
                           label: "Code from the Antigravity page",
-                          secret: false,
+                          secret: true,
                         },
                       ],
                     }

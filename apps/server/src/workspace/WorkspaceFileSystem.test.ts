@@ -386,11 +386,21 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         const config = yield* ServerConfig.ServerConfig;
         const path = yield* Path.Path;
         const cwd = yield* makeTempDir;
+        const providerTokenDir = path.join(
+          config.stateDir,
+          "providers",
+          "antigravity",
+          "instance-hash",
+          "antigravity-acp",
+        );
+        const providerTokenPath = path.join(providerTokenDir, "antigravity-oauth-token");
         yield* writeTextFile(config.secretsDir, "example.bin", "example\n");
+        yield* writeTextFile(providerTokenDir, "antigravity-oauth-token", "token\n");
         yield* writeTextFile(config.stateDir, "statev2.sqlite", "example\n");
 
         for (const input of [
           { cwd, relativePath: path.join(config.secretsDir, "example.bin") },
+          { cwd, relativePath: providerTokenPath },
           { cwd: config.stateDir, relativePath: "statev2.sqlite" },
         ]) {
           const error = yield* workspaceFileSystem.readFile(input).pipe(Effect.flip);
@@ -399,11 +409,12 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         const metadata = yield* workspaceFileSystem.getMetadata({
           paths: [
             path.join(config.secretsDir, "example.bin"),
+            providerTokenPath,
             path.join(config.stateDir, "statev2.sqlite"),
             config.stateDir,
           ],
         });
-        expect(metadata.entries).toEqual([null, null, { kind: "directory" }]);
+        expect(metadata.entries).toEqual([null, null, null, { kind: "directory" }]);
       }),
     );
 

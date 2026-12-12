@@ -38,6 +38,10 @@ it("context file labels the CLI version as the CLI's, not the user's build", () 
   assert.notInclude(context, "Release tag");
   assert.include(context, "- Triage CLI version: 0.0.42 (");
   assert.include(context, "version 0.0.43-nightly.20260923.2173");
+  assert.include(
+    context,
+    "- Provider credentials dir (NEVER read this): /home/u/.t3/userdata/providers",
+  );
   assert.notInclude(context, "runs inside T3 Code");
 });
 
@@ -77,6 +81,7 @@ const contextInput = {
     terminalLogsDir: "/home/u/.t3/userdata/logs/terminals",
     providerStatusCacheDir: "/home/u/.t3/caches",
     secretsDir: "/home/u/.t3/userdata/secrets",
+    providersDir: "/home/u/.t3/userdata/providers",
     sourceCacheDir: "/home/u/.t3/source",
   },
 } satisfies Omit<TriageContextInput, "entry" | "server">;

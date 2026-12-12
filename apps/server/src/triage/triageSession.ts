@@ -87,6 +87,7 @@ export const writeTriageSession = Effect.fn("triage.writeTriageSession")(functio
         terminalLogsDir: paths.terminalLogsDir,
         providerStatusCacheDir: paths.providerStatusCacheDir,
         secretsDir: paths.secretsDir,
+        providersDir: path.join(paths.stateDir, "providers"),
         sourceCacheDir: triageSourceCacheDir(input.baseDir, path),
       },
     }),

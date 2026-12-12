@@ -198,6 +198,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       const waiting = yield* phase(harness.auth, "waiting");
       assert.equal(waiting.authorizationUrl, loginUrl);
       assert.equal(waiting.interaction?.type, "credentials");
+      assert.isTrue(
+        waiting.interaction?.type === "credentials" && waiting.interaction.fields[0]?.secret,
+      );
       const respond = (code: string) =>
         harness.auth.controller.respond!(owner, {
           instanceId,

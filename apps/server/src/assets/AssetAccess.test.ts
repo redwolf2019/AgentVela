@@ -870,16 +870,30 @@ describe("AssetAccess", () => {
       const path = yield* Path.Path;
       const config = yield* ServerConfig.ServerConfig;
       const stateFile = path.join(config.secretsDir, "example.bin");
+      const providerTokenDir = path.join(
+        config.stateDir,
+        "providers",
+        "antigravity",
+        "instance-hash",
+        "antigravity-acp",
+      );
+      const providerTokenFile = path.join(providerTokenDir, "antigravity-oauth-token");
       yield* fs.makeDirectory(config.secretsDir, { recursive: true });
+      yield* fs.makeDirectory(providerTokenDir, { recursive: true });
       yield* fs.writeFile(stateFile, new Uint8Array(32).fill(7));
+      yield* fs.writeFile(providerTokenFile, new Uint8Array(32).fill(9));
       yield* fs.writeFileString(config.dbPath, "SQLite format 3");
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-state-" });
       const alias = path.join(root, "alias");
+      const providerAlias = path.join(root, "provider-alias");
       yield* fs.symlink(stateFile, alias);
+      yield* fs.symlink(providerTokenFile, providerAlias);
       const threadId = ThreadId.make("thread-1");
       for (const resource of [
         { _tag: "media-file", threadId, path: stateFile, disposition: "attachment" },
         { _tag: "media-file", threadId, path: alias, disposition: "attachment" },
+        { _tag: "media-file", threadId, path: providerTokenFile, disposition: "attachment" },
+        { _tag: "media-file", threadId, path: providerAlias, disposition: "attachment" },
         {
           _tag: "media-file",
           threadId,
