@@ -118,6 +118,8 @@ describe("electron development launcher", () => {
   });
 });
 
+import { devAppPattern } from "./dev-app-cleanup.ts";
+
 // Supply inert imports so the real startup runs without launching Electron or signalling processes.
 async function runDevElectronStartup({
   desktopDir = "/repo/apps/desktop",
@@ -138,6 +140,11 @@ async function runDevElectronStartup({
       NodeOS: { platform: () => "linux" },
       NodePath,
       desktopDir,
+      DevAppCleanup: {
+        runDevAppCleanup: async () => [],
+        findDevApps: () => undefined,
+        terminateDevApps: () => undefined,
+      },
       resolveDevProtocolClient: () => null,
       resolveElectronLaunchCommand: (args) => ({ electronPath: "electron", args }),
       waitForResources: async () => undefined,
@@ -152,18 +159,6 @@ async function runDevElectronStartup({
       ...context,
     },
   );
-}
-
-async function startupCleanupPattern(desktopDir) {
-  let pattern;
-  await runDevElectronStartup({
-    desktopDir,
-    spawnSync: (command, args) => {
-      if (command === "pkill" && args.includes("-f")) pattern = args.at(-1);
-    },
-  });
-  assert.isString(pattern);
-  return pattern;
 }
 
 function makeFakeClock() {
@@ -257,7 +252,7 @@ it
     "/tmp/t3-feature.one/apps/desktop",
     "/tmp/t3-feature.one [two](three)+?^${four}|back\\slash*/apps/desktop",
   ])("dev cleanup matches only the literal root argument: %s", async (desktopDir) => {
-  const pattern = await startupCleanupPattern(desktopDir);
+  const pattern = devAppPattern(desktopDir);
   const flag = `--t3code-dev-root=${desktopDir}`;
   const argvCases = [
     [flag],
