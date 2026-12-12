@@ -34,6 +34,22 @@ import type * as AntigravityInstallation from "./AntigravityInstallation.ts";
 export { parseAntigravityUsageOutput };
 
 const MIN_ANTIGRAVITY_USAGE_VERSION = "1.1.11";
+const MIN_ANTIGRAVITY_USAGE_SUBCOMMAND_VERSION = "1.5.22";
+
+function antigravityUsageCliArgs(version: string): ReadonlyArray<string> {
+  return compareSemverVersions(version, MIN_ANTIGRAVITY_USAGE_SUBCOMMAND_VERSION) >= 0
+    ? ["usage", "--json"]
+    : [
+        "-p",
+        "/usage",
+        "--output-format",
+        "json",
+        "--print-timeout",
+        "20s",
+        "--settings",
+        '{"disableSlashCommands":false}',
+      ];
+}
 
 const VERSION_CHECK_TIMEOUT_MS = 5_000;
 const USAGE_COMMAND_TIMEOUT_MS = 25_000;
@@ -239,6 +255,7 @@ function buildUsageEnv(
 
 const spawnAntigravityUsageCli = Effect.fn("antigravityUsage.spawnCli")(function* (input: {
   readonly executablePath: string;
+  readonly args: ReadonlyArray<string>;
   readonly tempHome: string;
   readonly usageEnv: NodeJS.ProcessEnv;
 }) {
@@ -247,27 +264,14 @@ const spawnAntigravityUsageCli = Effect.fn("antigravityUsage.spawnCli")(function
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const child = yield* spawner.spawn(
-        ChildProcess.make(
-          input.executablePath,
-          [
-            "-p",
-            "/usage",
-            "--output-format",
-            "json",
-            "--print-timeout",
-            "20s",
-            "--settings",
-            '{"disableSlashCommands":false}',
-          ],
-          {
-            cwd: input.tempHome,
-            env: input.usageEnv,
-            extendEnv: false,
-            shell: false,
-            stdin: "ignore",
-            forceKillAfter: "1 second",
-          },
-        ),
+        ChildProcess.make(input.executablePath, [...input.args], {
+          cwd: input.tempHome,
+          env: input.usageEnv,
+          extendEnv: false,
+          shell: false,
+          stdin: "ignore",
+          forceKillAfter: "1 second",
+        }),
       );
       const collect = Effect.all(
         [
@@ -377,6 +381,7 @@ const runAntigravityUsageCli = Effect.fn("antigravityUsage.runCli")(function* (
   }
   const commandOutcome = yield* spawnAntigravityUsageCli({
     executablePath: executable.executablePath,
+    args: antigravityUsageCliArgs(version),
     tempHome: isolated.tempHome,
     usageEnv,
   });
@@ -384,9 +389,10 @@ const runAntigravityUsageCli = Effect.fn("antigravityUsage.runCli")(function* (
 });
 
 /**
- * Executes `agy -p /usage --output-format json` in an isolated `$HOME` linked to the instance's
- * profile directory. Pre-checks auth mode, CLI version >= 1.1.11, and personal token presence so
- * `/usage` can never fall back to a model prompt or block on an interactive login prompt.
+ * Executes `agy usage --json` (CLI >= 1.5.22) or `agy -p /usage --output-format json` in an
+ * isolated `$HOME` linked to the instance's profile directory. Pre-checks auth mode, CLI version
+ * >= 1.1.11, and personal token presence so `/usage` cannot fall back to a model prompt or block
+ * on an interactive login prompt.
  */
 export const queryAntigravitySubscriptionUsage = Effect.fn("queryAntigravitySubscriptionUsage")(
   function* (

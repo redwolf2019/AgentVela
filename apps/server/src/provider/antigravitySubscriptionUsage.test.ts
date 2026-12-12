@@ -497,4 +497,51 @@ it.layer(NodeServices.layer)("antigravitySubscriptionUsage", (it) => {
         }),
       ),
   );
+
+  it.effect.each([
+    {
+      version: "1.5.22",
+      expectedArgs: ["usage", "--json"],
+    },
+    {
+      version: "1.5.29",
+      expectedArgs: ["usage", "--json"],
+    },
+    {
+      version: "1.5.21",
+      expectedArgs: [
+        "-p",
+        "/usage",
+        "--output-format",
+        "json",
+        "--print-timeout",
+        "20s",
+        "--settings",
+        '{"disableSlashCommands":false}',
+      ],
+    },
+  ])("invokes the right usage CLI args for Antigravity $version", ({ version, expectedArgs }) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const profileDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-usage-args-" });
+        yield* writeAcpProfileFile(profileDir, "acp_token.json", "{}");
+        let capturedArgs: ReadonlyArray<unknown> | undefined;
+
+        const spawner = makeAntigravityUsageSpawner((command) => {
+          capturedArgs = command.args;
+          return Effect.succeed(makeExitedHandle({ stdoutText: sampleUsageStdout }));
+        });
+
+        const usage = yield* runTestUsageQuery({
+          profileDirectory: profileDir,
+          installation: fakeInstallationWith(version),
+          spawner,
+        });
+
+        assert.isUndefined(usage.unavailable);
+        assert.deepStrictEqual(capturedArgs, expectedArgs);
+      }),
+    ),
+  );
 });
