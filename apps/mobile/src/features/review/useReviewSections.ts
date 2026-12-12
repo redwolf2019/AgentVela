@@ -1,13 +1,15 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
 import { msg, useMessages } from "gt-react-native";
 
 import { deriveThreadCheckpointSummaries } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { EnvironmentId, ReviewDiffPreviewSource, ThreadId } from "@t3tools/contracts";
 
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useCheckpointDiff } from "../../state/queries";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { lastReviewGitSectionsAtom, reviewEnvironment } from "../../state/review";
@@ -21,6 +23,7 @@ import {
   getReadyReviewCheckpoints,
   getReviewSectionIdForCheckpoint,
   resolveReviewSelectedSectionId,
+  reviewDefaultSectionFor,
   reviewTurnDiffsBySectionId,
   type ReviewGitSectionKind,
   type ReviewSectionItem,
@@ -45,6 +48,11 @@ export function useReviewSections(input: {
   const { environmentId, reviewCache, threadId } = input;
   const messages = useMessages();
   const enabled = input.enabled ?? true;
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const defaultSection = AsyncResult.isSuccess(preferences)
+    ? preferences.value.reviewDefaultSection
+    : undefined;
   const fileAccessSession = useEnvironmentQuery(
     environmentId === undefined ? null : environmentSession.sessionStateAtom(environmentId),
   );
@@ -118,6 +126,7 @@ export function useReviewSections(input: {
   const selectedSectionId = resolveReviewSelectedSectionId(
     cachedSections,
     reviewCache.selectedSectionId,
+    defaultSection,
   );
 
   const selectedCheckpoint =
@@ -194,6 +203,10 @@ export function useReviewSections(input: {
   const selectSection = (sectionId: string) => {
     if (reviewCache.threadKey) {
       setReviewSelectedSectionId(reviewCache.threadKey, sectionId);
+    }
+    const reviewDefaultSection = reviewDefaultSectionFor(cachedSections, sectionId);
+    if (reviewDefaultSection !== null && reviewDefaultSection !== defaultSection) {
+      void savePreferences({ reviewDefaultSection });
     }
   };
 
