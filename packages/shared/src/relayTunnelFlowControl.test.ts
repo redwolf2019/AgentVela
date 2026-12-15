@@ -3,17 +3,14 @@ import {
   type TunnelNegotiatedCapabilities,
 } from "@t3tools/contracts/agentVelaRelay";
 import { expect, it } from "@effect/vitest";
-import {
-  createTunnelCreditWindow,
-  type RelayTunnelFrame,
-} from "@t3tools/shared/relayTunnelProtocol";
 
 import {
-  type LocalFlowControlHost,
-  type LocalStreamFlowState,
-  LocalStreamAbortedError,
-  sendLocalDataChunked,
-} from "./tunnelFlowControl.ts";
+  sendTunnelData,
+  TunnelSendError,
+  type TunnelSendHost,
+  type TunnelSendStream,
+} from "./relayTunnelFlowControl.ts";
+import { createTunnelCreditWindow, type RelayTunnelFrame } from "./relayTunnelProtocol.ts";
 
 const negotiated: TunnelNegotiatedCapabilities = {
   protocolVersion: 1,
@@ -33,7 +30,7 @@ function makeTunnel() {
   let active = true;
   let activeChecks = 0;
   let waiterAdded: (() => void) | undefined;
-  const host: LocalFlowControlHost = {
+  const host: TunnelSendHost = {
     negotiated,
     isStreamActive: () => active && ++activeChecks < SPIN_GUARD_CHECKS,
     sendFrame: (frame) => frames.push(frame),
@@ -54,7 +51,7 @@ function makeTunnel() {
       new Promise<void>((resolve) => {
         waiterAdded = resolve;
       }),
-    grantCredit: (stream: LocalStreamFlowState, bytes: number) => {
+    grantCredit: (stream: TunnelSendStream, bytes: number) => {
       stream.sendWindow = {
         ...stream.sendWindow,
         sendAvailableBytes: stream.sendWindow.sendAvailableBytes + bytes,
@@ -68,21 +65,16 @@ function makeTunnel() {
   };
 }
 
-function wsStream(sendAvailableBytes: number): LocalStreamFlowState {
+function wsStream(sendAvailableBytes: number): TunnelSendStream {
   const window = createTunnelCreditWindow(negotiated.initialStreamWindowBytes);
-  return {
-    streamId: 1,
-    kind: "ws",
-    sendWindow: { ...window, sendAvailableBytes },
-    recvWindow: window,
-  };
+  return { streamId: 1, kind: "ws", sendWindow: { ...window, sendAvailableBytes } };
 }
 
 it("parks a WebSocket frame larger than the remaining send window until enough credit arrives", async () => {
   const tunnel = makeTunnel();
   const stream = wsStream(100);
 
-  const sent = sendLocalDataChunked(tunnel.host, stream, new Uint8Array(500), false, true);
+  const sent = sendTunnelData(tunnel.host, stream, new Uint8Array(500), false, true);
 
   expect(tunnel.waiters.size).toBe(1);
 
@@ -103,14 +95,14 @@ it("rejects a parked WebSocket frame when the session closes", async () => {
   const tunnel = makeTunnel();
   const stream = wsStream(100);
 
-  const sent = sendLocalDataChunked(tunnel.host, stream, new Uint8Array(500), false, false);
+  const sent = sendTunnelData(tunnel.host, stream, new Uint8Array(500), false, false);
   tunnel.closeSession();
 
   const error = await sent.then(
     () => undefined,
     (cause: unknown) => cause,
   );
-  expect(error).toBeInstanceOf(LocalStreamAbortedError);
+  expect(error).toBeInstanceOf(TunnelSendError);
   expect(error).toMatchObject({ code: "offline" });
   expect(tunnel.frames).toEqual([]);
 });

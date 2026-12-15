@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Tunnel codec compresses frames via node:zlib and accepts ws RawData buffers.
+// @effect-diagnostics nodeBuiltinImport:off -- Tunnel codec inflates frames via node:zlib and accepts ws RawData buffers.
 import * as NodeZlib from "node:zlib";
 
 import type {
@@ -89,23 +89,6 @@ export function encodeFrameSync(frame: RelayTunnelFrame, maxFrameBytes: number):
 
 export function decodeFrameSync(bytes: Uint8Array, maxFrameBytes: number): RelayTunnelFrame {
   return Effect.runSync(decodeRelayTunnelFrame(bytes, { maxFrameBytes }));
-}
-
-export function compressDataIfSmaller(
-  payload: Uint8Array,
-  compressionEnabled: boolean,
-): { readonly bytes: Uint8Array; readonly compressed: boolean } {
-  if (!compressionEnabled || payload.byteLength < 512) {
-    return { bytes: payload, compressed: false };
-  }
-  const deflated = NodeZlib.deflateRawSync(payload);
-  if (deflated.byteLength >= payload.byteLength) {
-    return { bytes: payload, compressed: false };
-  }
-  return {
-    bytes: new Uint8Array(deflated.buffer, deflated.byteOffset, deflated.byteLength),
-    compressed: true,
-  };
 }
 
 export function decompressTunnelPayload(

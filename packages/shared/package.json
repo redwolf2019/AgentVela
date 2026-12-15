@@ -260,6 +260,10 @@
       "types": "./src/relayTunnelProtocol.ts",
       "import": "./src/relayTunnelProtocol.ts"
     },
+    "./relayTunnelFlowControl": {
+      "types": "./src/relayTunnelFlowControl.ts",
+      "import": "./src/relayTunnelFlowControl.ts"
+    },
     "./oauthScope": {
       "types": "./src/oauthScope.ts",
       "import": "./src/oauthScope.ts"

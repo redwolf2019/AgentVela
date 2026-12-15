@@ -7,10 +7,16 @@ import type {
   TunnelStreamResetCode,
 } from "@t3tools/contracts/agentVelaRelay";
 import {
+  sendTunnelData,
+  type TunnelSendHost,
+  type TunnelSendStream,
+} from "@t3tools/shared/relayTunnelFlowControl";
+import {
   applyWindowUpdate,
   createTunnelCreditWindow,
   recordReceivedBytes,
   type RelayTunnelFrame,
+  type TunnelCreditWindow,
 } from "@t3tools/shared/relayTunnelProtocol";
 import * as Effect from "effect/Effect";
 import { type RawData, WebSocket } from "ws";
@@ -23,23 +29,19 @@ import {
   rawDataToUint8Array,
   sanitizeWsCloseCode,
 } from "./tunnelCodec.ts";
-import {
-  type LocalFlowControlHost,
-  type LocalStreamFlowState,
-  sendLocalDataChunked,
-} from "./tunnelFlowControl.ts";
 
 const LOCAL_REQUEST_TIMEOUT_MS = 30_000;
 const LOCAL_WS_HANDSHAKE_TIMEOUT_MS = 15_000;
 const utf8Decoder = new TextDecoder();
 
-export interface ActiveLocalStream extends LocalStreamFlowState {
+export interface ActiveLocalStream extends TunnelSendStream {
+  recvWindow: TunnelCreditWindow;
   readonly onFrame: (frame: RelayTunnelFrame) => void;
   readonly notifyCredit: () => void;
   readonly destroy: () => void;
 }
 
-export interface LocalForwarderHost extends LocalFlowControlHost {
+export interface LocalForwarderHost extends TunnelSendHost {
   readonly localHost: string;
   readonly localPort: number;
   readonly sendReset: (streamId: number, code: TunnelStreamResetCode, message?: string) => void;
@@ -204,7 +206,7 @@ export function openLocalHttpStream(
       sendChain = sendChain
         .then(async () => {
           if (closed) return;
-          await sendLocalDataChunked(host, stream, bytes, false, false, abortController.signal);
+          await sendTunnelData(host, stream, bytes, false, false, abortController.signal);
           if (!closed && stream.sendWindow.sendAvailableBytes > 0) {
             res.resume();
           }
@@ -320,7 +322,7 @@ function attachLocalWsEvents(input: {
     sendChain = sendChain
       .then(async () => {
         if (signal.aborted) return;
-        await sendLocalDataChunked(host, stream, bytes, false, !isBinary, signal);
+        await sendTunnelData(host, stream, bytes, false, !isBinary, signal);
         if (!signal.aborted && stream.sendWindow.sendAvailableBytes > 0) ws.resume();
       })
       .catch(() => cleanup());

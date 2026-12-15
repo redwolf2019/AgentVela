@@ -12,6 +12,7 @@ import {
   type TunnelNegotiatedCapabilities,
   type TunnelStreamResetCode,
 } from "@t3tools/contracts/agentVelaRelay";
+import { sendTunnelData } from "@t3tools/shared/relayTunnelFlowControl";
 import {
   negotiateTunnelCapabilities,
   type RelayTunnelFrame,
@@ -28,7 +29,6 @@ import {
   type TunnelOpenWsInput,
   TunnelStreamError,
 } from "./codec.ts";
-import { sendStreamDataChunked } from "./flowControl.ts";
 import { startHttpTunnelStream } from "./httpStream.ts";
 import { type AcceptedWsStream, startWsTunnelStream } from "./wsStream.ts";
 
@@ -122,12 +122,12 @@ export class TunnelSession {
         wsText: boolean,
         signal?: AbortSignal,
       ) =>
-        sendStreamDataChunked(
+        sendTunnelData(
           {
-            isStreamOpen: (id) => this.phase === "active" && this.streams.has(id),
+            isStreamActive: (id) => this.phase === "active" && this.streams.has(id),
             negotiated: this.negotiated,
             sendFrame: (frame) => this.sendFrame(frame),
-            creditNotifyHooks: this.creditNotifyHooks,
+            addCreditWaiter: (id, wake) => this.addCreditWaiter(id, wake),
           },
           stream,
           data,
@@ -142,6 +142,13 @@ export class TunnelSession {
         this.creditNotifyHooks.delete(streamId);
       },
     };
+  }
+
+  private addCreditWaiter(streamId: number, wake: () => void): () => void {
+    const waiters = this.creditNotifyHooks.get(streamId) ?? new Set<() => void>();
+    this.creditNotifyHooks.set(streamId, waiters);
+    waiters.add(wake);
+    return () => waiters.delete(wake);
   }
 
   sendFrame(frame: RelayTunnelFrame): void {
