@@ -37,9 +37,10 @@ export interface LocalFlowControlHost {
 function waitForSendCredit(
   host: LocalFlowControlHost,
   stream: LocalStreamFlowState,
+  requiredBytes: number,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (stream.sendWindow.sendAvailableBytes > 0) {
+  if (stream.sendWindow.sendAvailableBytes >= requiredBytes) {
     return Promise.resolve();
   }
   return new Promise<void>((resolve, reject) => {
@@ -93,7 +94,7 @@ async function sendSingleWsChunk(
     });
   }
   while (stream.sendWindow.sendAvailableBytes < prepared.bytes.byteLength) {
-    await waitForSendCredit(host, stream, signal);
+    await waitForSendCredit(host, stream, prepared.bytes.byteLength, signal);
     if (!host.isStreamActive(stream.streamId)) {
       throw new LocalStreamAbortedError({ code: "offline", message: "Stream closed" });
     }
@@ -131,7 +132,7 @@ export async function sendLocalDataChunked(
   const maxChunkPayload = Math.max(1024, host.negotiated.maxFrameBytes - FRAME_HEADER_ALLOWANCE);
   let offset = 0;
   while (offset < data.byteLength) {
-    await waitForSendCredit(host, stream, signal);
+    await waitForSendCredit(host, stream, 1, signal);
     if (!host.isStreamActive(stream.streamId)) {
       throw new LocalStreamAbortedError({ code: "offline", message: "Stream closed" });
     }

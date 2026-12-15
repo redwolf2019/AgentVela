@@ -16,9 +16,10 @@ export interface FlowControlHost {
 export function waitForSendCredit(
   host: FlowControlHost,
   stream: ActiveStreamController,
+  requiredBytes: number,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (stream.sendWindow.sendAvailableBytes > 0) {
+  if (stream.sendWindow.sendAvailableBytes >= requiredBytes) {
     return Promise.resolve();
   }
   return new Promise<void>((resolve, reject) => {
@@ -67,7 +68,7 @@ async function sendSingleWsPayload(
     });
   }
   while (stream.sendWindow.sendAvailableBytes < prepared.bytes.byteLength) {
-    await waitForSendCredit(host, stream, signal);
+    await waitForSendCredit(host, stream, prepared.bytes.byteLength, signal);
     if (!host.isStreamOpen(stream.streamId)) {
       throw new TunnelStreamError({ reason: "offline", message: "Tunnel closed" });
     }
@@ -102,7 +103,7 @@ export async function sendStreamDataChunked(
   const maxChunkPayload = Math.max(1024, host.negotiated.maxFrameBytes - FRAME_HEADER_ALLOWANCE);
   let offset = 0;
   while (offset < data.byteLength) {
-    await waitForSendCredit(host, stream, signal);
+    await waitForSendCredit(host, stream, 1, signal);
     if (!host.isStreamOpen(stream.streamId)) {
       throw new TunnelStreamError({ reason: "offline", message: "Tunnel closed" });
     }
