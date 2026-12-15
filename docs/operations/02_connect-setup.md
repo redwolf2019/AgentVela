@@ -23,6 +23,7 @@ enrollment_token_ttl_minutes = 15
 device_code_ttl_minutes = 10
 
 [tunnel]
+# Capped at initial_stream_window_bytes when negotiated, so one frame always fits the window.
 max_frame_bytes = 262144
 heartbeat_interval_seconds = 20
 heartbeat_timeout_seconds = 60

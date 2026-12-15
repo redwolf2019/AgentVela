@@ -379,6 +379,16 @@ describe("negotiateTunnelCapabilities & TunnelCreditWindow", () => {
     });
   });
 
+  it("caps the frame size at the stream window so a single WebSocket frame always fits", () => {
+    const negotiated = negotiateTunnelCapabilities(sampleCapabilities, {
+      ...sampleCapabilities,
+      initialStreamWindowBytes: 65_536,
+    });
+
+    expect(negotiated.maxFrameBytes).toBe(65_536);
+    expect(negotiated.initialStreamWindowBytes).toBe(65_536);
+  });
+
   it.effect(
     "tracks send credit, blocks exhaustion, refills at >=50%, and prevents window overflow",
     () =>

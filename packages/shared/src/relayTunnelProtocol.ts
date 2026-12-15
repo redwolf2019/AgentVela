@@ -382,8 +382,14 @@ export function negotiateTunnelCapabilities(
   client: RelayContracts.TunnelCapabilities,
   server: RelayContracts.TunnelCapabilities,
 ): RelayContracts.TunnelNegotiatedCapabilities {
+  const initialStreamWindowBytes = clampBetween(
+    Math.min(client.initialStreamWindowBytes, server.initialStreamWindowBytes),
+    RelayContracts.MIN_TUNNEL_MAX_FRAME_BYTES,
+    RelayContracts.MAX_TUNNEL_STREAM_WINDOW_BYTES,
+  );
+  // A WebSocket message travels as one frame and needs its whole size in send credit.
   const maxFrameBytes = clampBetween(
-    Math.min(client.maxFrameBytes, server.maxFrameBytes),
+    Math.min(client.maxFrameBytes, server.maxFrameBytes, initialStreamWindowBytes),
     RelayContracts.MIN_TUNNEL_MAX_FRAME_BYTES,
     RelayContracts.MAX_TUNNEL_MAX_FRAME_BYTES,
   );
@@ -396,11 +402,6 @@ export function negotiateTunnelCapabilities(
     Math.min(client.heartbeatTimeoutMs, server.heartbeatTimeoutMs),
     heartbeatIntervalMs * 2,
     RelayContracts.MAX_TUNNEL_HEARTBEAT_INTERVAL_MS * 3,
-  );
-  const initialStreamWindowBytes = clampBetween(
-    Math.min(client.initialStreamWindowBytes, server.initialStreamWindowBytes),
-    RelayContracts.MIN_TUNNEL_MAX_FRAME_BYTES,
-    RelayContracts.MAX_TUNNEL_STREAM_WINDOW_BYTES,
   );
   return {
     protocolVersion: RelayContracts.RELAY_TUNNEL_PROTOCOL_VERSION,
