@@ -128,6 +128,11 @@ it("keeps the query after opening a result on a wide layout and clears it when n
 });
 
 it("Esc clears a search of spaces and a held Esc keeps Settings open", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  await page.viewport(1280, 800);
   await using _screen = await render(
     <AppRouteModal label="Settings">
       <SidebarProvider defaultOpen>

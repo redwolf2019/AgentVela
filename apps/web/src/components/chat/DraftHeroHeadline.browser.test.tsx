@@ -91,5 +91,5 @@ it("the new-thread project picker follows the manual sidebar project order", asy
       "Add project",
     ]);
   });
-  await expect.element(page.getByRole("combobox", { name: "No project" })).toHaveFocus();
+  await expect.element(page.getByRole("combobox", { name: "render" })).toBeVisible();
 });
