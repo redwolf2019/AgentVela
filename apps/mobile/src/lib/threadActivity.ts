@@ -1561,7 +1561,8 @@ function deriveThreadFeedRunFolds(
     if (
       runId === activeRunId ||
       (runlessWorkActive && runId === runlessKey) ||
-      interruptedRunIds.has(runId) ||
+      // A stopped run stays itemized only until a newer run starts.
+      (interruptedRunIds.has(runId) && (latestRun === null || latestRun.runId === runId)) ||
       feedRunGroupIsStreaming(group)
     ) {
       continue;
@@ -1623,7 +1624,9 @@ function deriveThreadFeedRunFolds(
           );
     const duration = elapsedMs === null ? null : formatDuration(elapsedMs, resolve);
     const interrupted =
-      latestRunMatches && (latestRun.status === "interrupted" || latestRun.status === "cancelled");
+      interruptedRunIds.has(runId) ||
+      (latestRunMatches &&
+        (latestRun.status === "interrupted" || latestRun.status === "cancelled"));
     const label = interrupted
       ? duration
         ? resolve(msg("You stopped after {duration}", { duration }))
