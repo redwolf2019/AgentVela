@@ -84,6 +84,15 @@ function checkoutCommandId(args: string): string | null {
   return parts.find((part) => !part.startsWith("-")) ?? null;
 }
 
+function parseAzureChangeRequestUrl(url: URL) {
+  const link = parseChangeRequestPath(url, CHANGE_REQUEST_PATH);
+  // Hosted dev.azure.com URLs require an organization segment before `/_git/`.
+  if (link === null || (link.host === "dev.azure.com" && link.repository.startsWith("_git/"))) {
+    return null;
+  }
+  return link;
+}
+
 const KIND = SourceControlProviderKind.make("azure-devops");
 
 export const definition = defineSourceControl({
@@ -119,7 +128,7 @@ export const definition = defineSourceControl({
   parseCommitUrl: (url) => parseCommitPath(url, COMMIT_PATH),
   // Servers on different ports are different servers, so a port stays in the link.
   parseChangeRequestUrl: (url) => {
-    const link = parseChangeRequestPath(url, CHANGE_REQUEST_PATH);
+    const link = parseAzureChangeRequestUrl(url);
     return link === null || url.port === "" ? link : { ...link, authority: url.host.toLowerCase() };
   },
   // A project named with spaces arrives percent-encoded; the binding it is matched against is not.
@@ -161,7 +170,7 @@ export const definition = defineSourceControl({
   // A project or repository named with spaces is pasted as written; its URL encodes them.
   isChangeRequestReference: (url) => {
     try {
-      return parseChangeRequestPath(new URL(url), CHANGE_REQUEST_PATH) !== null;
+      return parseAzureChangeRequestUrl(new URL(url)) !== null;
     } catch {
       return false;
     }

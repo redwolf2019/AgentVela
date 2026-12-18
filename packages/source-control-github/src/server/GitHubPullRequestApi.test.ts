@@ -3079,7 +3079,9 @@ layer("GitHubPullRequestApi.layer", (it) => {
         action: "merge",
         removeAgentCreditsOnMerge: true,
       });
-      expect(variablesOf("query PullRequestMergeMessage")[0]?.["method"]).toBe("MERGE");
+      expect(variablesOf("query PullRequestMergeMessage")).toEqual(
+        queued ? [] : [{ owner: "acme", name: "web", number: 7, method: "MERGE" }],
+      );
       expect(variablesOf(queued ? "enablePullRequestAutoMerge(" : "mergePullRequest(")).toEqual([
         { input: { pullRequestId: "PR_7", mergeMethod: "MERGE" } },
       ]);

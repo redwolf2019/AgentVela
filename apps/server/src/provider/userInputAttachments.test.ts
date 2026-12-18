@@ -200,55 +200,60 @@ describe("question answer paths", () => {
   );
 
   it.effect.each(["spawn", "read"])("retries after a transient %s failure expires", (failure) =>
-    Effect.acquireUseRelease(
-      Effect.promise(async () => {
-        const { execFile } = await vi.importActual<typeof NodeChildProcess>("node:child_process");
-        const worker = vi.spyOn(NodeChildProcess, "execFile");
-        worker.mockImplementationOnce(((
-          file: string,
-          args: readonly string[],
-          options: NodeChildProcess.ExecFileOptionsWithStringEncoding,
-          callback: (
-            error: NodeChildProcess.ExecFileException | null,
-            stdout: string,
-            stderr: string,
-          ) => void,
-        ) => {
-          if (failure === "spawn") {
-            throw Object.assign(new Error("spawn EAGAIN"), { code: "EAGAIN" });
-          }
-          const preload = `import fs from 'node:fs/promises';
-            import { syncBuiltinESMExports } from 'node:module';
-            fs.readFile = async () => { throw Object.assign(new Error('read EAGAIN'), { code: 'EAGAIN' }); };
-            syncBuiltinESMExports();`;
-          return execFile(
-            file,
-            ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, ...args],
-            options,
-            callback,
-          );
-        }) as typeof NodeChildProcess.execFile);
-        return worker;
-      }),
-      (worker) =>
-        Effect.gen(function* () {
-          const config = yield* ServerConfig.ServerConfig;
-          const path = NodePath.join(config.attachmentsDir, "retry.rtf");
-          NodeFS.writeFileSync(path, String.raw`{\rtf1 Available}`);
-          const documents = yield* DocumentText.DocumentText;
-          expect(yield* documents.ensure(path)).toBeUndefined();
-          expect(yield* documents.ensure(path)).toBeUndefined();
-          expect(worker).toHaveBeenCalledTimes(1);
-          expect(NodeFS.existsSync(path + ".txt")).toBe(false);
-          yield* TestClock.adjust("1 second");
-          expect(yield* documents.ensure(path)).toBe(path + ".txt");
-          expect(NodeFS.readFileSync(path + ".txt", "utf8")).toBe("Available");
-          expect(worker).toHaveBeenCalledTimes(2);
-          expect(yield* documents.ensure(path)).toBe(path + ".txt");
-          expect(worker).toHaveBeenCalledTimes(2);
-        }).pipe(Effect.provide(layer)),
-      (worker) => Effect.sync(() => worker.mockRestore()),
-    ),
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const documents = yield* DocumentText.DocumentText;
+      const { execFile } = yield* Effect.promise(() =>
+        vi.importActual<typeof NodeChildProcess>("node:child_process"),
+      );
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const worker = vi.spyOn(NodeChildProcess, "execFile");
+          worker.mockClear();
+          worker.mockImplementationOnce(((
+            file: string,
+            args: readonly string[],
+            options: NodeChildProcess.ExecFileOptionsWithStringEncoding,
+            callback: (
+              error: NodeChildProcess.ExecFileException | null,
+              stdout: string,
+              stderr: string,
+            ) => void,
+          ) => {
+            if (failure === "spawn") {
+              throw Object.assign(new Error("spawn EAGAIN"), { code: "EAGAIN" });
+            }
+            const preload = `import fs from 'node:fs/promises';
+              import { syncBuiltinESMExports } from 'node:module';
+              fs.readFile = async () => { throw Object.assign(new Error('read EAGAIN'), { code: 'EAGAIN' }); };
+              syncBuiltinESMExports();`;
+            return execFile(
+              file,
+              ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, ...args],
+              options,
+              callback,
+            );
+          }) as typeof NodeChildProcess.execFile);
+          return worker;
+        }),
+        (worker) =>
+          Effect.gen(function* () {
+            const path = NodePath.join(config.attachmentsDir, "retry.rtf");
+            NodeFS.writeFileSync(path, String.raw`{\rtf1 Available}`);
+            expect(yield* documents.ensure(path)).toBeUndefined();
+            expect(yield* documents.ensure(path)).toBeUndefined();
+            expect(worker).toHaveBeenCalledTimes(1);
+            expect(NodeFS.existsSync(path + ".txt")).toBe(false);
+            yield* TestClock.adjust("1 second");
+            expect(yield* documents.ensure(path)).toBe(path + ".txt");
+            expect(NodeFS.readFileSync(path + ".txt", "utf8")).toBe("Available");
+            expect(worker).toHaveBeenCalledTimes(2);
+            expect(yield* documents.ensure(path)).toBe(path + ".txt");
+            expect(worker).toHaveBeenCalledTimes(2);
+          }),
+        (worker) => Effect.sync(() => worker.mockRestore()),
+      );
+    }).pipe(Effect.provide(layer)),
   );
 
   it.effect.each([
@@ -257,23 +262,29 @@ describe("question answer paths", () => {
     ["rtf", String.raw`{\rtf1}`],
     ["rtf", String.raw`{\rtf1\ansi\ansicpg99999 Unsupported}`],
   ] as const)("caches unchanged document rejections: %s %s", ([extension, source]) =>
-    Effect.acquireUseRelease(
-      Effect.sync(() => vi.spyOn(NodeChildProcess, "execFile")),
-      (worker) =>
-        Effect.gen(function* () {
-          const config = yield* ServerConfig.ServerConfig;
-          const path = NodePath.join(config.attachmentsDir, `invalid.${extension}`);
-          NodeFS.writeFileSync(path, source);
-          const documents = yield* DocumentText.DocumentText;
-          for (const seconds of [0, 1, 60]) {
-            yield* TestClock.adjust(`${seconds} seconds`);
-            expect(yield* documents.ensure(path)).toBeUndefined();
-            expect(worker).toHaveBeenCalledTimes(1);
-            expect(NodeFS.existsSync(path + ".txt")).toBe(false);
-          }
-        }).pipe(Effect.provide(layer)),
-      (worker) => Effect.sync(() => worker.mockRestore()),
-    ),
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const documents = yield* DocumentText.DocumentText;
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const worker = vi.spyOn(NodeChildProcess, "execFile");
+          worker.mockClear();
+          return worker;
+        }),
+        (worker) =>
+          Effect.gen(function* () {
+            const path = NodePath.join(config.attachmentsDir, `invalid.${extension}`);
+            NodeFS.writeFileSync(path, source);
+            for (const seconds of [0, 1, 60]) {
+              yield* TestClock.adjust(`${seconds} seconds`);
+              expect(yield* documents.ensure(path)).toBeUndefined();
+              expect(worker).toHaveBeenCalledTimes(1);
+              expect(NodeFS.existsSync(path + ".txt")).toBe(false);
+            }
+          }),
+        (worker) => Effect.sync(() => worker.mockRestore()),
+      );
+    }).pipe(Effect.provide(layer)),
   );
 
   it.effect.each([

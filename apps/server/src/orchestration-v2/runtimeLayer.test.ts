@@ -5518,7 +5518,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                     input: { number: 19, expectedHeadSha: "abc1234" },
                     ...("output" in row && status !== "running" ? { output: row.output } : {}),
                   }
-                : { type: "command_execution" as const, input: "gh pr merge 19 --squash" }),
+                : {
+                    type: "command_execution" as const,
+                    input: "gh pr merge 19 --squash",
+                    ...("exitCode" in row && status !== "running"
+                      ? { exitCode: row.exitCode }
+                      : {}),
+                    ...("output" in row && typeof row.output === "string" && status !== "running"
+                      ? { output: row.output }
+                      : {}),
+                  }),
             },
           }));
         const reactor = yield* PullRequestWatchReactor.make.pipe(Effect.provide(host));

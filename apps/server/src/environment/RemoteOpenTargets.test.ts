@@ -211,7 +211,7 @@ describe("RemoteOpenTargets", () => {
     }),
   );
 
-  it.effect("accepts an sshd bound to IPv6 loopback only", () =>
+  it.effect("ignores an sshd bound to IPv6 loopback only", () =>
     Effect.gen(function* () {
       const targets = yield* resolveTargets({
         sshd: { ipv4: false, ipv6: true },
@@ -219,7 +219,7 @@ describe("RemoteOpenTargets", () => {
         hostname: "bb-1",
         username: "t3-user",
       });
-      expect(targets).toEqual([{ kind: "mdns", host: "bb-1.local", username: "t3-user" }]);
+      expect(targets).toEqual([]);
     }),
   );
 });

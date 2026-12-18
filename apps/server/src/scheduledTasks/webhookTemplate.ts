@@ -88,8 +88,9 @@ function parseBody(request: WebhookRequest): unknown {
   // Senders mislabel content types; accept any parseable JSON body.
   try {
     return JSON.parse(request.bodyText, keepUnsafeInteger) as unknown;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
   }
 }
 
