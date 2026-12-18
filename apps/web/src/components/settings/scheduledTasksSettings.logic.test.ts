@@ -203,6 +203,20 @@ describe("fixed-time scheduled tasks", () => {
     expect(draft.timeOfDay).toBe("09:05");
   });
 
+  it("restores the saved thread when the project changes back", () => {
+    const task: ScheduledTask = {
+      ...legacyTask,
+      threadId: ThreadId.make("thread:bound"),
+      threadMode: "continue",
+    };
+    const moved = changeDraftProject(taskToDraft(task), "project:other", task);
+    expect(moved.threadId).toBe("");
+    expect(changeDraftProject(moved, task.projectId, task).threadId).toBe("thread:bound");
+    expect(
+      changeDraftProject({ ...moved, threadMode: "new_thread" }, task.projectId, task).threadId,
+    ).toBe("");
+  });
+
   it("keeps a fixed run time and rejects a cleared one", () => {
     const draft = taskToDraft({
       ...legacyTask,
