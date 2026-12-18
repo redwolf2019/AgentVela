@@ -82,7 +82,7 @@ describe("resolvePreviewMiniPlayerFrame", () => {
       });
     expect(frame({ x: 600, y: 300 })).toEqual({ x: 600, y: 100 + gap, width: 128, height: 276 });
     expect(frame(null)).toEqual({ x: 860, y: 100 + gap, width: 128, height: 276 });
-    expect(frame({ x: 600, y: 300 }, 300)).toMatchObject({ width: 148, height: 320 });
+    expect(frame({ x: 600, y: 300 }, 300)).toMatchObject({ width: 174, height: 376 });
   });
 });
 

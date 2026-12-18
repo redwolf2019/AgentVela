@@ -183,6 +183,20 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
+      value: "[Main thread](t3-thread://v2/env-1/thread-1)",
+      paletteTitle: "Copy thread",
+      successTitle: "Thread copied",
+    });
+
+    expect(
+      resolveActiveReferenceCopyTarget({
+        activeSurface: { id: "browser:new", kind: "preview", resourceId: null },
+        browserUrl: null,
+        thread,
+        hostedAppUrl: "https://app.t3.codes",
+      }),
+    ).toMatchObject({
+      kind: "thread",
       value: "https://app.t3.codes/threads/env-1/thread-1",
       paletteTitle: "Copy thread",
       successTitle: "Thread copied",
@@ -354,7 +368,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
-      value: "https://app.t3.codes/threads/env-1/side-1",
+      value: "[Side investigation](t3-thread://v2/env-1/side-1)",
       description: "Side investigation",
       successTitle: "Thread copied",
     });
@@ -374,7 +388,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
-      value: "https://app.t3.codes/threads/env-2/remote-1",
+      value: "[Remote thread](t3-thread://v2/env-2/remote-1)",
       description: "Remote thread",
       successTitle: "Thread copied",
     });
@@ -388,7 +402,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
-      value: "https://app.t3.codes/threads/env-1/thread-1",
+      value: "[Main thread](t3-thread://v2/env-1/thread-1)",
     });
 
     expect(
