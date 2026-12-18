@@ -82,7 +82,11 @@ function SelectionToolbar({
         resolveShortcutCommand(event, keybindings, { context }) === "chat.citeSelection" &&
         // Screen readers can select reply text while focus stays in the composer.
         (!context.editableFocus ||
-          (viewport !== null && captureAssistantTextSelection(viewport, view.getSelection())))
+          (viewport !== null &&
+            captureAssistantTextSelection(
+              viewport,
+              (viewport.ownerDocument.defaultView ?? window).getSelection(),
+            )))
       ) {
         event.preventDefault();
         event.stopPropagation();

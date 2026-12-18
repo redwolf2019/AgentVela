@@ -5,12 +5,28 @@ import { act, render } from "../../../test/render";
 import { AppRouteModal } from "../AppRouteModal";
 import { SidebarProvider } from "../ui/sidebar";
 import { SettingsSidebarNav } from "./SettingsSidebarNav";
-import { settingsNavGroups, SETTINGS_SECTION_LABELS } from "./settingsSearch";
+import {
+  settingsNavGroups,
+  SETTINGS_SECTION_LABELS,
+  type SettingsSearchItem,
+} from "./settingsSearch";
+
+const THEME_ITEM: SettingsSearchItem = { id: "theme", title: "Theme", to: "/settings/appearance" };
+const settingsSearch = vi.hoisted((): { items: ReadonlyArray<SettingsSearchItem> } => ({
+  items: [{ id: "theme", title: "Theme", to: "/settings/appearance" }],
+}));
+
+function setup(items: ReadonlyArray<SettingsSearchItem> = [THEME_ITEM]) {
+  settingsSearch.items = items;
+  return {
+    [Symbol.dispose]: () => {
+      settingsSearch.items = [THEME_ITEM];
+    },
+  };
+}
 
 vi.mock("./useAvailableSettingsSearchItems", () => ({
-  useAvailableSettingsSearchItems: () => [
-    { id: "theme", title: "Theme", to: "/settings/appearance" },
-  ],
+  useAvailableSettingsSearchItems: () => settingsSearch.items,
   useHasSecretProvidersEnvironment: () => false,
 }));
 vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
@@ -54,7 +70,7 @@ it("keeps the query after opening a result on a wide layout and clears it when n
     title: "Theme accent",
     to: "/settings/general",
   };
-  setup([THEME_ITEM, accent]);
+  using _search = setup([THEME_ITEM, accent]);
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),

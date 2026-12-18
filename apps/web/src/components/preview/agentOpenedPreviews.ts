@@ -17,6 +17,7 @@ import { getClientSettings } from "../../hooks/useSettings";
 import {
   browserMiniPlayerSource,
   type PreviewMiniPlayerSource,
+  previewMiniPlayerSourceKey,
   usePreviewMiniPlayerStore,
 } from "../../previewMiniPlayerStore";
 import {
@@ -26,7 +27,11 @@ import {
   setActivePreviewTab,
   type ThreadPreviewState,
 } from "../../previewStateStore";
-import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
+import {
+  type RightPanelSurface,
+  selectActiveRightPanelSurface,
+  useRightPanelStore,
+} from "../../rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../../rightPanelLayout";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { deviceEnvironment } from "../../state/device";
@@ -454,6 +459,30 @@ export function startEnvironmentDeviceWatches(deps: {
     for (const stop of watchedEnvironments.values()) stop();
     watchedEnvironments.clear();
   };
+}
+
+/** The floating source a panel tab would become: its browser or device, if it has one. */
+export function panelSurfaceMiniPlayerSource(
+  surface: RightPanelSurface | null,
+): PreviewMiniPlayerSource | null {
+  if (surface?.kind === "preview" && surface.resourceId) {
+    return browserMiniPlayerSource(surface.resourceId);
+  }
+  if (surface?.kind === "device" && surface.target) return { kind: "device", ...surface.target };
+  return null;
+}
+
+/** Ends the float of a browser or device once the open panel shows it again. */
+export function dockFloatingPreviewInPanel(threadRef: ScopedThreadRef): void {
+  const miniPlayer = usePreviewMiniPlayerStore.getState();
+  const floating = miniPlayer.byThreadKey[scopedThreadKey(threadRef)]?.source;
+  if (!floating) return;
+  const docked = panelSurfaceMiniPlayerSource(
+    selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, threadRef),
+  );
+  if (docked && previewMiniPlayerSourceKey(docked) === previewMiniPlayerSourceKey(floating)) {
+    miniPlayer.close(threadRef);
+  }
 }
 
 /**

@@ -293,7 +293,7 @@ export function TextGeneratorWizard({
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [modelCount, setModelCount] = useState(0);
-  const [savedId, setSavedId] = useState(saved?.id);
+  const [savedId, setSavedId] = useState(saved?.id ?? null);
 
   const storedKey = typeof existing?.apiKey === "string" ? existing.apiKey : "";
   const apiKey = typeof keyDraft === "string" ? keyDraft.trim() || storedKey : keyDraft;

@@ -306,7 +306,7 @@ export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
     }
   };
 
-  const pushText = (text: string, rect: DOMRect, scope: Scope) => {
+  const pushText = (text: string, rect: DOMRect, scope: Scope, direction?: CanvasDirection) => {
     const { style } = scope;
     const font = canvasFont(style);
     contentOps.push({
@@ -316,7 +316,7 @@ export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
       y: baselineIn(rect, font),
       font,
       color: style.color,
-      direction: style.direction === "rtl" ? "rtl" : "ltr",
+      direction: direction ?? (style.direction === "rtl" ? "rtl" : "ltr"),
       letterSpacing: style.letterSpacing === "normal" ? "0px" : style.letterSpacing,
       alpha: scope.alpha,
     });
