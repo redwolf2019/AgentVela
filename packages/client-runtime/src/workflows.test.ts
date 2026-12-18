@@ -808,6 +808,12 @@ describe("workflowOneLine", () => {
     expect(workflowOneLine("####### Seven hashes.\nok.")).toBe("####### Seven hashes.");
     expect(workflowOneLine("我修复了这个错误。测试全部通过。")).toBe("我修复了这个错误。");
     expect(workflowOneLine("「修正しました。」テストも通ります。")).toBe("「修正しました。」");
+    expect(workflowOneLine('I set the flag to "on." Tests pass.')).toBe('I set the flag to "on."');
+    expect(workflowOneLine("He asked “Why?” She smiled.")).toBe("He asked “Why?”");
+    expect(workflowOneLine("Renamed it to ‘draft.’ Tests pass.")).toBe("Renamed it to ‘draft.’");
+    expect(workflowOneLine('Split on "." and "?" only. Tests pass.')).toBe(
+      'Split on "." and "?" only.',
+    );
   });
 
   it("keeps underscores inside identifiers, paths and code", () => {
