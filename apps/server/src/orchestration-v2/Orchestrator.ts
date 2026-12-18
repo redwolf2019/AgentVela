@@ -18260,10 +18260,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const sourceRunId = options?.sourceRunId;
       if (sourceRunId !== undefined) {
         // A continuation that made no run leaves no retry to take over its source's restart load.
-        const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
-          runIds: [sourceRunId],
-          includeRestartContinuations: true,
-        });
+        const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
         if (!runs.some((run) => run.restartContinuationOfRunId === sourceRunId)) {
           yield* endRestartLoad(threadId, sourceRunId);
         }

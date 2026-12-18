@@ -1113,7 +1113,7 @@ it.layer(NodeServices.layer)("readAntigravityChildWork", (it) => {
           launch: { title: LAUNCH.role, prompt: LAUNCH.prompt },
           siblings: [],
         });
-        expect(transcript.map((entry) => entry.kind)).toEqual(["assistant_message"]);
+        expect(transcript.entries.map((entry) => entry.kind)).toEqual(["assistant_message"]);
 
         // An unread high-priority wake past 260 read messages still holds the turn open.
         yield* writeJson([ROOT, ".system_generated", "messages", "wake-high.json"], {

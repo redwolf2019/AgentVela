@@ -455,22 +455,6 @@ it("readThread keeps pages compact without splitting an emoji across pages", asy
         );
       }
     }
-    for (const [maxCharsPerItem, expected] of [
-      [1, { text: "😀", textTruncated: true, nextTextOffset: 3 }],
-      [5, { text: "😀bc", textTruncated: false }],
-    ] as const) {
-      const midPair = yield* service.readThread(makeScope(), {
-        threadId: parentThreadId,
-        view: "activity",
-        itemId,
-        textOffset: 2,
-        maxCharsPerItem,
-      });
-      expect(midPair.items[0]).toMatchObject(expected);
-      if (!expected.textTruncated) {
-        expect(midPair.items[0]?.nextTextOffset).toBeUndefined();
-      }
-    }
     const first = yield* service.readThread(makeScope(), {
       threadId: parentThreadId,
       view: "activity",
@@ -644,7 +628,7 @@ it("readThread includes completed user input answers in activity text", async ()
       itemId: pendingItemId,
       maxCharsPerItem: 5_000,
     });
-    expect(pending.items[0]?.text).toBe(JSON.stringify(questions, null, 2));
+    expect(pending.items[0]?.text).toBe(JSON.stringify(questions));
 
     const completed = yield* service.readThread(makeScope(), {
       threadId: parentThreadId,

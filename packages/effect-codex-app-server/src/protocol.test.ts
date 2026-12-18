@@ -409,6 +409,10 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
       const response = yield* transport.request("thread/read", {}).pipe(Effect.forkScoped);
       yield* Queue.take(output);
 
+      yield* Queue.offer(
+        input,
+        encoder.encode("not json\n".repeat(CodexProtocol.MAX_CONSECUTIVE_STRAY_LINES)),
+      );
       yield* Queue.offer(input, encoder.encode('{"id":1,'));
       yield* Queue.offer(input, encoder.encode('"result":'));
       yield* Queue.end(input);

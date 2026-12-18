@@ -568,30 +568,31 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
   );
 
   it.effect.each([
-    { cliVersion: null, strict: false, expected: true },
-    { cliVersion: "0.174.0", cliProbeVersion: "0.160.0", strict: true, expected: false },
-    { cliVersion: "0.161.0", cliProbeVersion: "0.161.0", strict: true, expected: true },
-    { cliVersion: "0.174.0", cliProbeVersion: null, strict: true, expected: false },
-  ])("turns off inherited Daybreak when the CLI accepts it ($cliVersion, strict=$strict)", (row) =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ title: "Background title" }),
-        cliVersion: row.cliVersion,
-        cliProbeVersion: row.cliProbeVersion,
-        launchArgs: `${row.strict ? "--strict-config " : ""}${row.expected ? "--config daybreak=true" : ""}`,
-        requireDaybreakOff: row.expected,
-        ...(row.expected ? {} : { forbidArg: "--config daybreak=false" }),
-      },
-      (textGeneration) =>
-        Effect.gen(function* () {
-          const result = yield* textGeneration.generateThreadTitle({
-            cwd: process.cwd(),
-            message: "Describe this change",
-            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-          });
-          expect(result.title).toBe("Background title");
-        }),
-    ),
+    { cliProbeVersion: undefined, strict: false, expected: true },
+    { cliProbeVersion: "0.160.0", strict: true, expected: false },
+    { cliProbeVersion: "0.161.0", strict: true, expected: true },
+    { cliProbeVersion: null, strict: true, expected: false },
+  ])(
+    "turns off inherited Daybreak when the CLI accepts it ($cliProbeVersion, strict=$strict)",
+    (row) =>
+      withFakeCodexEnv(
+        {
+          output: JSON.stringify({ title: "Background title" }),
+          cliProbeVersion: row.cliProbeVersion,
+          launchArgs: `${row.strict ? "--strict-config " : ""}${row.expected ? "--config daybreak=true" : ""}`,
+          requireDaybreakOff: row.expected,
+          ...(row.expected ? {} : { forbidArg: "--config daybreak=false" }),
+        },
+        (textGeneration) =>
+          Effect.gen(function* () {
+            const result = yield* textGeneration.generateThreadTitle({
+              cwd: process.cwd(),
+              message: "Describe this change",
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            });
+            expect(result.title).toBe("Background title");
+          }),
+      ),
   );
 
   it.effect("passes exec-safe launch args into codex exec", () =>

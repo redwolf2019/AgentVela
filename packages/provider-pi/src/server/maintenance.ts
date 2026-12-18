@@ -15,7 +15,7 @@ import {
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { piHome } from "./usage.ts";
+import { piHome } from "./sessions.ts";
 
 const DRIVER_KIND = ProviderDriverKind.make("pi");
 const NPM_PACKAGE_NAME = "@earendil-works/pi-coding-agent";
