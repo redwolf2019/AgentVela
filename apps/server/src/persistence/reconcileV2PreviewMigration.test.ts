@@ -254,6 +254,7 @@ describe("V2 preview upgrade", () => {
         [123, "ScheduledTaskPendingOutcome"],
         [124, "DropCommandReceiptSequenceIndex"],
         [125, "StripStoredToolOutputImageBytes"],
+        [126, "RefreshLinkLabelSearchText"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
