@@ -86,6 +86,26 @@ const STATUS_NOT_FOUND_ERROR = Buffer.concat([
     'NOT_FOUND (code 404): Requested entity was not found.\u001a\u0080\u0001HTTP 404 Not Found\n\n{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND"}}',
   ),
 ]);
+// Protobuf length varints falling in ASCII [A-Z_] (e.g. 65='A', 66='B', 95='_', or multi-byte
+// [0x80, 0x41]) must not be absorbed into the status code.
+const STATUS_INVALID_ARGUMENT_ERROR = Buffer.concat([
+  Buffer.from([0x12, 0x42]),
+  Buffer.from("INVALID_ARGUMENT (code 400): Request contains an invalid argument."),
+]);
+const STATUS_PERMISSION_DENIED_ERROR = Buffer.concat([
+  Buffer.from([0x12, 0x5f]),
+  Buffer.from(
+    "PERMISSION_DENIED (code 403): Caller does not have permission to invoke the requested resource.",
+  ),
+]);
+const STATUS_RATE_LIMIT_A_VARINT_ERROR = Buffer.concat([
+  Buffer.from([0x12, 0x41]),
+  Buffer.from("RESOURCE_EXHAUSTED (code 429): Rate limit reached, try again now."),
+]);
+const STATUS_NOT_FOUND_TWO_BYTE_VARINT_ERROR = Buffer.concat([
+  Buffer.from([0x12, 0x80, 0x41]),
+  Buffer.from("NOT_FOUND (code 404): Requested entity was not found."),
+]);
 // Antigravity 1.5 states the quota reset only as a Go duration in its message.
 const STATUS_QUOTA_ERROR = Buffer.concat([
   Buffer.from([0x12, 0x6e]),
@@ -273,6 +293,54 @@ describe("watchAntigravityPromptOutcome", () => {
           class: "provider_error",
           message: "Request contains an invalid argument.",
           code: "INVALID_ARGUMENT",
+          retryable: false,
+        }),
+      );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, STATUS_INVALID_ARGUMENT_ERROR],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "Request contains an invalid argument.",
+          code: "INVALID_ARGUMENT",
+          retryable: false,
+        }),
+      );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, STATUS_PERMISSION_DENIED_ERROR],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "Caller does not have permission to invoke the requested resource.",
+          code: "PERMISSION_DENIED",
+          retryable: false,
+        }),
+      );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, STATUS_RATE_LIMIT_A_VARINT_ERROR],
+        ]),
+        reusable({
+          class: "usage_limit",
+          message: "Rate limit reached, try again now.",
+          code: "RESOURCE_EXHAUSTED",
+          retryable: true,
+        }),
+      );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, STATUS_NOT_FOUND_TWO_BYTE_VARINT_ERROR],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "Requested entity was not found.",
+          code: "NOT_FOUND",
           retryable: false,
         }),
       );
