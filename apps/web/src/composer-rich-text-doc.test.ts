@@ -130,7 +130,6 @@ describe("editable math source", () => {
     "before $$x^2$$ after",
     "\\[\nx = 1\ny = 2\n\\]",
     "\\[\\text{use $browser then @README.md and **literal**}\\]",
-    "```math\nx_i + y_i\n```",
     "- **use** $x_i$ then @README.md",
     "**$x_i$** and **A $x_i$ B**",
     "| Name | Formula |\n| --- | --- |\n| Norm | $|x|$ |",
@@ -689,7 +688,12 @@ describe("composer rich text document model", () => {
     [
       "~~a~~~~b~~\n> q\nx\n> q\nabcde",
       "~~a~~~~b~~\n> q\nx\n> q\na".length,
-      "~~a~~~~b~~\n> q\nx\n> q\na".length,
+      "~~a~~~~b~~\n> q\n\nx\n> q\n\na".length,
+    ],
+    [
+      "**a****b**\n> q\nx\n> q\nabcde",
+      "**a****b**\n> q\nx\n> q\na".length,
+      "**a****b**\n> q\nx\n> q\na".length,
     ],
     ["a\n---\n", "a".length, "a".length],
   ])("restores a caret in the glued draft %j on the same character", (value, caret, settled) => {

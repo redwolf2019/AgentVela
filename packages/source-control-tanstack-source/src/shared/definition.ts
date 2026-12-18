@@ -28,13 +28,20 @@ const KIND = SourceControlProviderKind.make("tanstack-source");
 
 const isTanStackSourceHost = (hostname: string) => hostname.toLowerCase() === TANSTACK_SOURCE_HOST;
 
+// Private PR branches live in `<owner>/<name>.private`, while PR URLs target `<owner>/<name>`.
+const pullRequestRepository = (repository: string) => repository.replace(/\.private$/iu, "");
+
 function parseChangeRequestUrl(url: URL) {
   const link = isTanStackSourceHost(url.hostname)
     ? parseChangeRequestPath(url, CHANGE_REQUEST_PATH)
     : null;
   return link === null
     ? null
-    : { ...link, repositoryUrl: `${url.origin}/@${CHANGE_REQUEST_PATH.exec(url.pathname)![1]}` };
+    : {
+        ...link,
+        repository: pullRequestRepository(link.repository),
+        repositoryUrl: `${url.origin}/@${pullRequestRepository(CHANGE_REQUEST_PATH.exec(url.pathname)![1]!)}`,
+      };
 }
 
 /**
@@ -47,7 +54,7 @@ export const withoutOwnerMark = (repository: string) => repository.replace(/^(?:
 function canonicalRepositoryKey(key: string): string | null {
   const slash = key.indexOf("/");
   return slash > 0 && isTanStackSourceHost(key.slice(0, slash))
-    ? `${TANSTACK_SOURCE_HOST}/${withoutOwnerMark(key.slice(slash + 1))}`
+    ? `${TANSTACK_SOURCE_HOST}/${pullRequestRepository(withoutOwnerMark(key.slice(slash + 1)))}`
     : null;
 }
 
@@ -101,8 +108,11 @@ export const definition = defineSourceControl({
     !Number.isSafeInteger(number) || number < 1
       ? null
       : webUrl
-        ? changeRequestUrlBelow(webUrl, `pull/${number}`)
-        : `https://${host}/@${withoutOwnerMark(repository)}/pull/${number}`,
+        ? changeRequestUrlBelow(
+            pullRequestRepository(webUrl.replace(/\/+$/u, "")),
+            `pull/${number}`,
+          )
+        : `https://${host}/@${pullRequestRepository(withoutOwnerMark(repository))}/pull/${number}`,
   parseChangeRequestUrl,
   commitUrl: (input) =>
     buildCommitUrl(
