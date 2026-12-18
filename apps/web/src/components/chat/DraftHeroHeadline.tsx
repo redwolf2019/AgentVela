@@ -288,8 +288,8 @@ function DraftHeroProjectPicker({
 }) {
   const gt = useGT();
   const triggerLabel = isScratchDraft
-    ? gt`No project`
-    : (resolvedProjectTitle ?? gt`Choose a project`);
+    ? gt("No project")
+    : (resolvedProjectTitle ?? gt("Choose a project"));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [popupMounted, setPopupMounted] = useState(false);
   const hasPopupContent = pickerOpen || popupMounted;
