@@ -941,11 +941,12 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         connection = started.connection;
         // The replaced Pi's compaction never ends, so prompts it held would wait forever.
         yield* sessionEventPermit.withPermits(1)(
-          Effect.sync(() => {
+          Effect.gen(function* () {
             nativeCompacting = false;
             rejectedHeldCount = 0;
             heldPrompts.length = 0;
             if (threadState !== null) threadState.settledTurn = null;
+            yield* clearExtensionStatuses();
           }),
         );
       });

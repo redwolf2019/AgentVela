@@ -3582,6 +3582,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           Effect.void;
         let reportRuntimeGone: Effect.Effect<void> = Effect.void;
         const requireRuntimeRestart = Effect.gen(function* () {
+          pendingWirePrompts.clear();
           yield* Ref.set(runtimeRestartRequired, true);
           yield* reportRuntimeGone;
         });

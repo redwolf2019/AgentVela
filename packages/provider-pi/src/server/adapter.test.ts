@@ -1079,13 +1079,10 @@ describe("PiAdapterV2", () => {
         const exit = yield* Fiber.join(switching);
         assert.equal(Exit.isFailure(exit), outcome !== "success");
         if (outcome === "error") {
-          const reuse = yield* runtime.resumeThread({ providerThread }).pipe(Effect.exit);
-          assert.isTrue(Exit.isFailure(reuse));
-          yield* takeEvent(
-            (event) =>
-              event.type === "provider_session.updated" && event.providerSession.status === "error",
-          );
           assert.deepEqual(runtime.providerSession.extensionStatuses, []);
+          const reuse = yield* runtime.resumeThread({ providerThread }).pipe(Effect.exit);
+          assert.isTrue(Exit.isSuccess(reuse));
+          assert.equal(runtime.providerSession.status, "ready");
           return;
         }
         assert.deepEqual(runtime.providerSession.extensionStatuses, [

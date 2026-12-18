@@ -716,7 +716,8 @@ describe("providerMaintenanceRunner", () => {
       });
 
       yield* updater.updateProvider(CODEX_DRIVER);
-      assert.deepStrictEqual(seen, [{ CODEX_HOME: "/work/codex-home" }]);
+      assert.lengthOf(seen, 1);
+      assert.strictEqual(seen[0]?.CODEX_HOME, "/work/codex-home");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

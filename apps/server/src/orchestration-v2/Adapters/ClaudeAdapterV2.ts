@@ -5887,7 +5887,7 @@ interface ClaudeSubagentProjectionTarget {
   readonly childRootNodeId: OrchestrationV2ExecutionNode["id"];
   readonly nextOrdinal: () => number;
   readonly toolCalls: Map<string, ActiveClaudeToolCall>;
-  readonly stopRequestedAt?: number | undefined;
+  readonly stopRequestedAt?: () => number | undefined;
 }
 
 /** Claude writes blocks separately with stop_reason null until the last.
@@ -8707,7 +8707,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               childRootNodeId,
               nextOrdinal: () => ++nextItemOrdinal,
               toolCalls,
-              stopRequestedAt,
+              stopRequestedAt: () => workflowStopRequestedAt.get(taskId),
             };
             const endOpenToolCalls = Effect.fnUntraced(function* () {
               if (toolCalls.size === 0) return;
@@ -10092,6 +10092,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 presentation: undefined,
                 startedAt: at,
               }));
+            const stopRequestedAt = target.stopRequestedAt?.();
             yield* settleToolCall({
               context: null,
               toolCall,
@@ -10102,9 +10103,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               completedAt: at,
               // A denial written before Stop (a declined approval) is not the Stop's.
               stopped:
-                target.stopRequestedAt !== undefined &&
+                stopRequestedAt !== undefined &&
                 field(line, "toolDenialKind") !== undefined &&
-                DateTime.toEpochMillis(at) >= target.stopRequestedAt,
+                DateTime.toEpochMillis(at) >= stopRequestedAt,
             });
           }
           if (line.type !== "assistant") return false;

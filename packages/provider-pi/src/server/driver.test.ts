@@ -56,6 +56,26 @@ const makePiSpawner = Effect.fnUntraced(function* (
     Effect.gen(function* () {
       assert.isTrue(ChildProcess.isStandardCommand(command));
       if (!ChildProcess.isStandardCommand(command)) return yield* Effect.die("Unexpected pipeline");
+      const isPi =
+        command.command === "custom-pi" ||
+        command.command === "pi" ||
+        command.command.endsWith("/pi") ||
+        command.command.endsWith("\\pi");
+      if (!isPi) {
+        return ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(999_999_999),
+          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: Stream.empty,
+          stderr: Stream.empty,
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        });
+      }
       launches.push(command);
       const version = command.args.includes("--version");
       const stdout = yield* Queue.unbounded<Uint8Array>();

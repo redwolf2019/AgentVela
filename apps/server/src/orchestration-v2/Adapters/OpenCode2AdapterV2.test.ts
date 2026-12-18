@@ -6399,7 +6399,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const runtime = yield* openCode2ReplayRuntimeWithInstructions([
         out("event.subscribe"),
         out("model.list", "<any>"),
-        reply("model.list", { location: { directory: WORK }, data: [] }),
+        reply("model.list", {
+          location: { directory: WORK },
+          data: [{ ...modelCatalog.data[0]!, id: "other-model", modelID: "other-model" }],
+        }),
         out("session.get", { sessionID: SESSION }),
         replyData("session.get", sessionInfo()),
         ...noOpenRequests,

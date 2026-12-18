@@ -1961,8 +1961,8 @@ describe("OrchestratorMcpService provider resolution", () => {
           completionWake: "always",
         });
 
-        if (scenario.timeoutMs === undefined) {
-          yield* service.waitForThread(scope, { threadId: parentThreadId });
+        if (scenario.timeoutMs === undefined || scenario.timeoutMs <= 45_000) {
+          yield* service.waitForThread(scope, { threadId: parentThreadId, ...budget });
           assert.deepEqual(yield* Ref.get(threadWaitBudgets), [scenario.budgetMs]);
         } else {
           const overCap = yield* service
