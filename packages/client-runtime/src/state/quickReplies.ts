@@ -44,6 +44,14 @@ export function createQuickReplies<R, E>(
 }
 
 export { QuickReplyPanel, quickReplyFailure } from "./quickReplyPanel.ts";
+export {
+  QUICK_REPLY_BUTTON_MARGIN,
+  QUICK_REPLY_DRAG_SLOP,
+  QuickReplyFloatingPosition,
+  clampQuickReplyFloatingPoint,
+  resolveQuickReplyFloatingPoint,
+  toQuickReplyFloatingPosition,
+} from "./quickReplyFloating.ts";
 
 export function makeQuickReplyRequestGuard(
   registry: AtomRegistry.AtomRegistry,

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { useStore } from "zustand";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import type { ChatCanvasPreview } from "./chatCanvasLayout";
@@ -67,6 +68,11 @@ export function ChatCanvas({
   detailsCardTopInset?: number;
 }) {
   const elementRef = useRef<HTMLDivElement | null>(null);
+  const [canvasElement, setCanvasElement] = useState<HTMLDivElement | null>(null);
+  const attachCanvas = useStableCallback((node: HTMLDivElement | null) => {
+    elementRef.current = node;
+    setCanvasElement(node);
+  });
   const widthProbeRef = useRef<HTMLDivElement | null>(null);
   const htmlPreviewWidthProbeRef = useRef<HTMLDivElement | null>(null);
   const [timelineElement, registerTimeline] = useState<HTMLElement | null>(null);
@@ -160,6 +166,7 @@ export function ChatCanvas({
     detailsCardInlineOpen,
   });
   const context = {
+    element: canvasElement,
     container: model.container,
     lane: model.lane,
     layout: model.layout,
@@ -182,7 +189,7 @@ export function ChatCanvas({
     <ChatCanvasContext value={context}>
       <div
         {...props}
-        ref={elementRef}
+        ref={attachCanvas}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"

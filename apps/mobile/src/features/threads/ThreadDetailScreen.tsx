@@ -1640,7 +1640,6 @@ function ThreadDetailBody(
           onOpen={openBrowserPreview}
         />
       ) : null}
-
       {showContent ? (
         <KeyboardStickyView
           enabled={keyboardStickyEnabled}
@@ -1691,11 +1690,6 @@ function ThreadDetailBody(
                       ]
               }
             >
-              <QuickRepliesButton
-                key={selectedThreadKey}
-                screen={props}
-                hidden={isProviderSubagent || composerSlotHidden}
-              />
               {/* Android clips accessibility bounds to the parent, so the floating control's
                 space stays inside this host, or TalkBack cannot reach the pill. */}
               {questionInFlow ? (
@@ -2034,6 +2028,12 @@ function ThreadDetailBody(
           </ComposerPopoverHost>
         </KeyboardStickyView>
       ) : null}
+      <QuickRepliesButton
+        key={`quick-replies:${selectedThreadKey}`}
+        screen={props}
+        hidden={!showContent || isProviderSubagent || composerSlotHidden}
+        resting={{ insets: controlInsets, overlayHeight: contentInsetEndAdjustment }}
+      />
       {goalSheetOpen ? (
         <ThreadGoalSheet
           presentation={goalPresentation}

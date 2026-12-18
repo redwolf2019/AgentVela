@@ -1,4 +1,12 @@
-import { act, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from "react";
+import {
+  act,
+  useImperativeHandle,
+  useLayoutEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import {
@@ -7,11 +15,27 @@ import {
 } from "@t3tools/client-runtime/state/context-window";
 import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 
+type PanEvent = { readonly translationX: number; readonly translationY: number };
+type PanHandlers = {
+  onStart?: () => void;
+  onUpdate?: (event: PanEvent) => void;
+  onFinalize?: (event: PanEvent, success: boolean) => void;
+};
+type StoredPosition = {
+  readonly horizontal: "left" | "right";
+  readonly x: number;
+  readonly vertical: "top" | "bottom";
+  readonly y: number;
+} | null;
+
 const state = vi.hoisted(() => ({
   keyboard: { isVisible: true, height: 300 },
   focused: true,
   back: null as (() => boolean) | null,
   radius: 27,
+  pans: [] as PanHandlers[],
+  position: null as StoredPosition,
+  positionListeners: new Set<() => void>(),
 }));
 type NativeNode = {
   measureInWindow: (visit: (x: number, y: number, width: number, height: number) => void) => void;
@@ -73,15 +97,84 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 400, height: 800, fontScale: 1 }),
 }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => state.focused }));
+vi.mock("react-native-gesture-handler", () => ({
+  GestureDetector: ({ children }: { children?: ReactNode }) => children,
+  Gesture: {
+    Pan: () => {
+      const handlers: PanHandlers = {};
+      state.pans.push(handlers);
+      const pan = {
+        minDistance: () => pan,
+        shouldCancelWhenOutside: () => pan,
+        runOnJS: () => pan,
+        onStart: (callback: PanHandlers["onStart"]) => ((handlers.onStart = callback), pan),
+        onUpdate: (callback: PanHandlers["onUpdate"]) => ((handlers.onUpdate = callback), pan),
+        onFinalize: (callback: PanHandlers["onFinalize"]) => (
+          (handlers.onFinalize = callback),
+          pan
+        ),
+      };
+      return pan;
+    },
+  },
+}));
+vi.mock("react-native-reanimated", () => ({
+  default: {
+    View: (props: NativeProps) => {
+      useLayoutEffect(() => {
+        props.onLayout?.();
+      }, []);
+      return (
+        <div
+          ref={(element) => {
+            if (element && props.onLayout) layoutHandlers.set(element, props.onLayout);
+          }}
+          style={props.style as CSSProperties}
+        >
+          {props.children}
+        </div>
+      );
+    },
+  },
+  useSharedValue: <T,>(initial: T) =>
+    useState(() => {
+      let current = initial;
+      return {
+        get: () => current,
+        set: (next: T) => {
+          current = next;
+        },
+        get value() {
+          return current;
+        },
+        set value(next: T) {
+          current = next;
+        },
+      };
+    })[0],
+  useAnimatedStyle: (updater: () => Record<string, unknown>) => updater(),
+}));
 vi.mock("react-native-keyboard-controller", () => ({
   useKeyboardState: <T,>(select: (value: typeof state.keyboard) => T) => select(state.keyboard),
+  useReanimatedKeyboardAnimation: () => ({
+    height: {
+      get: () => (state.keyboard.isVisible ? -state.keyboard.height : 0),
+      set: () => {},
+      get value() {
+        return state.keyboard.isVisible ? -state.keyboard.height : 0;
+      },
+    },
+  }),
 }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }));
 vi.mock("../../components/ComposerSurface", () => ({
   useComposerChrome: () => ({ borderRadius: state.radius }),
+  useComposerBottomInset: () => 34,
 }));
+vi.mock("../../components/ui/useBarInset", () => ({ useBarOverlap: () => 44 }));
+vi.mock("../layout/workspace-content-width", () => ({ useWorkspaceContentWidth: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: (props: NativeProps) => <span>{props.children}</span>,
 }));
@@ -100,6 +193,17 @@ vi.mock("../../state/quickReplies", async () => {
         replies: [{ id: "one", revision: "1", text: "Saved reply" }],
         devices: [],
       }),
+      position: () => state.position,
+      subscribePosition: (listener: () => void) => {
+        state.positionListeners.add(listener);
+        return () => {
+          state.positionListeners.delete(listener);
+        };
+      },
+      setPosition: (next: StoredPosition) => {
+        state.position = next;
+        for (const listener of state.positionListeners) listener();
+      },
     },
   };
 });
@@ -164,15 +268,18 @@ function setup(content?: ReactNode) {
   state.keyboard = { isVisible: true, height: 300 };
   state.back = null;
   state.radius = 27;
+  state.pans.length = 0;
+  state.position = null;
+  state.positionListeners.clear();
   readyUsage();
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   let props = initialProps;
-  const render = () =>
+  const render = (next = content) =>
     act(() =>
       root.render(
-        <OverlayPortalHost>{content ?? <ComposerContextUsage {...props} />}</OverlayPortalHost>,
+        <OverlayPortalHost>{next ?? <ComposerContextUsage {...props} />}</OverlayPortalHost>,
       ),
     );
   render();
@@ -189,7 +296,8 @@ function setup(content?: ReactNode) {
       props = { ...props, ...next };
       render();
     },
-    rerender: render,
+    remount: (next: ReactNode) => render(next),
+    rerender: () => render(),
     [Symbol.dispose]() {
       act(() => root.unmount());
       container.remove();
@@ -218,6 +326,42 @@ it("opens quick replies without a backdrop and closes them from the same button"
   expect(measure).toHaveBeenCalled();
   act(() => trigger.click());
   expect(fixture.container.textContent).not.toContain("Saved reply");
+});
+
+it("drags quick replies within bounds, closes an open popover, and persists position across remounts", async () => {
+  const screen = {
+    environmentId: EnvironmentId.make("local"),
+    canOperateThread: true,
+    connectionStateLabel: "connected",
+  } as ThreadDetailScreenProps;
+  using fixture = setup(<QuickRepliesButton screen={screen} hidden={false} />);
+  const trigger = fixture.container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Quick replies"]',
+  )!;
+  await act(async () => trigger.click());
+  expect(fixture.container.textContent).toContain("Saved reply");
+
+  const pan = state.pans.at(-1)!;
+  act(() => {
+    pan.onStart?.();
+  });
+  expect(fixture.container.textContent).not.toContain("Saved reply");
+
+  act(() => {
+    pan.onUpdate?.({ translationX: -800, translationY: -800 });
+    pan.onFinalize?.({ translationX: -800, translationY: -800 }, true);
+  });
+
+  expect(state.position).toEqual({ horizontal: "left", x: 8, vertical: "top", y: 52 });
+  expect(trigger.parentElement!.style.left).toBe("8px");
+  expect(trigger.parentElement!.style.top).toBe("52px");
+
+  fixture.remount(<QuickRepliesButton key="thread-b" screen={screen} hidden={false} />);
+  const remountedTrigger = fixture.container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Quick replies"]',
+  )!;
+  expect(remountedTrigger.parentElement!.style.left).toBe("8px");
+  expect(remountedTrigger.parentElement!.style.top).toBe("52px");
 });
 
 it("opens an in-window detail panel and restores suggestions after dismissing it", () => {

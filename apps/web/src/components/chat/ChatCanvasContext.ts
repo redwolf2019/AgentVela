@@ -11,6 +11,7 @@ export interface DetailsCardMeasurement {
 }
 
 export const ChatCanvasContext = createContext<{
+  element?: HTMLElement | null;
   container: { width: number; height: number };
   lane: { padding: number; minChatWidth: number };
   layout: ReturnType<typeof resolveChatCanvasLayout>;

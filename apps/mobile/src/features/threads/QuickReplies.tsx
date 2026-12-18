@@ -11,12 +11,15 @@ import { QUICK_REPLY_LENGTH, type EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { Pressable, View, type ViewInstance } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated from "react-native-reanimated";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AnchoredPopover } from "../../components/ui/AnchoredPopover";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { quickReplies } from "../../state/quickReplies";
+import { useQuickReplyFloating, type QuickReplyRestingPlacement } from "./quickReplyFloating";
 
 // Only what the launcher reads: importing the screen's props type would close an import cycle.
 interface QuickReplyScreen {
@@ -39,6 +42,7 @@ interface Props {
   environmentId: EnvironmentId;
   disabledReason: string | null;
   send(text: string): Promise<boolean>;
+  resting?: QuickReplyRestingPlacement;
 }
 export function SaveQuickReply({
   environmentId,
@@ -85,9 +89,11 @@ export function SaveQuickReply({
 export function QuickRepliesButton({
   screen,
   hidden,
+  resting,
 }: {
   screen: QuickReplyScreen;
   hidden: boolean;
+  resting?: QuickReplyRestingPlacement;
 }) {
   const gt = useGT();
   const focused = useIsFocused();
@@ -106,30 +112,46 @@ export function QuickRepliesButton({
       environmentId={screen.environmentId}
       disabledReason={disabledReason}
       send={send}
+      {...(resting ? { resting } : {})}
     />
   );
 }
+
 function QuickReplyLauncher(props: Props) {
   const gt = useGT();
   const [anchor, setAnchor] = useState<ViewInstance | null>(null);
   const [open, setOpen] = useState(false);
   const remeasure = useRef<() => void>(null);
+  const { buttonStyle, pan, handleContainerLayout } = useQuickReplyFloating({
+    resting: props.resting,
+    onDragStart: () => setOpen(false),
+    onLayoutNotify: () => remeasure.current?.(),
+  });
+
   return (
     <View
       pointerEvents="box-none"
-      className="absolute inset-0 z-[21]"
-      onLayout={() => remeasure.current?.()}
+      className="absolute inset-0 z-[25]"
+      onLayout={handleContainerLayout}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt("Quick replies")}
-        ref={setAnchor}
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((current) => !current)}
-        className="absolute top-0 right-2 size-11 items-center justify-center rounded-full border border-border bg-sheet"
-      >
-        <SymbolView name="text.bubble" size={18} tintColorClassName="accent-foreground" />
-      </Pressable>
+      <Animated.View style={buttonStyle} onLayout={() => remeasure.current?.()}>
+        <GestureDetector gesture={pan.gesture}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt("Quick replies")}
+            ref={setAnchor}
+            accessibilityState={{ expanded: open }}
+            onTouchStart={pan.resetTap}
+            onPress={(event) => {
+              if (pan.isTapSuppressed(event?.nativeEvent?.identifier)) return;
+              setOpen((current) => !current);
+            }}
+            className="size-11 items-center justify-center rounded-full border border-border bg-sheet"
+          >
+            <SymbolView name="text.bubble" size={18} tintColorClassName="accent-foreground" />
+          </Pressable>
+        </GestureDetector>
+      </Animated.View>
       {open && anchor && (
         <ReplyPopover
           {...props}

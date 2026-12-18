@@ -8,8 +8,18 @@ import {
 import { QUICK_REPLY_LENGTH, type EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { BookmarkPlusIcon, MessagesSquareIcon, MoreHorizontalIcon } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { cn } from "~/lib/utils";
 import { quickReplies } from "~/state/quickReplies";
+import { useChatCanvas } from "./ChatCanvasContext";
+import {
+  QUICK_REPLIES_POSITION_KEY,
+  StoredQuickReplyPosition,
+  createQuickReplyDrag,
+  quickReplyFloatingStyle,
+} from "./quickReplyDrag";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { Textarea } from "../ui/textarea";
@@ -63,32 +73,89 @@ export function SaveQuickReply({
   ) : null;
 }
 
-export function QuickRepliesButton(props: Props) {
+function quickReplyContainerClass(hasPosition: boolean, hasHost: boolean): string {
+  return cn(
+    "z-30 touch-none [-webkit-app-region:no-drag] [&_button]:cursor-grab [&_button:active]:cursor-grabbing",
+    !hasPosition
+      ? "absolute end-2 bottom-full mb-1"
+      : hasHost
+        ? "pointer-events-auto absolute"
+        : "fixed",
+  );
+}
+
+function QuickReplyTriggerPopover(
+  props: Props & { open: boolean; onOpenChange(open: boolean): void },
+) {
   const gt = useGT();
-  const [open, setOpen] = useState(false);
   return (
-    <div className="absolute end-2 bottom-full z-20 mb-1">
-      <Popover modal={false} open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <Button
-              type="button"
-              size="icon-sm-pill"
-              variant="outline"
-              aria-label={gt("Quick replies")}
-              title={gt("Quick replies")}
-            />
-          }
-        >
-          <MessagesSquareIcon />
-        </PopoverTrigger>
-        <PopoverPopup side="top" align="end" width="md">
-          <PopoverTitle>{gt("Quick replies")}</PopoverTitle>
-          {open && <ReplyContent {...props} close={() => setOpen(false)} />}
-        </PopoverPopup>
-      </Popover>
+    <Popover modal={false} open={props.open} onOpenChange={props.onOpenChange}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-sm-pill"
+            variant="outline"
+            aria-label={gt("Quick replies")}
+            title={gt("Quick replies")}
+          />
+        }
+      >
+        <MessagesSquareIcon />
+      </PopoverTrigger>
+      <PopoverPopup side="top" align="end" width="md">
+        <PopoverTitle>{gt("Quick replies")}</PopoverTitle>
+        {props.open && <ReplyContent {...props} close={() => props.onOpenChange(false)} />}
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+export function QuickRepliesButton(props: Props) {
+  const host = useChatCanvas()?.element ?? null;
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useLocalStorage(
+    QUICK_REPLIES_POSITION_KEY,
+    null,
+    StoredQuickReplyPosition,
+  );
+  const [drag] = useState(createQuickReplyDrag);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tears down active window drag listeners and body cursor styles if the button unmounts mid-drag
+  useEffect(() => () => drag.cancel(), [drag]);
+
+  const buttonNode = (
+    <div
+      ref={boxRef}
+      style={position ? quickReplyFloatingStyle(position) : undefined}
+      onPointerDown={(event) => {
+        if (!boxRef.current) return;
+        drag.begin(event, boxRef.current, {
+          host,
+          onDragStart: () => setOpen(false),
+          onCommit: setPosition,
+        });
+      }}
+      onKeyDownCapture={(event) => {
+        if (event.key === "Enter" || event.key === " ") drag.clearSuppressedClick();
+      }}
+      onClickCapture={(event) => {
+        if (
+          event.target instanceof Node &&
+          event.currentTarget.contains(event.target) &&
+          drag.consumeSuppressedClick()
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      className={quickReplyContainerClass(position !== null, host !== null)}
+    >
+      <QuickReplyTriggerPopover {...props} open={open} onOpenChange={setOpen} />
     </div>
   );
+
+  return position !== null && host !== null ? createPortal(buttonNode, host) : buttonNode;
 }
 
 function ReplyContent(props: Props & { close(): void }) {
