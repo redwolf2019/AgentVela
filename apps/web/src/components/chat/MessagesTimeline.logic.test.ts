@@ -3712,7 +3712,7 @@ describe("v2 run and attempt history", () => {
         entry: {
           id,
           createdAt: time(second),
-          runId: runId as never,
+          runId: RunId.make(runId),
           label: "Ran command",
           tone: "tool" as const,
           ...(endedSecond === undefined
@@ -3744,7 +3744,7 @@ describe("v2 run and attempt history", () => {
           createdAt: time(second),
           updatedAt: time(second),
           streaming: false,
-          ...(runId === null ? {} : { runId: RunId.make(runId) }),
+          runId: runId === null ? null : RunId.make(runId),
         },
       });
       const interrupt = (
