@@ -47,6 +47,8 @@ import {
 } from "@t3tools/contracts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as ServerConfig from "../config.ts";
+import * as GitManager from "../git/GitManager.ts";
+import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import {
   isNonRepositoryGitStderr,
   makeGitVcsDriverCore,
@@ -56,6 +58,7 @@ import {
 } from "./GitVcsDriverCore.ts";
 import { autoPullProjects } from "../serverRuntimeStartup.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
+import * as VcsDriverRegistry from "./VcsDriverRegistry.ts";
 import { VcsAutomaticFetchInterval } from "./VcsAutomaticFetchInterval.ts";
 import { gitConfigEnv, unsetInheritedRepositoryEnv } from "./VcsProcess.ts";
 
@@ -1728,10 +1731,27 @@ describe("pullCurrentBranch", () => {
         const driver = yield* makeGitVcsDriverCore().pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         );
+        const workflowLayer = GitWorkflowService.layer.pipe(
+          Layer.provide([
+            Layer.succeed(GitVcsDriver.GitVcsDriver, driver),
+            Layer.mock(GitManager.GitManager)({}),
+            Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+              resolve: ({ cwd: root }) =>
+                Effect.succeed({
+                  repository: { rootPath: root },
+                } as VcsDriverRegistry.VcsDriverHandle),
+            }),
+            FileSystem.layerNoop({ realPath: Effect.succeed }),
+          ]),
+        );
         const startup = yield* autoPullProjects(
           [{ id: ProjectId.make("behind"), workspaceRoot: cwd, autoPull: true }],
           { ...DEFAULT_SERVER_SETTINGS, defaultAutoPull: true },
-        ).pipe(Effect.provideService(GitVcsDriver.GitVcsDriver, driver), Effect.forkChild);
+        ).pipe(
+          Effect.provide(workflowLayer),
+          Effect.provideService(GitVcsDriver.GitVcsDriver, driver),
+          Effect.forkChild,
+        );
         yield* Deferred.await(fetchHeld);
         yield* TestClock.adjust("6 seconds");
         yield* Deferred.succeed(release, undefined);
