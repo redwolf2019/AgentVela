@@ -1,4 +1,3 @@
-import { VOICE_RECORDING_LIMIT_SECONDS } from "@t3tools/client-runtime/voice-input";
 import type { SpeechPcm } from "@t3tools/shared/speech";
 import { expect, it, vi } from "vite-plus/test";
 import { createEnvironmentTranscriber } from "./environmentTranscriber";
@@ -50,15 +49,14 @@ it("uploads the decoded 16-bit samples only after the recording is finished", as
   await expect(recording.transcribe("file:///draft.m4a", options)).resolves.toBe("hello");
 });
 
-it("trims at most one second of recorder padding and rejects longer recordings", async () => {
-  const limit = 16_000 * VOICE_RECORDING_LIMIT_SECONDS;
-  const padded = new Uint8Array((limit + 16_000 + 1) * 2);
-  padded[(limit - 1) * 2 + 1] = 64;
-  let bytes = padded.subarray(0, -2);
+it("uploads recordings longer than five minutes and rejects malformed PCM", async () => {
+  const longPcm = new Uint8Array(16_000 * 6 * 60 * 2);
+  longPcm[(16_000 * 6 * 60 - 1) * 2 + 1] = 64;
+  let bytes = longPcm;
   const upload = vi.fn(async (pcm: SpeechPcm) => {
     expect("s16le" in pcm).toBe(true);
     if (!("s16le" in pcm)) throw new Error("Expected 16-bit PCM");
-    expect(pcm.s16le.byteLength).toBe(limit * 2);
+    expect(pcm.s16le.byteLength).toBe(longPcm.byteLength);
     expect(
       new DataView(pcm.s16le.buffer, pcm.s16le.byteOffset, pcm.s16le.byteLength).getInt16(
         pcm.s16le.byteLength - 2,
@@ -74,9 +72,9 @@ it("trims at most one second of recorder padding and rejects longer recordings",
     decode: async () => bytes,
     upload,
   }).prepare(options);
-  await expect(recording.transcribe("file:///padded.m4a", options)).resolves.toBe("hello");
-  bytes = padded;
-  await expect(recording.transcribe("file:///too-long.m4a", options)).rejects.toThrow(
+  await expect(recording.transcribe("file:///long.m4a", options)).resolves.toBe("hello");
+  bytes = new Uint8Array(3);
+  await expect(recording.transcribe("file:///odd.m4a", options)).rejects.toThrow(
     "This recording couldn’t be read. Try recording again.",
   );
   expect(upload).toHaveBeenCalledOnce();
