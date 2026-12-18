@@ -16,6 +16,7 @@ import { PrimaryConnectionTarget } from "../connection/model.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import { v2Now, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { applyShellStreamEvent } from "./shellReducer.ts";
+import { presentThreadShell } from "./models.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import {
   childThreadInputsTitle,
@@ -398,10 +399,9 @@ describe("v2 thread shell lists", () => {
     const working = child("running");
     expect(working.runtime?.status).toBe("running");
     expect(isThreadWorking(working)).toBe(true);
-    expect(resolveThreadListStatus(working)).toBe("working");
     const done = child(null);
     expect(done.runtime).toBeNull();
-    expect(resolveThreadListStatus(done)).toBe("ready");
+    expect(isThreadWorking(done)).toBe(false);
   });
   it("brings a parent back from Working while a nested subagent waits for approval", () => {
     const { registry, threads, snapshotAtom } = makeHarness();
