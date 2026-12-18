@@ -3283,7 +3283,12 @@ it.effect.each(["visible", "outside recent runs", "read failure"] as const)(
           ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
-        const a = yield* makeLaptop(database, offers);
+        const retries = scenario === "read failure" ? yield* steppedRetries : undefined;
+        const a = yield* makeLaptop(database, offers).pipe(
+          retries === undefined
+            ? (effect) => effect
+            : Effect.provideService(RemoteDelegation.FollowRetrySchedule, retries.schedule),
+        );
         yield* a.remote.start();
         yield* linkTo(a.links, b, "full-access");
         yield* seedParent(a);
@@ -3380,8 +3385,10 @@ it.effect.each(["visible", "outside recent runs", "read failure"] as const)(
         if (scenario === "read failure") {
           expect(runsOf(yield* box_.orchestrator.getThreadProjection(remoteId))).toEqual(before);
           expect((yield* taskResult(a, queuedTask.id))?.result).toContain("could not be stopped");
+          yield* Queue.take(retries!.failed);
           yield* Ref.set(thread.real, box_.threads);
           yield* a.call("task_cancel", { taskId: queuedTask.id });
+          yield* Queue.offer(retries!.retry, undefined);
         }
         yield* a.call("task_cancel", { taskId: queuedTask.id });
 
