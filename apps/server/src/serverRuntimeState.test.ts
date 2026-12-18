@@ -259,6 +259,20 @@ describe("server ownership", () => {
             (spy) => Effect.sync(() => spy.mockRestore()),
           );
         }
+        const realStat = NodeFS.promises.stat.bind(NodeFS.promises);
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            vi.spyOn(NodeFS.promises, "stat").mockImplementation(((target, options) => {
+              if (target !== lockPath) return realStat(target, options as never);
+              try {
+                return Promise.resolve(NodeFS.statSync(target, options as never) as never);
+              } catch (cause) {
+                return Promise.reject(cause);
+              }
+            }) as typeof NodeFS.promises.stat),
+          ),
+          (spy) => Effect.sync(() => spy.mockRestore()),
+        );
         yield* ServerOwnership.acquireServerOwnership(statePath);
         if (operation === "unlink") {
           yield* fs.remove(lockPath);

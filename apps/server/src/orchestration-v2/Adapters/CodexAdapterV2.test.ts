@@ -1198,12 +1198,10 @@ describe("CodexAdapterV2 process exit", () => {
   it.effect("stops the app-server's systemd scope once its session closes", () => {
     const stoppedUnits: Array<string> = [];
     const agentScope: AgentScopeShape = {
+      ...AgentScope.defaultValue(),
       wrap: ({ command, args }) =>
         Effect.succeed({ command, args, unit: "t3code-codex-test.scope" }),
-      oomKilled: () => Effect.succeed(false),
       stop: (unit) => Effect.sync(() => void stoppedUnits.push(unit)),
-      kill: () => Effect.succeed(false),
-      clear: () => Effect.void,
     };
     const factoryLayer = CodexAdapterV2.layerAppServerClientFactory.pipe(
       Layer.provide(Layer.mock(PortScanner.PortDiscovery)({ trackAgent: () => () => {} })),

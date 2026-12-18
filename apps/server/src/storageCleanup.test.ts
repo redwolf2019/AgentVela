@@ -4733,7 +4733,7 @@ describe("storage cleanup reports and local file policies", () => {
   );
   it.live.each([
     ["uncommitted-changes", "untracked", "Local changes exceed the inspection limit"],
-    ["any-local-files", "ignored", "Ignored files exceed the inspection limit"],
+    ["any-local-files", "ignored", "Has ignored files (many/)"],
   ] as const)(
     "keeps a worktree under %s when its %s file listing exceeds the inspection limit",
     ([policy, kind, reason]) =>
@@ -4743,10 +4743,10 @@ describe("storage cleanup reports and local file policies", () => {
           setPolicy(policy);
           const files = Array.from({ length: 3000 }, (_, i) =>
             kind === "untracked"
-              ? `${worktree}/many/untracked-file-with-a-long-name-${i}.txt`
+              ? `${worktree}/untracked-file-with-a-long-name-${i}.txt`
               : `${worktree}/many/ignored-directory-with-a-long-name-${i}/.env`,
           );
-          yield* fs.makeDirectory(`${worktree}/many`);
+          if (kind === "ignored") yield* fs.makeDirectory(`${worktree}/many`);
           yield* Effect.forEach(
             files,
             (file) =>

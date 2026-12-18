@@ -225,6 +225,7 @@ function layerSessions(
       otherWorkingThreads: () => Effect.succeed([]),
       releaseUnlessBusy: () => Effect.succeed(true),
       forgetLoadedProviderThread: () => Effect.void,
+      holdForTurnStart: (_input, effect) => effect,
       subscribePromptSuggestion: () => Stream.empty,
     }),
   );

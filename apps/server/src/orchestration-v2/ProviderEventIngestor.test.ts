@@ -1189,6 +1189,102 @@ layer("ProviderEventIngestorV2", (it) => {
   );
 
   it.effect(
+    "ends a stored root provider turn on turn.terminal and skips its duplicate update",
+    () =>
+      Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const now = yield* DateTime.now;
+        const threadEvent = yield* threadCreatedEvent(now);
+        const threadId = threadEvent.threadId;
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThreadId = ProviderThreadId.make(`${threadId}:root-thread`);
+        const providerTurnId = ProviderTurnId.make(`${threadId}:root-turn`);
+        const nodeId = NodeId.make(`${threadId}:root-node`);
+        const runAttemptId = RunAttemptId.make(`${threadId}:attempt`);
+        const runningTurn = {
+          id: providerTurnId,
+          providerThreadId,
+          nodeId,
+          runAttemptId,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "running" as const,
+          startedAt: now,
+          completedAt: null,
+        };
+        yield* eventSink.write({
+          events: [
+            threadEvent,
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "provider-turn.updated",
+              threadId,
+              nodeId,
+              driver: CODEX_DRIVER,
+              providerInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: runningTurn,
+            },
+          ],
+        });
+
+        const ended = yield* ingestor.ingestNormalized({
+          providerSessionId,
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+          event: {
+            type: "turn.terminal",
+            driver: CODEX_DRIVER,
+            providerThreadId,
+            providerTurnId,
+            runOrdinal: 1,
+            status: "completed",
+            failure: null,
+            threadDisposition: "reusable",
+          },
+        });
+        assert.isTrue(
+          ended.some(
+            (entry) =>
+              entry.event.type === "provider-turn.updated" &&
+              entry.event.payload.status === "completed",
+          ),
+        );
+        const { providerTurns } = yield* projectionStore.getThreadRecords(
+          threadId,
+          ["providerTurns"],
+          {
+            providerTurnIds: [providerTurnId],
+          },
+        );
+        assert.equal(providerTurns[0]?.status, "completed");
+        assert.isNotNull(providerTurns[0]?.completedAt);
+
+        const repeated = yield* ingestor.ingestNormalized({
+          providerSessionId,
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+          event: {
+            type: "provider_turn.updated",
+            driver: CODEX_DRIVER,
+            providerTurn: {
+              ...runningTurn,
+              status: "completed",
+              completedAt: DateTime.add(now, { seconds: 1 }),
+            },
+          },
+        });
+        assert.deepEqual(repeated, []);
+      }),
+  );
+
+  it.effect(
     "preserves an answer committed after terminal normalization reads a pending question",
     () =>
       Effect.gen(function* () {
