@@ -95,6 +95,10 @@ describe("project files queries", () => {
     expect(getUnsavedProjectFileQueryData(environmentId, "/repo", "convex.json")).toBeNull();
     reopened.dispose();
     drainRegistryTasks();
+    expect(appAtomRegistry.getNodes().has(optimisticFile)).toBe(true);
+    // AtomRegistry rounds idle TTL expiry up into the next 1s timeoutResolution bucket.
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
+    drainRegistryTasks();
     expect(appAtomRegistry.getNodes().has(optimisticFile)).toBe(false);
   });
 

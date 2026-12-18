@@ -269,7 +269,7 @@ describe("Workbook preview limits", () => {
         "xl/worksheets/sheet1.xml",
         "",
         "Internal",
-        `<row r="1"><c r="A1" t="inlineStr"><is><t>${prefix}🚀tail</t></is></c></row>`,
+        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${prefix}🚀tail</t></is></c></row></sheetData></worksheet>`,
       ),
       "xlsx",
     );

@@ -181,10 +181,21 @@ vi.mock("../state/projects", () => ({
 }));
 vi.mock("../state/server", () => ({ serverEnvironment: {} }));
 vi.mock("../state/session", () => ({
+  environmentSession: { preparedConnectionValueAtom: () => "prepared-connection" },
   readEnvironmentScope: () => true,
   usePreparedConnection: () => ({ _tag: "Some", value: { httpBaseUrl: "https://example.com" } }),
 }));
-vi.mock("../state/atom-registry", () => ({ appAtomRegistry: {} }));
+vi.mock("../state/atom-registry", async () => {
+  const { Option } = await import("effect");
+  return {
+    appAtomRegistry: {
+      get: (atom: unknown) =>
+        atom === "prepared-connection"
+          ? Option.some({ httpBaseUrl: "https://example.com" })
+          : undefined,
+    },
+  };
+});
 vi.mock("../state/threads", () => ({ environmentThreadShells: {}, threadEnvironment: {} }));
 vi.mock("../state/entities", () => ({
   useLiveThreadLinkLabels: (text: string) => text,
@@ -1330,8 +1341,8 @@ describe("ThreadInlineFilePreview playback", () => {
       expect(audio.player.play).toHaveBeenCalledTimes(isLoaded ? 1 : 0);
       if (!isLoaded) {
         expect(audio.player.replace).not.toHaveBeenCalled();
-        audio.refresh.mockResolvedValue("https://example.com/sound.mp3");
       }
+      audio.refresh.mockResolvedValue("https://example.com/sound.mp3");
       await act(async () => button.click());
       expect(audio.player.play).toHaveBeenCalledTimes(isLoaded ? 2 : 1);
       audio.status = { ...audio.status, isLoaded: true, didJustFinish: true, currentTime: 10 };
