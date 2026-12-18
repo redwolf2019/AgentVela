@@ -226,9 +226,21 @@ describe("commandProgramName", () => {
     ["exec -ca '>out' git status", "git"],
     [`script --quiet --return -c "git status" /dev/null`, "git"],
     [`script -qc"npm test" /dev/null`, "npm"],
+    ["nice make -j8", "make"],
+    ['nice -n -5 python3 -c "print(1)"', "python3"],
+    ["nice --adjustment=10 cargo test", "cargo"],
+    ["nice -10 cargo test", "cargo"],
+    ["nice -n 10 -- git status", "git"],
   ])("unwraps process-launch wrappers: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
+
+  it.each(["nice -n 10", "nice -n invalid cargo"])(
+    "keeps nice as the program without a valid wrapped command: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBe("nice");
+    },
+  );
 
   it.each([
     ["! git diff --quiet", "git"],
