@@ -445,7 +445,7 @@ it("leaves Usage hardware Back to its own previous-page handler", async () => {
 });
 
 it("aligns split-view floating compose FAB with listPaneWidth and avoids doubling bottomClearance when nested disabled", async () => {
-  using _actEnvironment = setup(true, true, selected("usage"));
+  using _actEnvironment = setup(true, true, selected("threads"));
 
   const paneWidth = 300;
   const expectedBarWidth = floatingTabsBarWidth(paneWidth, 0);
@@ -512,7 +512,7 @@ it("aligns split-view floating compose FAB with listPaneWidth and avoids doublin
 });
 
 it("hides the Android compose FAB while the soft keyboard is visible without dropping bottom clearance", async () => {
-  using _actEnvironment = setup(true, true, selected("usage"));
+  using _actEnvironment = setup(true, true, selected("threads"));
   mocks.keyboardShowing = true;
 
   const paneWidth = 300;

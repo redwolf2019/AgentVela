@@ -7,6 +7,7 @@ export function useWorkspaceCompose() {
   const gt = useGT();
   const workspace = useWorkspaceTabs();
   const { startNewTask } = useAdaptiveWorkspaceLayout();
-  if (!workspace) return null;
+  if (!workspace || workspace.settingsOpen || workspace.state.selectedTab !== "threads")
+    return null;
   return { label: gt("New chat"), onPress: startNewTask } as const;
 }

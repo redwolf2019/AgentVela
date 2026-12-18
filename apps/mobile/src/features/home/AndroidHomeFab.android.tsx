@@ -16,6 +16,7 @@ import { FabScrollContext, FabTopContext } from "./FabScrollContext";
 import { updateFabScroll } from "./fab-scroll";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { WorkspaceTabsContext, useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
+import { useAndroidWorkspaceRoot } from "../layout/workspace/AndroidWorkspaceTabsProvider";
 import {
   FLOATING_TABS,
   floatingTabsBarWidth,
@@ -46,6 +47,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
     ? floatingTabsMetrics(enabledTabs.length + 1, scale, fabSize, barWidth).height
     : fabSize;
   const workspace = useWorkspaceTabs();
+  const androidRoot = useAndroidWorkspaceRoot();
   const keyboardVisible = useSoftKeyboardShowing();
   const scrollState = useRef({ anchor: 0, expanded: true });
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -60,7 +62,12 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
   };
 
   const active = !props.disabled;
-  const fabActive = active && (!props.sidebar || floatingTabsEnabled) && state.hasConnections;
+  const composeAllowed =
+    (props.showCompose ?? true) &&
+    !(androidRoot?.settingsOpen ?? false) &&
+    (workspace === null || workspace === undefined || workspace.state.selectedTab === "threads");
+  const fabActive =
+    active && composeAllowed && (!props.sidebar || floatingTabsEnabled) && state.hasConnections;
   const showFab = fabActive && !keyboardVisible && floatingWidth !== null;
   const fabPosition = androidHomeFabPosition(insets.bottom, props.sidebar);
   const bottomClearance = floatingTabsEnabled

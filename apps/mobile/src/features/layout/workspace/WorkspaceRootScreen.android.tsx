@@ -46,13 +46,16 @@ function WorkspaceRoot() {
   const { fabClearance, fabSize } = useAndroidControlSizing();
   const paneInsets =
     layout.usesSplitView || floatingTabsEnabled ? insets : { ...insets, bottom: 0 };
-  const bottomClearance = layout.usesSplitView
-    ? workspace.bottomClearance
-    : floatingTabsEnabled
-      ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
-      : fabClearance + 16;
-  const paneContext = { ...workspace, bottomClearance };
+  const bottomClearanceFor = (paneTab: WorkspaceTab) =>
+    layout.usesSplitView
+      ? workspace.bottomClearance
+      : floatingTabsEnabled
+        ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
+        : paneTab === "threads"
+          ? fabClearance + 16
+          : 16;
   const tab = workspace.state.selectedTab;
+  const paneContext = { ...workspace, bottomClearance: bottomClearanceFor(tab) };
   const renderPane = (paneTab: WorkspaceTab) =>
     paneTab === "threads" ? (
       <HomeRouteScreen />
@@ -123,9 +126,12 @@ function WorkspaceRoot() {
                 tabs={TABS}
                 selected={tab}
                 renderTab={(paneTab) => (
-                  <WorkspaceTabsContext value={paneContext}>
+                  <WorkspaceTabsContext
+                    value={{ ...workspace, bottomClearance: bottomClearanceFor(paneTab) }}
+                  >
                     <AndroidHomeFabLayout
                       disabled={layout.usesSplitView}
+                      showCompose={paneTab === "threads"}
                       reserveSafeAreaBottom={!workspaceUsesColumns(paneTab)}
                       onStartNewTask={startNewTask}
                     >

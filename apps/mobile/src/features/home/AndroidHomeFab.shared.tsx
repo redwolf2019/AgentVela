@@ -6,6 +6,7 @@ export function AndroidHomeFabLayout(props: {
   readonly sidebar?: boolean;
   readonly paneWidth?: number;
   readonly disabled?: boolean;
+  readonly showCompose?: boolean;
   readonly reserveSafeAreaBottom?: boolean;
 }) {
   return <>{props.children}</>;
