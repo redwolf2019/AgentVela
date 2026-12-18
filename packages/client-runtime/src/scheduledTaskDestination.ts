@@ -19,7 +19,7 @@ export function scheduledTaskDestinationRows(
     .filter(
       (thread) =>
         thread.archivedAt === null &&
-        thread.delegatedFrom === null &&
+        thread.delegatedFrom == null &&
         isListedThreadLineage(thread.lineage) &&
         thread.environmentId === target.environmentId &&
         thread.projectId === target.projectId &&

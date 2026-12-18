@@ -2021,6 +2021,17 @@ describe("DesktopBrowserHost", () => {
         }),
       );
       yield* command(host, 3, "Page.startScreencast");
+      yield* host.handleCommandLine(
+        encodeJson({
+          type: "cdp",
+          ...key,
+          message: encodeJson({
+            id: 4,
+            method: "Page.navigate",
+            params: { url: "https://example.com" },
+          }),
+        }),
+      );
       tabs[0]!.emit("Runtime.consoleAPICalled", {
         args: Array(2048).fill("x".repeat(40 * 1024)),
       });
@@ -2036,10 +2047,8 @@ describe("DesktopBrowserHost", () => {
       });
       tabs[0]!.settleFocus();
       yield* settle;
-      expect(send).not.toHaveBeenCalledWith("Target.setAutoAttach", {
-        autoAttach: true,
-        waitForDebuggerOnStart: true,
-        flatten: true,
+      expect(send).not.toHaveBeenCalledWith("Page.navigate", {
+        url: "https://example.com",
       });
       expect(send).toHaveBeenCalledWith("Page.stopScreencast");
       expect(tabs[0]!.focusEmulation).toEqual([true, false]);
