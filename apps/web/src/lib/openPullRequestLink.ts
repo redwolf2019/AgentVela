@@ -52,6 +52,7 @@ export function usePullRequestPreviewTarget(
 export function pullRequestLinkPanelTarget(input: {
   readonly url: string;
   readonly environmentId: EnvironmentId | undefined;
+  readonly projectId?: ProjectId | undefined;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly lendHostProject: boolean;
 }) {
@@ -64,6 +65,7 @@ export function pullRequestLinkPanelTarget(input: {
     projects: readProjects(),
     configLoaded: (environmentId) => serverConfigs.has(environmentId),
     environmentId: input.environmentId,
+    projectId: input.projectId,
     primaryEnvironmentId: input.primaryEnvironmentId,
     lendHostProject: input.lendHostProject,
   });

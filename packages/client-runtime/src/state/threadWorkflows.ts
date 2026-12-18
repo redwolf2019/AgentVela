@@ -247,7 +247,7 @@ export function deriveThreadQueueWorkflowState(
 export function queuedRunMoves(
   queued: ReadonlyArray<{ readonly run: Pick<Run, "id"> }>,
   index: number,
-  resolve: M = mFallback,
+  resolve: MFunctionType = mFallback,
 ) {
   if (queued.length < 2 || !queued[index]) return [];
   return [

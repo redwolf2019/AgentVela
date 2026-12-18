@@ -1,4 +1,5 @@
 import { m } from "../i18n/messages";
+import { hasPresentedActiveVoiceInput } from "../speech/voiceInputSession";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
