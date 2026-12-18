@@ -519,7 +519,7 @@ it("blocks leaving the page until the imported projects have landed", async () =
   expect(state.createProject).toHaveBeenCalledTimes(2);
 });
 
-it("gives projects a later scan finds the default, unless the main box was unchecked", async () => {
+it("gives projects a later scan finds the default, unless opted out or unchecked", async () => {
   using _now = setup();
   await using _screen = await mountWelcome();
   // Turning on another agent rescans and finds a recent project the user has not seen.
@@ -532,13 +532,23 @@ it("gives projects a later scan finds the default, unless the main box was unche
     );
 
   await click("Review all 2");
-  await click("Select none");
+  await vi.waitFor(() => expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(3));
+  // Unchecking one project keeps new rescans selected by default.
+  await act(async () => document.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]?.click());
   await findProject("/projects/third");
-  await vi.waitFor(() => expect(button("Import 1 project and start").disabled).toBe(false));
+  await vi.waitFor(() => expect(button("Import 2 projects and start").disabled).toBe(false));
 
+  // Select none opts out, so a later rescan leaves newly found projects unchecked.
+  await click("Select none");
+  await findProject("/projects/fourth");
+  await vi.waitFor(() => expect(button("Start").disabled).toBe(false));
+
+  // Re-selecting and unchecking the main box also opts out.
+  await click("Select all");
+  await vi.waitFor(() => expect(button("Import 4 projects and start").disabled).toBe(false));
   const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
   await act(async () => importProjects?.click());
-  await findProject("/projects/fourth");
+  await findProject("/projects/fifth");
   await vi.waitFor(() => expect(button("Start").disabled).toBe(false));
 });
 

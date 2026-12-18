@@ -1621,7 +1621,7 @@ describe("ChatMarkdown copy", () => {
 describe("ChatMarkdown file chip tooltips", () => {
   it("stays open while the pointer selects the path, then closes when it leaves", async () => {
     setup();
-    await using screen = await renderText("[notes](/tmp/project/docs/notes.md)");
+    await using screen = await renderText("[notes.md](/tmp/project/docs/notes.md)");
     await userEvent.hover(screen.container.querySelector(".chat-markdown-file-link")!);
     const path = page.getByText("/tmp/project/docs/notes.md");
     await expect.element(path).toBeVisible();
@@ -1639,7 +1639,9 @@ describe("ChatMarkdown file chip tooltips", () => {
     setup();
     const path =
       "/tmp/project/packages/client-runtime/src/state/generated/environment-connection-handshake-retry-policy-fixtures.ts";
-    await using screen = await renderText(`See [the fixtures](${path}).`);
+    await using screen = await renderText(
+      `See [environment-connection-handshake-retry-policy-fixtures.ts](${path}).`,
+    );
 
     await userEvent.hover(screen.container.querySelector(".chat-markdown-file-link")!);
     const tooltip = page.getByText(path);

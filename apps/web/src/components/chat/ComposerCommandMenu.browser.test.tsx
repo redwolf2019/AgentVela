@@ -38,8 +38,18 @@ const tooltipText = () =>
   null;
 const viewport = () => document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
 
+function FocusedMenu(props: { activeItemId: string | null }) {
+  return (
+    <>
+      <input aria-label="Composer" aria-controls="suggestions" />
+      <Menu activeItemId={props.activeItemId} />
+    </>
+  );
+}
+
 it("closes the highlighted row's description tooltip when the menu scrolls", async () => {
-  await using _screen = await render(<Menu activeItemId="command:0" />);
+  await using screen = await render(<FocusedMenu activeItemId="command:0" />);
+  await userEvent.click(screen.getByRole("textbox", { name: "Composer" }));
   await vi.waitFor(() => expect(tooltipText()).toBe(`${LONG} 0`));
 
   viewport().scrollTop = 40;
@@ -47,23 +57,25 @@ it("closes the highlighted row's description tooltip when the menu scrolls", asy
 });
 
 it("keeps the tooltip open when highlighting scrolls a row into view", async () => {
-  await using screen = await render(<Menu activeItemId="command:0" />);
+  await using screen = await render(<FocusedMenu activeItemId="command:0" />);
+  await userEvent.click(screen.getByRole("textbox", { name: "Composer" }));
   await vi.waitFor(() => expect(tooltipText()).toBe(`${LONG} 0`));
 
   const onScroll = vi.fn();
   viewport().addEventListener("scroll", onScroll);
-  await screen.rerender(<Menu activeItemId="command:25" />);
+  await screen.rerender(<FocusedMenu activeItemId="command:25" />);
   await vi.waitFor(() => expect(onScroll).toHaveBeenCalled());
   expect(tooltipText()).toBe(`${LONG} 25`);
 });
 
 it("closes the highlighted row's description tooltip when a modal dialog opens over the menu", async () => {
-  await using screen = await render(<Menu activeItemId="command:0" />);
+  await using screen = await render(<FocusedMenu activeItemId="command:0" />);
+  await userEvent.click(screen.getByRole("textbox", { name: "Composer" }));
   await vi.waitFor(() => expect(tooltipText()).toBe(`${LONG} 0`));
 
   await screen.rerender(
     <>
-      <Menu activeItemId="command:0" />
+      <FocusedMenu activeItemId="command:0" />
       <Dialog open>
         <DialogPopup>
           <DialogTitle>Usage</DialogTitle>

@@ -462,7 +462,7 @@ export function startEnvironmentDeviceWatches(deps: {
 }
 
 /** The floating source a panel tab would become: its browser or device, if it has one. */
-export function panelSurfaceMiniPlayerSource(
+function panelSurfaceMiniPlayerSource(
   surface: RightPanelSurface | null,
 ): PreviewMiniPlayerSource | null {
   if (surface?.kind === "preview" && surface.resourceId) {
@@ -473,7 +473,7 @@ export function panelSurfaceMiniPlayerSource(
 }
 
 /** Ends the float of a browser or device once the open panel shows it again. */
-export function dockFloatingPreviewInPanel(threadRef: ScopedThreadRef): void {
+function dockFloatingPreviewInPanel(threadRef: ScopedThreadRef): void {
   const miniPlayer = usePreviewMiniPlayerStore.getState();
   const floating = miniPlayer.byThreadKey[scopedThreadKey(threadRef)]?.source;
   if (!floating) return;
