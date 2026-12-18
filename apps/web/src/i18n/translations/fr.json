@@ -95,6 +95,14 @@
   "85b2c80d3832bd14": "Impossible d’obtenir un code d’appairage là-bas",
   "c7b1524d9b492428": "Association impossible",
   "b455e8f32a9d4c40": "une machine",
+  "ab8db0a9891286d5": "Vérification de l’accès sur {target}…",
+  "c3d18bfa6be7085f": "{target} est désactivé dans cette app.",
+  "9e6d1e8da566a787": "Activez-le pour associer sans code d’appairage.",
+  "d4bcddd147d9eaf3": "Connexion à {target}…",
+  "400de52f3af3ca41": "{target} n’a pas encore approuvé cet appareil.",
+  "a446062e59b24a42": "Impossible de se connecter à {target}.",
+  "3d19dc04dac1e4f0": "{target} n’est pas en ligne dans AgentVela.",
+  "6056fe80b9601d70": "Lancez AgentVela dessus, puis reconnectez-vous pour associer sans code d’appairage.",
   "4cded869dea19ab2": "En attente d’une réponse dans le fil d’origine",
   "2b94dca2d528688f": "Machine associée",
   "929e93b30d895f49": "{target} associé",
@@ -1034,7 +1042,6 @@
   "9994f83bb646b63a": "Réponse du flux vocal non valide.",
   "3a4c2fefeedda58e": "La connexion vocale s’est fermée. Veuillez enregistrer à nouveau.",
   "225377109c2176bf": "Impossible de se connecter à la transcription en direct.",
-  "d4d76679622159b1": "Les enregistrements vocaux sont limités à cinq minutes.",
   "c89f26f6281ae8e3": "Impossible d’envoyer l’audio du microphone.",
   "a632405c369fa0cb": "Impossible de terminer la transcription en direct.",
   "4236c0d288853bf7": "Échec du compactage du contexte",
@@ -3798,6 +3805,15 @@
     " aucune adresse joignable par une autre machine. Saisissez son adresse https ou Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Code d’appairage",
+  "4168173e027a261c": [
+    "Votre session sur ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " ne peut pas créer de codes d’appairage."
+  ],
   "e8235ebb43ad7228": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici.",
   "a974e6c3c613e452": [
     "Créez un lien sur ",
@@ -6956,6 +6972,7 @@
   "25fa8592a887a29b": "Impossible de copier la commande d’extraction de la {term, select, mr {merge request} cr {demande de modification} other {pull request}} dans le presse-papiers.",
   "ff49cda2006d155a": "Impossible de vérifier l’appartenance à la pile",
   "be49947d8fca9505": "Vérification de l’appartenance à la pile…",
+  "6e70ac42103bf026": "En file d’attente (#{position}, {state, select, locked {verrouillée} mergeable {prête à fusionner} other {en attente des vérifications} queued {en attente} unmergeable {fusion impossible}})",
   "a2e58d83bc5daf36": "Fusion automatique",
   "6a2b21500ebf1305": "Réduire le panneau de la {term, select, mr {merge request} cr {demande de modification} other {pull request}}",
   "9f07c0e2e791c6b0": "{count, plural, one {{formatted} fichier modifié} other {{formatted} fichiers modifiés}}",
@@ -9271,6 +9288,7 @@
   "791d30fae1b05310": "Choisir une machine",
   "9cab5bd6475291cf": "Vérifier cette adresse",
   "03ce9bea5f88ddbd": "Cette app ne peut pas confirmer qu’il s’agit de l’une de vos machines. Le code d’appairage que vous collez y est envoyé.",
+  "906ff163a619191c": "Utiliser plutôt un code d’appairage",
   "30b696434167411f": "Associé",
   "80bbda74ee500b82": "Machine",
   "4e7b0a3ced2d0f97": "Associer plusieurs environnements",

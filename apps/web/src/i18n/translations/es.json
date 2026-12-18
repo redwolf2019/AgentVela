@@ -95,6 +95,14 @@
   "85b2c80d3832bd14": "No se pudo obtener un código de emparejamiento allí",
   "c7b1524d9b492428": "No se pudo vincular",
   "b455e8f32a9d4c40": "una máquina",
+  "ab8db0a9891286d5": "Comprobando el acceso en {target}…",
+  "c3d18bfa6be7085f": "{target} está desactivado en esta app.",
+  "9e6d1e8da566a787": "Actívalo para vincular sin un código de emparejamiento.",
+  "d4bcddd147d9eaf3": "Conectando con {target}…",
+  "400de52f3af3ca41": "{target} aún no ha aprobado este dispositivo.",
+  "a446062e59b24a42": "No se pudo conectar con {target}.",
+  "3d19dc04dac1e4f0": "{target} no está en línea en AgentVela.",
+  "6056fe80b9601d70": "Inicia AgentVela allí y vuelve a conectar para vincular sin un código de emparejamiento.",
   "4cded869dea19ab2": "Esperando una respuesta en el hilo original",
   "2b94dca2d528688f": "Se vinculó una máquina",
   "929e93b30d895f49": "Se vinculó {target}",
@@ -1034,7 +1042,6 @@
   "9994f83bb646b63a": "Respuesta no válida del flujo de voz.",
   "3a4c2fefeedda58e": "La conexión de voz se cerró. Vuelve a grabar.",
   "225377109c2176bf": "No se pudo conectar con la transcripción en directo.",
-  "d4d76679622159b1": "Las grabaciones de voz están limitadas a cinco minutos.",
   "c89f26f6281ae8e3": "No se pudo enviar el audio del micrófono.",
   "a632405c369fa0cb": "No se pudo terminar la transcripción en directo.",
   "4236c0d288853bf7": "Falló la compactación del contexto",
@@ -3798,6 +3805,15 @@
     " a la que pueda acceder otra máquina. Introduce su dirección https o de Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Código de emparejamiento",
+  "4168173e027a261c": [
+    "Tu sesión en ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " no puede crear códigos de emparejamiento."
+  ],
   "e8235ebb43ad7228": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código.",
   "a974e6c3c613e452": [
     "Crea un enlace en ",
@@ -6955,6 +6971,7 @@
   "25fa8592a887a29b": "No se pudo copiar el comando de checkout de la {term, select, mr {merge request} cr {solicitud de cambios} other {pull request}} al portapapeles.",
   "ff49cda2006d155a": "No se pudo comprobar la pertenencia a la pila",
   "be49947d8fca9505": "Comprobando la pertenencia a la pila…",
+  "6e70ac42103bf026": "En cola (#{position}, {state, select, locked {bloqueada} mergeable {lista para fusionar} other {esperando comprobaciones} queued {en espera} unmergeable {no se puede fusionar}})",
   "a2e58d83bc5daf36": "Fusión automática",
   "6a2b21500ebf1305": "Contraer el panel de la {term, select, mr {merge request} cr {solicitud de cambios} other {pull request}}",
   "9f07c0e2e791c6b0": "{count, plural, one {{formatted} archivo cambiado} other {{formatted} archivos cambiados}}",
@@ -9269,6 +9286,7 @@
   "791d30fae1b05310": "Elige una máquina",
   "9cab5bd6475291cf": "Comprobar esta dirección",
   "03ce9bea5f88ddbd": "Esta app no puede confirmar que sea una de tus máquinas. El código de emparejamiento que pegues se envía allí.",
+  "906ff163a619191c": "Usar un código de emparejamiento en su lugar",
   "30b696434167411f": "Vinculado",
   "80bbda74ee500b82": "Máquina",
   "4e7b0a3ced2d0f97": "Vincular varios entornos",

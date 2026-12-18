@@ -95,6 +95,14 @@
   "85b2c80d3832bd14": "Kunde inte hämta en parkopplingskod där",
   "c7b1524d9b492428": "Kunde inte länka",
   "b455e8f32a9d4c40": "en dator",
+  "ab8db0a9891286d5": "Kontrollerar åtkomst på {target}…",
+  "c3d18bfa6be7085f": "{target} är avstängd i den här appen.",
+  "9e6d1e8da566a787": "Slå på den för att länka utan parkopplingskod.",
+  "d4bcddd147d9eaf3": "Ansluter till {target}…",
+  "400de52f3af3ca41": "{target} har inte godkänt den här enheten än.",
+  "a446062e59b24a42": "Kunde inte ansluta till {target}.",
+  "3d19dc04dac1e4f0": "{target} är inte online i AgentVela.",
+  "6056fe80b9601d70": "Starta AgentVela där och återanslut sedan för att länka utan parkopplingskod.",
   "4cded869dea19ab2": "Väntar på svar i den ursprungliga tråden",
   "2b94dca2d528688f": "Länkade en dator",
   "929e93b30d895f49": "Länkade {target}",
@@ -1034,7 +1042,6 @@
   "9994f83bb646b63a": "Ogiltigt svar från talströmmen.",
   "3a4c2fefeedda58e": "Röstanslutningen stängdes. Spela in igen.",
   "225377109c2176bf": "Kunde inte ansluta till livetranskribering.",
-  "d4d76679622159b1": "Röstinspelningar är begränsade till fem minuter.",
   "c89f26f6281ae8e3": "Kunde inte skicka ljud från mikrofonen.",
   "a632405c369fa0cb": "Kunde inte slutföra livetranskriberingen.",
   "4236c0d288853bf7": "Kontextkomprimeringen misslyckades",
@@ -3798,6 +3805,15 @@
     " som en annan dator kan nå. Ange dess https- eller Tailscale-adress."
   ],
   "7ebb23e6bf9b19e8": "Parkopplingskod",
+  "4168173e027a261c": [
+    "Din session på ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " kan inte skapa parkopplingskoder."
+  ],
   "e8235ebb43ad7228": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här.",
   "a974e6c3c613e452": [
     "Skapa en länk på ",
@@ -6961,6 +6977,7 @@
   "25fa8592a887a29b": "Kunde inte kopiera checkout-kommandot för {term, select, mr {merge requesten} cr {ändringsbegäran} other {pull requesten}} till urklipp.",
   "ff49cda2006d155a": "Kunde inte kontrollera medlemskap i stacken",
   "be49947d8fca9505": "Kontrollerar medlemskap i stacken…",
+  "6e70ac42103bf026": "I kö (#{position}, {state, select, locked {låst} mergeable {redo att slås ihop} other {väntar på kontroller} queued {väntar} unmergeable {kan inte slås ihop}})",
   "a2e58d83bc5daf36": "Automatisk merge",
   "6a2b21500ebf1305": "Fäll ihop panelen för {term, select, mr {merge request} cr {ändringsbegäran} other {pull request}}",
   "9f07c0e2e791c6b0": "{count, plural, one {{formatted} ändrad fil} other {{formatted} ändrade filer}}",
@@ -9277,6 +9294,7 @@
   "791d30fae1b05310": "Välj en dator",
   "9cab5bd6475291cf": "Kontrollera den här adressen",
   "03ce9bea5f88ddbd": "Appen kan inte bekräfta att det är en av dina datorer. Parkopplingskoden du klistrar in skickas dit.",
+  "906ff163a619191c": "Använd en parkopplingskod i stället",
   "30b696434167411f": "Länkad",
   "80bbda74ee500b82": "Dator",
   "4e7b0a3ced2d0f97": "Länka flera miljöer",

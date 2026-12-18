@@ -95,6 +95,14 @@
   "85b2c80d3832bd14": "Dort konnte kein Kopplungscode erstellt werden",
   "c7b1524d9b492428": "Verknüpfen fehlgeschlagen",
   "b455e8f32a9d4c40": "einen Rechner",
+  "ab8db0a9891286d5": "Zugriff auf {target} wird geprüft…",
+  "c3d18bfa6be7085f": "{target} ist in dieser App ausgeschaltet.",
+  "9e6d1e8da566a787": "Einschalten, um ohne Kopplungscode zu verknüpfen.",
+  "d4bcddd147d9eaf3": "Verbindung zu {target} wird hergestellt…",
+  "400de52f3af3ca41": "{target} hat dieses Gerät noch nicht genehmigt.",
+  "a446062e59b24a42": "Verbindung zu {target} konnte nicht hergestellt werden.",
+  "3d19dc04dac1e4f0": "{target} ist in AgentVela nicht online.",
+  "6056fe80b9601d70": "Starte AgentVela dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
   "4cded869dea19ab2": "Wartet auf eine Antwort im ursprünglichen Thread",
   "2b94dca2d528688f": "Rechner verknüpft",
   "929e93b30d895f49": "{target} verknüpft",
@@ -1034,7 +1042,6 @@
   "9994f83bb646b63a": "Ungültige Antwort des Sprachstreams.",
   "3a4c2fefeedda58e": "Die Sprachverbindung wurde getrennt. Bitte nimm erneut auf.",
   "225377109c2176bf": "Verbindung zur Live-Transkription fehlgeschlagen.",
-  "d4d76679622159b1": "Sprachaufnahmen sind auf fünf Minuten begrenzt.",
   "c89f26f6281ae8e3": "Mikrofonaudio konnte nicht gesendet werden.",
   "a632405c369fa0cb": "Die Live-Transkription konnte nicht abgeschlossen werden.",
   "4236c0d288853bf7": "Komprimieren des Kontexts fehlgeschlagen",
@@ -3799,6 +3806,15 @@
     ", die ein anderer Rechner erreichen kann. Gib die https- oder Tailscale-Adresse ein."
   ],
   "7ebb23e6bf9b19e8": "Kopplungscode",
+  "4168173e027a261c": [
+    "Deine Sitzung auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " kann keine Kopplungscodes erstellen."
+  ],
   "e8235ebb43ad7228": "Erstelle auf einem Rechner einen Link: Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Link erstellen, und füge dann seinen Code hier ein.",
   "a974e6c3c613e452": [
     "Erstelle einen Link auf ",
@@ -6955,6 +6971,7 @@
   "25fa8592a887a29b": "{term, select, mr {Der Merge-Request-Checkout-Befehl konnte nicht in die Zwischenablage kopiert werden.} cr {Der Änderungsanfrage-Checkout-Befehl konnte nicht in die Zwischenablage kopiert werden.} other {Der Pull-Request-Checkout-Befehl konnte nicht in die Zwischenablage kopiert werden.}}",
   "ff49cda2006d155a": "Zugehörigkeit zum Stack konnte nicht geprüft werden",
   "be49947d8fca9505": "Zugehörigkeit zum Stack wird geprüft…",
+  "6e70ac42103bf026": "In Warteschlange (#{position}, {state, select, locked {gesperrt} mergeable {bereit zum Mergen} other {wartet auf Prüfungen} queued {wartet} unmergeable {Merge nicht möglich}})",
   "a2e58d83bc5daf36": "Auto-Merge",
   "6a2b21500ebf1305": "{term, select, mr {Merge-Request-Bereich einklappen} cr {Änderungsanfrage-Bereich einklappen} other {Pull-Request-Bereich einklappen}}",
   "9f07c0e2e791c6b0": "{count, plural, one {{formatted} geänderte Datei} other {{formatted} geänderte Dateien}}",
@@ -9271,6 +9288,7 @@
   "791d30fae1b05310": "Rechner auswählen",
   "9cab5bd6475291cf": "Diese Adresse prüfen",
   "03ce9bea5f88ddbd": "Diese App kann nicht bestätigen, dass es einer deiner Rechner ist. Der eingefügte Kopplungscode wird dorthin gesendet.",
+  "906ff163a619191c": "Stattdessen einen Kopplungscode verwenden",
   "30b696434167411f": "Verknüpft",
   "80bbda74ee500b82": "Rechner",
   "4e7b0a3ced2d0f97": "Mehrere Umgebungen verknüpfen",

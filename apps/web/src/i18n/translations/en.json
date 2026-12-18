@@ -95,6 +95,14 @@
   "85b2c80d3832bd14": "Could not get a pairing code there",
   "c7b1524d9b492428": "Could not link",
   "b455e8f32a9d4c40": "a machine",
+  "ab8db0a9891286d5": "Checking access on {target}…",
+  "c3d18bfa6be7085f": "{target} is turned off in this app.",
+  "9e6d1e8da566a787": "Turn it on to link without a pairing code.",
+  "d4bcddd147d9eaf3": "Connecting to {target}…",
+  "400de52f3af3ca41": "{target} has not approved this device yet.",
+  "a446062e59b24a42": "Could not connect to {target}.",
+  "3d19dc04dac1e4f0": "{target} is not online in AgentVela.",
+  "6056fe80b9601d70": "Start AgentVela there, then reconnect to link without a pairing code.",
   "4cded869dea19ab2": "Waiting for an answer in the original thread",
   "2b94dca2d528688f": "Linked a machine",
   "929e93b30d895f49": "Linked {target}",
@@ -1034,7 +1042,6 @@
   "9994f83bb646b63a": "Invalid speech stream response.",
   "3a4c2fefeedda58e": "The voice connection closed. Please record again.",
   "225377109c2176bf": "Could not connect to live transcription.",
-  "d4d76679622159b1": "Voice recordings are limited to five minutes.",
   "c89f26f6281ae8e3": "Could not send microphone audio.",
   "a632405c369fa0cb": "Could not finish live transcription.",
   "4236c0d288853bf7": "Context compaction failed",
@@ -3798,6 +3805,15 @@
     " that another machine can reach. Enter its https or Tailscale address."
   ],
   "7ebb23e6bf9b19e8": "Pairing code",
+  "4168173e027a261c": [
+    "Your session on ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " cannot create pairing codes."
+  ],
   "e8235ebb43ad7228": "Create a link on a machine: Settings → Sharing & access → Authorized clients → Create link, then paste its code here.",
   "a974e6c3c613e452": [
     "Create a link on ",
@@ -6962,6 +6978,7 @@
   "25fa8592a887a29b": "Failed to copy {term, select, mr {merge request} cr {change request} other {pull request}} checkout command to the clipboard.",
   "ff49cda2006d155a": "Couldn't check stack membership",
   "be49947d8fca9505": "Checking stack membership…",
+  "6e70ac42103bf026": "Queued (#{position}, {state, select, queued {waiting} mergeable {ready to merge} unmergeable {cannot merge} locked {locked} other {awaiting checks}})",
   "a2e58d83bc5daf36": "Auto-merge",
   "6a2b21500ebf1305": "Collapse {term, select, mr {merge request} cr {change request} other {pull request}} panel",
   "9f07c0e2e791c6b0": "{count, plural, one {{formatted} changed file} other {{formatted} changed files}}",
@@ -9279,6 +9296,7 @@
   "791d30fae1b05310": "Choose a machine",
   "9cab5bd6475291cf": "Check this address",
   "03ce9bea5f88ddbd": "This app cannot confirm it is one of your machines. The pairing code you paste is sent there.",
+  "906ff163a619191c": "Use a pairing code instead",
   "30b696434167411f": "Linked",
   "80bbda74ee500b82": "Machine",
   "4e7b0a3ced2d0f97": "Link several environments",

@@ -95,6 +95,14 @@
   "85b2c80d3832bd14": "Não foi possível obter um código de pareamento lá",
   "c7b1524d9b492428": "Não foi possível vincular",
   "b455e8f32a9d4c40": "uma máquina",
+  "ab8db0a9891286d5": "Verificando o acesso em {target}…",
+  "c3d18bfa6be7085f": "{target} está desativado neste app.",
+  "9e6d1e8da566a787": "Ative-o para vincular sem um código de pareamento.",
+  "d4bcddd147d9eaf3": "Conectando a {target}…",
+  "400de52f3af3ca41": "{target} ainda não aprovou este dispositivo.",
+  "a446062e59b24a42": "Não foi possível conectar a {target}.",
+  "3d19dc04dac1e4f0": "{target} não está online no AgentVela.",
+  "6056fe80b9601d70": "Inicie o AgentVela lá e reconecte para vincular sem um código de pareamento.",
   "4cded869dea19ab2": "Aguardando uma resposta na thread original",
   "2b94dca2d528688f": "Máquina vinculada",
   "929e93b30d895f49": "{target} vinculado",
@@ -1034,7 +1042,6 @@
   "9994f83bb646b63a": "Resposta inválida do stream de fala.",
   "3a4c2fefeedda58e": "A conexão de voz foi encerrada. Grave novamente.",
   "225377109c2176bf": "Não foi possível conectar à transcrição ao vivo.",
-  "d4d76679622159b1": "As gravações de voz são limitadas a cinco minutos.",
   "c89f26f6281ae8e3": "Não foi possível enviar o áudio do microfone.",
   "a632405c369fa0cb": "Não foi possível concluir a transcrição ao vivo.",
   "4236c0d288853bf7": "Falha ao compactar o contexto",
@@ -3798,6 +3805,15 @@
     " que outra máquina consiga acessar. Informe o endereço https ou do Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Código de pareamento",
+  "4168173e027a261c": [
+    "Sua sessão em ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " não pode criar códigos de pareamento."
+  ],
   "e8235ebb43ad7228": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes autorizados → Criar link e cole o código aqui.",
   "a974e6c3c613e452": [
     "Crie um link em ",
@@ -6955,6 +6971,7 @@
   "25fa8592a887a29b": "Falha ao copiar o comando de checkout {term, select, mr {do merge request} cr {da solicitação de alteração} other {do pull request}} para a área de transferência.",
   "ff49cda2006d155a": "Não foi possível verificar a participação na pilha",
   "be49947d8fca9505": "Verificando a participação na pilha…",
+  "6e70ac42103bf026": "Na fila (#{position}, {state, select, locked {bloqueada} mergeable {pronta para mesclar} other {aguardando verificações} queued {aguardando} unmergeable {não é possível mesclar}})",
   "a2e58d83bc5daf36": "Merge automático",
   "6a2b21500ebf1305": "Recolher o painel {term, select, mr {do merge request} cr {da solicitação de alteração} other {do pull request}}",
   "9f07c0e2e791c6b0": "{count, plural, one {{formatted} arquivo alterado} other {{formatted} arquivos alterados}}",
@@ -9270,6 +9287,7 @@
   "791d30fae1b05310": "Escolha uma máquina",
   "9cab5bd6475291cf": "Verifique este endereço",
   "03ce9bea5f88ddbd": "Este app não pode confirmar que esta é uma das suas máquinas. O código de pareamento que você colar será enviado para lá.",
+  "906ff163a619191c": "Usar um código de pareamento em vez disso",
   "30b696434167411f": "Vinculado",
   "80bbda74ee500b82": "Máquina",
   "4e7b0a3ced2d0f97": "Vincular vários ambientes",
