@@ -42,6 +42,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverCheckSecretSource]: AuthSettingsWriteScope,
   // Listing models spends the stored API key, so only those who can choose a model may.
   [WS_METHODS.serverTranslateChatText]: AuthOrchestrationOperateScope,
+  [WS_METHODS.serverTranslateChatTextStream]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverListTextGeneratorModels]: AuthSettingsWriteScope,
   [WS_METHODS.serverCheckForUpdate]: AuthOrchestrationReadScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
@@ -144,7 +145,10 @@ export function clientRpcRequiredScopes(
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
   }
-  if (method === WS_METHODS.serverTranslateChatText)
+  if (
+    method === WS_METHODS.serverTranslateChatText ||
+    method === WS_METHODS.serverTranslateChatTextStream
+  )
     return [AuthOrchestrationOperateScope, AuthOrchestrationReadScope];
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];

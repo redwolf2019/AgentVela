@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 import { FetchHttpClient, HttpClient } from "effect/http";
 
 import { translateGoogleCloud } from "./GoogleCloudTranslation.ts";
@@ -43,6 +44,9 @@ export class TextGenerators extends Context.Service<
     readonly translate: (
       input: TranslateChatTextInput,
     ) => Effect.Effect<string, TextGeneratorError>;
+    readonly translateStream: (
+      input: TranslateChatTextInput,
+    ) => Stream.Stream<string, TextGeneratorError>;
     readonly listModels: (
       input: ListTextGeneratorModelsInput,
     ) => Effect.Effect<ListTextGeneratorModelsResult, TextGeneratorError>;
@@ -68,6 +72,33 @@ export function translationCapabilities(policy: ManagedPolicySummary | undefined
   const available = policy?.limits?.providers?.allowedDrivers === undefined;
   return { chatTranslationAvailable: available, googleCloudTranslationAvailable: available };
 }
+
+const translationInstructions = (prompt: string, targetLanguage: string) =>
+  prompt.includes("{targetLanguage}")
+    ? prompt.replaceAll("{targetLanguage}", () => targetLanguage)
+    : prompt + "\nTarget language: " + targetLanguage;
+
+const translationFailedError = () =>
+  new TextGeneratorError({
+    detail: "Translation failed. Check the model settings or try again.",
+  });
+
+const boundStreamLength = (stream: Stream.Stream<string, TextGeneratorError>) =>
+  Stream.suspend(() => {
+    let total = 0;
+    return stream.pipe(
+      Stream.mapEffect((chunk) => {
+        total += chunk.length;
+        return total > MAX_TRANSLATION_LENGTH
+          ? Effect.fail(
+              new TextGeneratorError({
+                detail: "Translation is too long. Select a shorter passage.",
+              }),
+            )
+          : Effect.succeed(chunk);
+      }),
+    );
+  });
 
 /** @public */
 export const make = Effect.gen(function* () {
@@ -199,35 +230,7 @@ export const make = Effect.gen(function* () {
     Effect.mapError((error) => new TextGeneratorError({ detail: error.detail })),
   );
 
-  const translateWithModel = Effect.fn("TextGenerators.translateWithModel")(function* (
-    input: TranslateChatTextInput,
-    config: TextGeneratorConfig,
-    model: string,
-    prompt: string,
-  ) {
-    const instructions = prompt.includes("{targetLanguage}")
-      ? prompt.replaceAll("{targetLanguage}", () => input.targetLanguage)
-      : prompt + "\nTarget language: " + input.targetLanguage;
-    const text = yield* connect(config).pipe(
-      Effect.flatMap((connection) =>
-        TEXT_GENERATOR_DRIVERS[config.kind].generate(connection, model, input.text, instructions),
-      ),
-      Effect.provideService(HttpClient.HttpClient, http),
-      Effect.mapError(
-        () =>
-          new TextGeneratorError({
-            detail: "Translation failed. Check the model settings or try again.",
-          }),
-      ),
-    );
-    if (text.length > MAX_TRANSLATION_LENGTH) {
-      return yield* new TextGeneratorError({
-        detail: "Translation is too long. Select a shorter passage.",
-      });
-    }
-    return text;
-  });
-  const translate = Effect.fn("TextGenerators.translate")(function* (
+  const resolveTranslationTarget = Effect.fn("TextGenerators.resolveTranslationTarget")(function* (
     input: TranslateChatTextInput,
   ) {
     const settings = yield* settingsService.getSettings.pipe(
@@ -260,15 +263,68 @@ export const make = Effect.gen(function* () {
         return yield* new TextGeneratorError({
           detail: "Set the Google Cloud Translation API key.",
         });
-      return yield* translateGoogleCloud(input, key).pipe(
-        Effect.provideService(HttpClient.HttpClient, http),
-      );
+      return { _tag: "google" as const, key };
     }
     if (!config || !selection)
       return yield* new TextGeneratorError({ detail: "Select a translation model." });
-    return yield* translateWithModel(input, config, selection.model, prompt);
+    const connection = yield* connect(config).pipe(Effect.mapError(translationFailedError));
+    return {
+      _tag: "model" as const,
+      kind: config.kind,
+      connection,
+      model: selection.model,
+      instructions: translationInstructions(prompt, input.targetLanguage),
+    };
   });
-  return TextGenerators.of({ runner, listModels, translate });
+
+  const translate = Effect.fn("TextGenerators.translate")(function* (
+    input: TranslateChatTextInput,
+  ) {
+    const target = yield* resolveTranslationTarget(input);
+    if (target._tag === "google") {
+      return yield* translateGoogleCloud(input, target.key).pipe(
+        Effect.provideService(HttpClient.HttpClient, http),
+      );
+    }
+    const text = yield* TEXT_GENERATOR_DRIVERS[target.kind]
+      .generate(target.connection, target.model, input.text, target.instructions)
+      .pipe(
+        Effect.provideService(HttpClient.HttpClient, http),
+        Effect.mapError(translationFailedError),
+      );
+    if (text.length > MAX_TRANSLATION_LENGTH) {
+      return yield* new TextGeneratorError({
+        detail: "Translation is too long. Select a shorter passage.",
+      });
+    }
+    return text;
+  });
+
+  const translateStream = (
+    input: TranslateChatTextInput,
+  ): Stream.Stream<string, TextGeneratorError> =>
+    Stream.unwrap(
+      resolveTranslationTarget(input).pipe(
+        Effect.map((target) => {
+          if (target._tag === "google") {
+            return Stream.fromEffect(
+              translateGoogleCloud(input, target.key).pipe(
+                Effect.provideService(HttpClient.HttpClient, http),
+              ),
+            );
+          }
+          return TEXT_GENERATOR_DRIVERS[target.kind]
+            .generateStream(target.connection, target.model, input.text, target.instructions)
+            .pipe(
+              Stream.provideService(HttpClient.HttpClient, http),
+              Stream.mapError(translationFailedError),
+              boundStreamLength,
+            );
+        }),
+      ),
+    ).pipe(Stream.withSpan("TextGenerators.translateStream"));
+
+  return TextGenerators.of({ runner, listModels, translate, translateStream });
 });
 
 export const layer = Layer.effect(TextGenerators, make).pipe(

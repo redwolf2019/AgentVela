@@ -264,10 +264,48 @@ type ResultProps = {
   destination: string;
 };
 
+function createProgressFlusher(signal: AbortSignal, flush: (text: string) => void) {
+  let frame = 0;
+  let latest: string | null = null;
+  let emitted = false;
+  const cancel = () => {
+    signal.removeEventListener("abort", cancel);
+    if (frame) {
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    latest = null;
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  return {
+    push: (partial: string) => {
+      if (signal.aborted) return;
+      if (!emitted) {
+        emitted = true;
+        flush(partial);
+        return;
+      }
+      latest = partial;
+      if (!frame) {
+        frame = window.requestAnimationFrame(() => {
+          frame = 0;
+          if (!signal.aborted && latest !== null) {
+            const next = latest;
+            latest = null;
+            flush(next);
+          }
+        });
+      }
+    },
+    cancel,
+  };
+}
+
 function useTranslation({ scope, source, target, route, destination }: ResultProps) {
   const registry = use(RegistryContext);
   const key = JSON.stringify([scope, source, target]);
   const [text, setText] = useState(() => cachedTranslation(key));
+  const [streaming, setStreaming] = useState<string | null>(null);
   const [pending, setPending] = useState(!text);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -275,6 +313,8 @@ function useTranslation({ scope, source, target, route, destination }: ResultPro
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    const progress = createProgressFlusher(controller.signal, setStreaming);
+    setStreaming(null);
     setPending(true);
     setError("");
     const result = await runAtomCommand(
@@ -282,11 +322,19 @@ function useTranslation({ scope, source, target, route, destination }: ResultPro
       translateChatText,
       {
         environmentId: route.host,
-        input: { text: source, targetLanguage: target, destination, route },
+        input: {
+          text: source,
+          targetLanguage: target,
+          destination,
+          route,
+          onProgress: progress.push,
+        },
       },
       { signal: controller.signal, reportFailure: false },
     );
+    progress.cancel();
     if (controller.signal.aborted) return;
+    setStreaming(null);
     if (result._tag === "Success") {
       saveTranslation(key, result.value);
       setText(result.value);
@@ -307,7 +355,7 @@ function useTranslation({ scope, source, target, route, destination }: ResultPro
       request.current?.abort();
     };
   }, []);
-  return { text, error, pending, translate };
+  return { text: streaming ?? text, error, pending, translate };
 }
 
 function TranslationResult(props: ResultProps) {

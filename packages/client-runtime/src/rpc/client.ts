@@ -15,7 +15,6 @@ import {
   type EnvironmentId,
   type ClientGuardedRpcTag,
   ORCHESTRATION_V2_WS_METHODS,
-  LOCAL_USAGE_METHODS,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -91,15 +90,15 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.terminalAttach
   | typeof WS_METHODS.terminalObserve;
 
-export type EnvironmentStreamCommandRpcTag =
-  | (typeof LOCAL_USAGE_METHODS)[keyof typeof LOCAL_USAGE_METHODS]
-  | typeof WS_METHODS.chatGptHandoffSubscribe
-  | typeof WS_METHODS.serverUpdateServerWithProgress
-  | typeof WS_METHODS.gitRunStackedAction;
+type RpcStreamMethod = (input: never) => Stream.Stream<unknown, unknown, unknown>;
+export type EnvironmentStreamRpcTag = {
+  [K in EnvironmentRpcTag]: RpcMethod<K> extends RpcStreamMethod ? K : never;
+}[EnvironmentRpcTag];
 
-export type EnvironmentStreamRpcTag =
-  | EnvironmentSubscriptionRpcTag
-  | EnvironmentStreamCommandRpcTag;
+export type EnvironmentStreamCommandRpcTag = Exclude<
+  EnvironmentStreamRpcTag,
+  EnvironmentSubscriptionRpcTag
+>;
 
 export type EnvironmentUnaryRpcTag = Exclude<EnvironmentRpcTag, EnvironmentStreamRpcTag>;
 

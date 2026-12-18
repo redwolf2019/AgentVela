@@ -9,7 +9,10 @@ import { RegistryProvider } from "@effect/atom-react";
 import type { TranslationRoute } from "~/state/chatTranslation";
 import type { Atom, AtomRegistry } from "effect/reactivity";
 import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -37,19 +40,26 @@ vi.mock("~/state/presentation", async () => {
 const translate = vi.hoisted(() =>
   vi.fn<(input: TranslateChatTextInput) => Effect.Effect<string, TextGeneratorError>>(),
 );
+const translateStream = vi.hoisted(() =>
+  vi.fn<(input: TranslateChatTextInput) => Stream.Stream<string, TextGeneratorError>>(),
+);
 const sentTo = vi.hoisted(() => vi.fn<(host: EnvironmentId) => void>());
 const fixtureAtoms = vi.hoisted(() => ({}) as { sourcePermission: Atom.Writable<boolean> });
 const beforeSend = vi.hoisted(() => vi.fn<(registry: AtomRegistry.AtomRegistry) => void>());
 vi.mock("@t3tools/client-runtime/rpc", async (original) => ({
   ...(await original<typeof import("@t3tools/client-runtime/rpc")>()),
   requestGuarded: (_tag: string, input: TranslateChatTextInput) => translate(input),
+  runStreamGuarded: (_tag: string, input: TranslateChatTextInput) => translateStream(input),
 }));
 vi.mock("@t3tools/client-runtime/state/runtime", async (original) => {
   const { Atom } = await import("effect/reactivity");
   const allowed = Atom.make(true);
   const denied = Atom.make(false);
   fixtureAtoms.sourcePermission = Atom.make(true);
-  type Input = TranslateChatTextInput & { route: TranslationRoute };
+  type Input = TranslateChatTextInput & {
+    route: TranslationRoute;
+    onProgress?: (text: string) => void;
+  };
   return {
     ...(await original<typeof import("@t3tools/client-runtime/state/runtime")>()),
     createEnvironmentRpcCommand: (
@@ -154,8 +164,32 @@ function Fixture({
   );
 }
 
-it("translates the highlighted passage, reuses it, and keeps a previous result on retry failure", async () => {
-  translate.mockReset().mockReturnValue(Effect.succeed("译文"));
+function controllableStream() {
+  let target: Queue.Queue<string, TextGeneratorError | Cause.Done> | null = null;
+  const stream = Stream.callback<string, TextGeneratorError>((queue) =>
+    Effect.sync(() => {
+      target = queue;
+    }),
+  );
+  return {
+    ready: () => target !== null,
+    stream,
+    push: (chunk: string) => {
+      if (target) Queue.offerUnsafe(target, chunk);
+    },
+    end: () => {
+      if (target) Queue.endUnsafe(target);
+    },
+    fail: (error: TextGeneratorError) => {
+      if (target) Queue.failCauseUnsafe(target, Cause.fail(error));
+    },
+  };
+}
+
+it("translates the highlighted passage, streams chunks, and keeps a previous result on retry failure", async () => {
+  const first = controllableStream();
+  translate.mockReset();
+  translateStream.mockReset().mockReturnValueOnce(first.stream);
   await using screen = await render(<Fixture />);
   const highlight = () =>
     act(() => {
@@ -169,37 +203,50 @@ it("translates the highlighted passage, reuses it, and keeps a previous result o
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
       document.dispatchEvent(new Event("selectionchange"));
     });
-  const select = async () => {
-    await highlight();
-    await userEvent.click(page.getByRole("button", { name: "Translate", exact: true }));
-    await expect.element(page.getByText("译文", { exact: true })).toBeVisible();
-  };
-  await select();
+  await highlight();
+  await userEvent.click(page.getByRole("button", { name: "Translate", exact: true }));
+  await vi.waitFor(() => expect(first.ready()).toBe(true));
+  first.push("译");
+  await expect.element(page.getByText("译", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("status")).toHaveTextContent("Translating…");
+  first.push("文");
+  first.end();
+  await expect.element(page.getByText("译文", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("status")).not.toBeInTheDocument();
   expect(sentTo).toHaveBeenLastCalledWith("desktop");
-  expect(translate.mock.calls[0]?.[0]).not.toHaveProperty("route");
-  expect(translate.mock.calls[0]?.[0]).toMatchObject({
+  expect(translate).not.toHaveBeenCalled();
+  expect(translateStream.mock.calls[0]?.[0]).not.toHaveProperty("route");
+  expect(translateStream.mock.calls[0]?.[0]).not.toHaveProperty("onProgress");
+  expect(translateStream.mock.calls[0]?.[0]).toMatchObject({
     text: "selected",
     targetLanguage: DEFAULT_SERVER_SETTINGS.chatTranslation.targetLanguage,
   });
   await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
-  await select();
-  expect(translate).toHaveBeenCalledTimes(1);
-  translate.mockReturnValueOnce(Effect.fail(new TextGeneratorError({ detail: "offline" })));
+  await highlight();
+  await userEvent.click(page.getByRole("button", { name: "Translate", exact: true }));
+  await expect.element(page.getByText("译文", { exact: true })).toBeVisible();
+  expect(translateStream).toHaveBeenCalledTimes(1);
+  const retry = controllableStream();
+  translateStream.mockReturnValueOnce(retry.stream);
   await userEvent.click(page.getByRole("button", { name: "Retranslate" }));
+  await vi.waitFor(() => expect(retry.ready()).toBe(true));
+  retry.push("残缺");
+  await expect.element(page.getByText("残缺", { exact: true })).toBeVisible();
+  retry.fail(new TextGeneratorError({ detail: "offline" }));
   await expect.element(page.getByRole("alert")).toBeVisible();
   await expect.element(page.getByText("译文", { exact: true })).toBeVisible();
-  translate.mockReturnValue(Effect.succeed("English result"));
+  translateStream.mockReturnValue(Stream.fromArray(["English ", "result"]));
   await userEvent.fill(page.getByRole("textbox", { name: "Target language" }), "English");
   await userEvent.click(page.getByRole("button", { name: "Translate", exact: true }));
   await expect.element(page.getByText("English result")).toBeVisible();
-  expect(translate.mock.lastCall?.[0]).toMatchObject({
+  expect(translateStream.mock.lastCall?.[0]).toMatchObject({
     text: "selected",
     targetLanguage: "English",
   });
   await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
   await userEvent.click(screen.getByRole("button", { name: "Translate entire reply" }));
   await expect.element(page.getByText("English result")).toBeVisible();
-  expect(translate.mock.lastCall?.[0].text).toBe("Before selected after");
+  expect(translateStream.mock.lastCall?.[0].text).toBe("Before selected after");
   await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
   await highlight();
   const selectionAction = page.getByRole("button", { name: "Translate", exact: true });
@@ -212,9 +259,12 @@ it("translates the highlighted passage, reuses it, and keeps a previous result o
 
 it("explains a missing model, hides unsupported environments, and cancels outstanding requests", async () => {
   const interrupted = vi.fn();
-  translate
+  translate.mockReset();
+  translateStream
     .mockReset()
-    .mockReturnValue(Effect.never.pipe(Effect.onInterrupt(() => Effect.sync(interrupted))));
+    .mockReturnValue(
+      Stream.fromEffect(Effect.never.pipe(Effect.onInterrupt(() => Effect.sync(interrupted)))),
+    );
   const current = (id: string) => ({
     environmentId: EnvironmentId.make(id),
     threadId: ThreadId.make("cancel"),
@@ -236,7 +286,7 @@ it("explains a missing model, hides unsupported environments, and cancels outsta
   await expect
     .element(page.getByRole("link", { name: "Open settings" }))
     .toHaveAttribute("href", "/settings/translation");
-  expect(translate).not.toHaveBeenCalled();
+  expect(translateStream).not.toHaveBeenCalled();
   await screen.rerender(<Fixture current={current("env")} />);
   await userEvent.click(button);
   await expect.element(page.getByRole("status")).toHaveTextContent("Translating…");
@@ -252,6 +302,7 @@ it("explains a missing model, hides unsupported environments, and cancels outsta
 });
 
 it("opens a Google translation from a reply and attributes cached results", async () => {
+  translateStream.mockReset();
   translate.mockReset().mockReturnValue(Effect.succeed("Google result"));
   await using screen = await render(
     <Fixture
@@ -264,6 +315,7 @@ it("opens a Google translation from a reply and attributes cached results", asyn
   const credit = page.getByRole("link", { name: "Powered by Google Translate" });
   await expect.element(credit).toHaveAttribute("href", "https://translate.google.com/");
   expect(translate.mock.lastCall?.[0].destination).toBe("google-cloud-translation-v2");
+  expect(translateStream).not.toHaveBeenCalled();
   await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
   await userEvent.click(button);
   await expect.element(credit).toBeVisible();
@@ -273,6 +325,7 @@ it("opens a Google translation from a reply and attributes cached results", asyn
 it("checks the source session again before sending text to the local engine", async () => {
   beforeSend.mockClear();
   translate.mockClear();
+  translateStream.mockClear();
   await using screen = await render(
     <Fixture current={{ ...thread, environmentId: EnvironmentId.make("revocable") }} />,
   );
@@ -282,4 +335,5 @@ it("checks the source session again before sending text to the local engine", as
   await userEvent.click(screen.getByRole("button", { name: "Translate entire reply" }));
   expect(beforeSend).toHaveBeenCalled();
   expect(translate).not.toHaveBeenCalled();
+  expect(translateStream).not.toHaveBeenCalled();
 });

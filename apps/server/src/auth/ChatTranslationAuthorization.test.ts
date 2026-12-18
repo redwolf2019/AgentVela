@@ -8,18 +8,33 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as RpcTest from "effect/rpc/RpcTest";
+import * as Stream from "effect/Stream";
 import * as RpcAuthorization from "./RpcAuthorization.ts";
 
 it.effect("denies translation when either thread reading or model operation is missing", () =>
   Effect.gen(function* () {
-    const method = WS_METHODS.serverTranslateChatText;
+    const methods = [
+      WS_METHODS.serverTranslateChatText,
+      WS_METHODS.serverTranslateChatTextStream,
+    ] as const;
     const group = WsRpcGroup.omit(
       ...[...WsRpcGroup.requests.keys()].filter(
-        (tag): tag is Exclude<keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES, typeof method> =>
-          tag !== method,
+        (
+          tag,
+        ): tag is Exclude<
+          keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+          (typeof methods)[number]
+        > =>
+          tag !== WS_METHODS.serverTranslateChatText &&
+          tag !== WS_METHODS.serverTranslateChatTextStream,
       ),
     );
-    const handlers = group.toLayerHandler(method, () => Effect.succeed("translated"));
+    const handlers = Layer.merge(
+      group.toLayerHandler(WS_METHODS.serverTranslateChatText, () => Effect.succeed("translated")),
+      group.toLayerHandler(WS_METHODS.serverTranslateChatTextStream, () =>
+        Stream.fromArray(["trans", "lated"]),
+      ),
+    );
     const input = { text: "hello", targetLanguage: "zh", destination: "translator" };
     for (const [held, missing] of [
       [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
@@ -28,9 +43,15 @@ it.effect("denies translation when either thread reading or model operation is m
       const client = yield* RpcTest.makeClient(group).pipe(
         Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([held]))),
       );
-      expect(yield* client[method](input).pipe(Effect.flip)).toMatchObject({
-        requiredPermission: missing,
-      });
+      expect(
+        yield* client[WS_METHODS.serverTranslateChatText](input).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: missing });
+      expect(
+        yield* client[WS_METHODS.serverTranslateChatTextStream](input).pipe(
+          Stream.runDrain,
+          Effect.flip,
+        ),
+      ).toMatchObject({ requiredPermission: missing });
     }
     const client = yield* RpcTest.makeClient(group).pipe(
       Effect.provide(
@@ -40,6 +61,9 @@ it.effect("denies translation when either thread reading or model operation is m
         ),
       ),
     );
-    expect(yield* client[method](input)).toBe("translated");
+    expect(yield* client[WS_METHODS.serverTranslateChatText](input)).toBe("translated");
+    expect(
+      yield* client[WS_METHODS.serverTranslateChatTextStream](input).pipe(Stream.runCollect),
+    ).toEqual(["trans", "lated"]);
   }).pipe(Effect.scoped),
 );

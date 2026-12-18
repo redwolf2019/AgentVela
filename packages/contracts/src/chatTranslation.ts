@@ -6,6 +6,10 @@ import type { TextGeneratorConfig } from "./settings.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
 export const MAX_TRANSLATION_LENGTH = 64_000;
+export const TranslationTextChunk = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(MAX_TRANSLATION_LENGTH),
+);
 export const TranslationText = Schema.String.check(
   Schema.isMaxLength(MAX_TRANSLATION_LENGTH),
   Schema.makeFilter((text) => text.trim().length > 0),

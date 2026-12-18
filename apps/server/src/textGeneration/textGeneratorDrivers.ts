@@ -1,26 +1,26 @@
 import type { TextGeneratorKind, TextGeneratorModel } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { type HttpClient, HttpClientRequest } from "effect/http";
+
 import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientRequest,
-  type HttpClientResponse,
-} from "effect/http";
+  GENERATE_TIMEOUT,
+  LIST_MODELS_TIMEOUT,
+  type SseStreamReader,
+  type TextGeneratorConnection,
+  TextGeneratorRequestError,
+  completedText,
+  decodeReply,
+  endpoint,
+  parseEventJson,
+  readInlineSseError,
+  sendJson,
+  streamCompletion,
+  withTimeout,
+} from "./textGeneratorHttp.ts";
 
-/** Where a text generator is reached, with its key already read from wherever settings keep it. */
-export interface TextGeneratorConnection {
-  readonly baseUrl: string;
-  readonly apiKey: string;
-  /** Names the generator in errors, such as its label or host. */
-  readonly label: string;
-}
-
-/** Why a model API call failed, worded for the person who configured it. */
-export class TextGeneratorRequestError extends Schema.TaggedError<TextGeneratorRequestError>()(
-  "TextGeneratorRequestError",
-  { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
-) {}
+export { type TextGeneratorConnection, TextGeneratorRequestError };
 
 export interface TextGeneratorDriver {
   readonly kind: TextGeneratorKind;
@@ -30,6 +30,12 @@ export interface TextGeneratorDriver {
     prompt: string,
     system?: string,
   ) => Effect.Effect<string, TextGeneratorRequestError, HttpClient.HttpClient>;
+  readonly generateStream: (
+    connection: TextGeneratorConnection,
+    model: string,
+    prompt: string,
+    system?: string,
+  ) => Stream.Stream<string, TextGeneratorRequestError, HttpClient.HttpClient>;
   readonly listModels: (
     connection: TextGeneratorConnection,
   ) => Effect.Effect<
@@ -39,94 +45,7 @@ export interface TextGeneratorDriver {
   >;
 }
 
-const GENERATE_TIMEOUT = "2 minutes";
-const LIST_MODELS_TIMEOUT = "25 seconds";
 const MAX_MODEL_PAGES = 10;
-const MAX_ERROR_DETAIL_LENGTH = 300;
-
-const ApiErrorBody = Schema.Struct({
-  error: Schema.Struct({ message: Schema.String }),
-});
-const decodeApiErrorBody = Schema.decodeUnknownOption(ApiErrorBody);
-
-const describeStatus = (label: string, status: number, message: string | undefined) => {
-  const reason =
-    status === 401 || status === 403
-      ? "rejected the API key"
-      : status === 404
-        ? "couldn't find that model or endpoint"
-        : status === 429
-          ? "is rate-limiting requests"
-          : `returned HTTP ${status}`;
-  const trimmed = message?.trim();
-  const end =
-    (trimmed?.codePointAt(MAX_ERROR_DETAIL_LENGTH - 1) ?? 0) > 0xffff
-      ? MAX_ERROR_DETAIL_LENGTH - 1
-      : MAX_ERROR_DETAIL_LENGTH;
-  const detail = trimmed?.slice(0, end);
-  return `${label} ${reason}${detail ? `: ${detail}` : "."}`;
-};
-
-const endpoint = (connection: TextGeneratorConnection, path: string) => {
-  const url = new URL(connection.baseUrl);
-  // The settings schema accepts a trailing empty "?" or "#"; drop them so the path lands in the pathname.
-  url.search = "";
-  url.hash = "";
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}${path}`;
-  return url.toString();
-};
-
-/** Sends a request and decodes a 2xx JSON body; anything else becomes a readable error. */
-const sendJson = Effect.fn("TextGenerator.sendJson")(function* <S extends Schema.Top>(
-  label: string,
-  request: HttpClientRequest.HttpClientRequest,
-  schema: S,
-) {
-  const http = yield* HttpClient.HttpClient;
-  const response: HttpClientResponse.HttpClientResponse = yield* http.execute(request).pipe(
-    // A redirect could carry the key to another origin.
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
-    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-    Effect.mapError(
-      (cause) =>
-        new TextGeneratorRequestError({
-          detail: `Couldn't reach ${label}. Check the base URL and your connection.`,
-          cause,
-        }),
-    ),
-  );
-  const body = yield* response.json.pipe(Effect.orElseSucceed((): unknown => undefined));
-  if (response.status < 200 || response.status >= 300) {
-    const message = decodeApiErrorBody(body).pipe((option) =>
-      option._tag === "Some" ? option.value.error.message : undefined,
-    );
-    return yield* new TextGeneratorRequestError({
-      detail: describeStatus(label, response.status, message),
-    });
-  }
-  return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
-    Effect.mapError(
-      (cause) =>
-        new TextGeneratorRequestError({
-          detail: `${label} returned a reply AgentVela couldn't read.`,
-          cause,
-        }),
-    ),
-  );
-});
-
-const withTimeout =
-  (label: string, duration: typeof GENERATE_TIMEOUT | typeof LIST_MODELS_TIMEOUT) =>
-  <A, R>(effect: Effect.Effect<A, TextGeneratorRequestError, R>) =>
-    effect.pipe(
-      Effect.timeoutOrElse({
-        duration,
-        orElse: () =>
-          Effect.fail(
-            new TextGeneratorRequestError({ detail: `${label} took too long to respond.` }),
-          ),
-      }),
-    );
 
 const sortModels = (models: Iterable<TextGeneratorModel>) =>
   [...models].sort((left, right) => left.id.localeCompare(right.id));
@@ -136,24 +55,6 @@ const readModel = (entry: { readonly id: string; readonly name?: string | undefi
   return id ? { id, name: entry.name?.trim() || id } : undefined;
 };
 
-function completedText(
-  label: string,
-  text: string | null | undefined,
-  reason: string | null | undefined,
-) {
-  if (reason === "length" || reason === "max_tokens" || reason === "model_context_window_exceeded")
-    return Effect.fail(
-      new TextGeneratorRequestError({ detail: `${label} reached its output limit.` }),
-    );
-  if (reason === "content_filter" || reason === "refusal")
-    return Effect.fail(
-      new TextGeneratorRequestError({ detail: `${label} declined to complete the response.` }),
-    );
-  return text?.trim()
-    ? Effect.succeed(text)
-    : Effect.fail(new TextGeneratorRequestError({ detail: `${label} returned no text.` }));
-}
-
 const ChatCompletion = Schema.Struct({
   choices: Schema.Array(
     Schema.Struct({
@@ -162,32 +63,87 @@ const ChatCompletion = Schema.Struct({
     }),
   ),
 });
+const ChatCompletionChunk = Schema.Struct({
+  choices: Schema.Array(
+    Schema.Struct({
+      finish_reason: Schema.optional(Schema.NullOr(Schema.String)),
+      delta: Schema.optional(
+        Schema.NullOr(Schema.Struct({ content: Schema.optional(Schema.NullOr(Schema.String)) })),
+      ),
+    }),
+  ),
+});
 const OpenAIModelList = Schema.Struct({
   data: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.optional(Schema.String) })),
 });
 
+const openAIChatRequest = (
+  connection: TextGeneratorConnection,
+  model: string,
+  prompt: string,
+  system: string | undefined,
+  stream: boolean,
+) => {
+  let request = HttpClientRequest.post(endpoint(connection, "/chat/completions")).pipe(
+    HttpClientRequest.bodyJsonUnsafe({
+      model,
+      ...(stream ? { stream: true } : {}),
+      messages: [
+        ...(system ? [{ role: "system", content: system }] : []),
+        { role: "user", content: prompt },
+      ],
+    }),
+  );
+  if (stream) {
+    request = HttpClientRequest.setHeader(request, "accept", "text/event-stream, application/json");
+  }
+  return connection.apiKey ? HttpClientRequest.bearerToken(request, connection.apiKey) : request;
+};
+
+const readOpenAICompletion = (label: string, completion: typeof ChatCompletion.Type) => {
+  const choice = completion.choices[0];
+  return completedText(label, choice?.message.content, choice?.finish_reason);
+};
+
+const openAICompatibleReader = (label: string): SseStreamReader => {
+  let finishReason: string | null | undefined;
+  return {
+    finishReason: () => finishReason,
+    readEvent: Effect.fnUntraced(function* (event) {
+      const data = event.data.trim();
+      if (!data) return {};
+      if (data === "[DONE]") return { done: true };
+      const parsed = yield* parseEventJson(label, data);
+      const inlineError = readInlineSseError(label, event, parsed);
+      if (inlineError) return yield* inlineError;
+      const chunk = yield* decodeReply(label, ChatCompletionChunk, parsed);
+      const choice = chunk.choices[0];
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      const text = choice?.delta?.content;
+      return text ? { text } : {};
+    }),
+  };
+};
+
 const openAICompatible: TextGeneratorDriver = {
   kind: "openaiCompatible",
-  generate: (connection, model, prompt, system) => {
-    const { label } = connection;
-    let request = HttpClientRequest.post(endpoint(connection, "/chat/completions")).pipe(
-      HttpClientRequest.bodyJsonUnsafe({
-        model,
-        messages: [
-          ...(system ? [{ role: "system", content: system }] : []),
-          { role: "user", content: prompt },
-        ],
-      }),
-    );
-    if (connection.apiKey) request = HttpClientRequest.bearerToken(request, connection.apiKey);
-    return sendJson(label, request, ChatCompletion).pipe(
-      Effect.flatMap((completion) => {
-        const choice = completion.choices[0];
-        return completedText(label, choice?.message.content, choice?.finish_reason);
-      }),
-      withTimeout(label, GENERATE_TIMEOUT),
-    );
-  },
+  generate: (connection, model, prompt, system) =>
+    sendJson(
+      connection.label,
+      openAIChatRequest(connection, model, prompt, system, false),
+      ChatCompletion,
+    ).pipe(
+      Effect.flatMap((completion) => readOpenAICompletion(connection.label, completion)),
+      withTimeout(connection.label, GENERATE_TIMEOUT),
+    ),
+  generateStream: (connection, model, prompt, system) =>
+    streamCompletion({
+      label: connection.label,
+      request: openAIChatRequest(connection, model, prompt, system, true),
+      fallbackSchema: ChatCompletion,
+      readFallback: (completion) => readOpenAICompletion(connection.label, completion),
+      createReader: () => openAICompatibleReader(connection.label),
+    }),
   listModels: (connection) => {
     const { label } = connection;
     let request = HttpClientRequest.get(endpoint(connection, "/models"));
@@ -206,6 +162,22 @@ const AnthropicMessage = Schema.Struct({
     Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
   ),
 });
+const AnthropicStreamEvent = Schema.Struct({
+  type: Schema.String,
+  message: Schema.optional(
+    Schema.Struct({ stop_reason: Schema.optional(Schema.NullOr(Schema.String)) }),
+  ),
+  content_block: Schema.optional(
+    Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
+  ),
+  delta: Schema.optional(
+    Schema.Struct({
+      type: Schema.optional(Schema.String),
+      text: Schema.optional(Schema.String),
+      stop_reason: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+});
 const AnthropicModelPage = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({ id: Schema.String, display_name: Schema.optional(Schema.String) }),
@@ -220,31 +192,83 @@ const anthropicRequest = (request: HttpClientRequest.HttpClientRequest, apiKey: 
     HttpClientRequest.setHeader("anthropic-version", ANTHROPIC_VERSION),
   );
 
+const anthropicMessageRequest = (
+  connection: TextGeneratorConnection,
+  model: string,
+  prompt: string,
+  system: string | undefined,
+  stream: boolean,
+) => {
+  let request = anthropicRequest(
+    HttpClientRequest.post(endpoint(connection, "/messages")).pipe(
+      HttpClientRequest.bodyJsonUnsafe({
+        model,
+        max_tokens: 8192,
+        ...(stream ? { stream: true } : {}),
+        ...(system ? { system } : {}),
+        messages: [{ role: "user", content: prompt }],
+      }),
+    ),
+    connection.apiKey,
+  );
+  if (stream) {
+    request = HttpClientRequest.setHeader(request, "accept", "text/event-stream, application/json");
+  }
+  return request;
+};
+
+const readAnthropicMessage = (label: string, message: typeof AnthropicMessage.Type) => {
+  const text = message.content
+    .flatMap((block) => (block.type === "text" && block.text ? [block.text] : []))
+    .join("");
+  return completedText(label, text, message.stop_reason);
+};
+
+const anthropicReader = (label: string): SseStreamReader => {
+  let finishReason: string | null | undefined;
+  return {
+    finishReason: () => finishReason,
+    readEvent: Effect.fnUntraced(function* (event) {
+      const data = event.data.trim();
+      if (!data) return {};
+      const parsed = yield* parseEventJson(label, data);
+      const inlineError = readInlineSseError(label, event, parsed);
+      if (inlineError) return yield* inlineError;
+      const frame = yield* decodeReply(label, AnthropicStreamEvent, parsed);
+      if (frame.type === "message_stop") return { done: true };
+      if (frame.type === "message_start" && frame.message?.stop_reason) {
+        finishReason = frame.message.stop_reason;
+      } else if (frame.type === "message_delta" && frame.delta?.stop_reason) {
+        finishReason = frame.delta.stop_reason;
+      } else if (frame.type === "content_block_start" && frame.content_block?.type === "text") {
+        if (frame.content_block.text) return { text: frame.content_block.text };
+      } else if (frame.type === "content_block_delta" && frame.delta?.type === "text_delta") {
+        if (frame.delta.text) return { text: frame.delta.text };
+      }
+      return {};
+    }),
+  };
+};
+
 const anthropic: TextGeneratorDriver = {
   kind: "anthropic",
-  generate: (connection, model, prompt, system) => {
-    const { label } = connection;
-    const request = anthropicRequest(
-      HttpClientRequest.post(endpoint(connection, "/messages")).pipe(
-        HttpClientRequest.bodyJsonUnsafe({
-          model,
-          max_tokens: 8192,
-          ...(system ? { system } : {}),
-          messages: [{ role: "user", content: prompt }],
-        }),
-      ),
-      connection.apiKey,
-    );
-    return sendJson(label, request, AnthropicMessage).pipe(
-      Effect.flatMap((message) => {
-        const text = message.content
-          .flatMap((block) => (block.type === "text" && block.text ? [block.text] : []))
-          .join("");
-        return completedText(label, text, message.stop_reason);
-      }),
-      withTimeout(label, GENERATE_TIMEOUT),
-    );
-  },
+  generate: (connection, model, prompt, system) =>
+    sendJson(
+      connection.label,
+      anthropicMessageRequest(connection, model, prompt, system, false),
+      AnthropicMessage,
+    ).pipe(
+      Effect.flatMap((message) => readAnthropicMessage(connection.label, message)),
+      withTimeout(connection.label, GENERATE_TIMEOUT),
+    ),
+  generateStream: (connection, model, prompt, system) =>
+    streamCompletion({
+      label: connection.label,
+      request: anthropicMessageRequest(connection, model, prompt, system, true),
+      fallbackSchema: AnthropicMessage,
+      readFallback: (message) => readAnthropicMessage(connection.label, message),
+      createReader: () => anthropicReader(connection.label),
+    }),
   listModels: Effect.fn("TextGenerator.anthropic.listModels")(
     function* (connection) {
       const { label } = connection;
