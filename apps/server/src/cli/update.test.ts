@@ -302,9 +302,15 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
         const physicalVersions = path.join(physicalHome, "runtime", "versions");
         yield* fs.makeDirectory(physicalVersions, { recursive: true });
         yield* fs.symlink(physicalHome, linkedHome);
-        const launchedAs = path.join(physicalVersions, "1.0.0", "t3.exe");
-        const targetEntryPath = path.join(linkedHome, "runtime", "versions", "2.0.0", "t3.exe");
-        const shim = path.join(root, "bin", "t3.cmd");
+        const launchedAs = path.join(physicalVersions, "1.0.0", "agentvela.exe");
+        const targetEntryPath = path.join(
+          linkedHome,
+          "runtime",
+          "versions",
+          "2.0.0",
+          "agentvela.exe",
+        );
+        const shim = path.join(root, "bin", "agentvela.cmd");
         yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
         yield* fs.writeFileString(shim, `@echo off\r\n"${launchedAs}" %*`);
 
