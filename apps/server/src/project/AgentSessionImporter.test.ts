@@ -48,7 +48,6 @@ import {
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
 import * as AgentSessionImporter from "./AgentSessionImporter.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
 import * as ProjectService from "./ProjectService.ts";
@@ -888,14 +887,30 @@ it.effect("re-import leaves an import thread that has runs at its stored message
       { role: "assistant" as const, text: "Continued here", createdAt: timestamp },
     ];
     yield* sink.write({
-      events: turn.flatMap((message, index) =>
-        ImportedHistory.importedMessageEvents({
-          prefix: "turn",
+      events: turn.map((message, index): OrchestrationV2DomainEvent => {
+        const suffix = String(index + 2).padStart(6, "0");
+        const at = DateTime.makeUnsafe(message.createdAt);
+        return {
+          id: EventId.make(`turn:message:${threadId}:${suffix}`),
+          type: "message.updated",
           threadId,
-          index: index + 2,
-          message,
-        }),
-      ),
+          occurredAt: at,
+          payload: {
+            createdBy: message.role === "user" ? "user" : "agent",
+            creationSource: "server",
+            id: MessageId.make(`${threadId}:${suffix}`),
+            threadId,
+            runId: RunId.make(`${threadId}:run`),
+            nodeId: null,
+            role: message.role,
+            text: message.text,
+            attachments: [],
+            streaming: false,
+            createdAt: at,
+            updatedAt: at,
+          },
+        };
+      }),
     });
     const windowed = candidate(CODEX_MODEL_SELECTION, first.source.providerSessionId);
     windowed.source.size = 300;

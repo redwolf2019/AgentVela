@@ -105,6 +105,7 @@ function layerTestFor(state: {
   beforeInvalidate?: Effect.Effect<void>;
   branchRead?: () => Effect.Effect<string | null, GitCommandError>;
   fileSystem?: FileSystem.FileSystem;
+  autoPullDefaultBranch?: GitWorkflowService.GitWorkflowService["Service"]["autoPullDefaultBranch"];
   headPath?: string;
   headPathCalls?: number;
   failLocalStatus?: boolean;
@@ -242,6 +243,9 @@ function layerTestFor(state: {
             state.localInvalidationCalls += 1;
             state.remoteInvalidationCalls += 1;
           }),
+        ...(state.autoPullDefaultBranch
+          ? { autoPullDefaultBranch: state.autoPullDefaultBranch }
+          : {}),
         headPath: () =>
           Effect.sync(() => {
             state.headPathCalls = (state.headPathCalls ?? 0) + 1;
@@ -476,7 +480,7 @@ describe("VcsStatusBroadcaster", () => {
   it.effect("keeps an unwatched refresh coherent while other directories fill the cache", () => {
     const state = {
       currentLocalStatus: baseLocalStatus,
-      currentRemoteStatus: { ...remoteStatusWithPr, aheadCount: 2 },
+      currentRemoteStatus: { ...remoteStatusWithPr, behindCount: 2 },
       localStatusCalls: 0,
       remoteStatusCalls: 0,
       localInvalidationCalls: 0,
@@ -2178,7 +2182,7 @@ describe("VcsStatusBroadcaster", () => {
       if (autoPull) {
         state.currentLocalStatus = { ...baseLocalStatus, isDefaultRef: true };
         state.currentRemoteStatus = { ...remoteStatusWithPr, aheadCount: 0, behindCount: 5 };
-        state.pullCurrentBranch = () =>
+        state.autoPullDefaultBranch = () =>
           operation === "autoPullFailure"
             ? Effect.fail(
                 new GitCommandError({
