@@ -1118,47 +1118,6 @@ function bareFilePath(source: string): string | null {
   )
     return null;
   // Prose ends a path at whitespace, so `/Users/me/Library/Application Support/...` must not link.
-  const hashPosition = HASH_POSITION_PATTERN.exec(path)?.[0];
-  const filePath = hashPosition ? path.slice(0, -hashPosition.length) : path;
-  const basename = filePath.slice(filePath.lastIndexOf("/") + 1);
-  if (
-    !POSITION_SUFFIX_PATTERN.test(path) &&
-    !FILE_EXTENSION_PATTERN.test(basename) &&
-    !EXTENSIONLESS_FILE_NAMES.has(basename)
-  )
-    return null;
-  if (hashPosition && /[?#]/.test(filePath)) return null;
-  const parsed = parseMarkdownFileLink(path);
-  if (!parsed || (hashPosition && parsed.line === undefined)) return null;
-  return path;
-}
-
-function bareFilePath(source: string): string | null {
-  let parentheses = 0;
-  let brackets = 0;
-  for (const character of source) {
-    if (character === "(") parentheses += 1;
-    if (character === ")") parentheses -= 1;
-    if (character === "[") brackets += 1;
-    if (character === "]") brackets -= 1;
-  }
-  let end = source.length;
-  while (end > 0) {
-    const character = source[end - 1]!;
-    if (character === ")" && parentheses < 0) parentheses += 1;
-    else if (character === "]" && brackets < 0) brackets += 1;
-    else if (!".,;!?:…".includes(character) && !SCRIPT_PUNCTUATION.test(character)) break;
-    end -= 1;
-  }
-  const path = source.slice(0, end);
-  // Trimming `/tmp/a/....` to `/tmp/a/` would hide its elided segment.
-  if (path.endsWith("/") && source.startsWith("...", end)) return null;
-  if (
-    !POSIX_FILE_ROOT_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
-    !POSITION_SUFFIX_PATTERN.test(path)
-  )
-    return null;
-  // Prose ends a path at whitespace, so `/Users/me/Library/Application Support/...` must not link.
   const basename = path.slice(path.lastIndexOf("/") + 1);
   if (
     !POSITION_SUFFIX_PATTERN.test(path) &&
