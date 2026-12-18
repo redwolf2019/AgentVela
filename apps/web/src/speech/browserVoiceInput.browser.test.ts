@@ -230,7 +230,6 @@ it.each(["prepare", "transcribe"] as const)(
       getTranscriptionOptions: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
       getMicrophoneId: () => "",
       onLevel() {},
-      onDurationLimit() {},
       onError() {},
     });
     const abort = new AbortController();
