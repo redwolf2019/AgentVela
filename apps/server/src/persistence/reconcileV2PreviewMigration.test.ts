@@ -256,6 +256,7 @@ describe("V2 preview upgrade", () => {
         [124, "DropCommandReceiptSequenceIndex"],
         [125, "StripStoredToolOutputImageBytes"],
         [126, "RefreshLinkLabelSearchText"],
+        [127, "ScheduledTaskGateScript"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

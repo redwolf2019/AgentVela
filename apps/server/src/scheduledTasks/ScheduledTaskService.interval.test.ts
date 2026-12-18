@@ -10,7 +10,6 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { afterEach, vi } from "vite-plus/test";
 
@@ -374,10 +373,7 @@ it.effect("starts a timed run only after its gate script exits 0", () =>
       yield* TestClock.adjust("60 seconds");
       yield* Deferred.await(launched);
     }).pipe(Effect.provide(gatedLayer));
-  }).pipe(
-    Effect.provideService(ServerActivation, Effect.never),
-    Effect.provide(SqlitePersistence.layerMemory),
-  ),
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
 it.effect.each([
