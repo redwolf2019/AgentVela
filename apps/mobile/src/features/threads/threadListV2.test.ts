@@ -1155,6 +1155,33 @@ describe("pending mobile thread moves", () => {
       ),
     ).toBeNull();
   });
+
+  it("lists a thread created after a move to the top of Active above the moved thread", () => {
+    const thread = (id: string, createdAt: string) =>
+      makeThread({ id: ThreadId.make(id), title: id, createdAt });
+    const rows = [thread("A", "2026-06-01T09:00:00.000Z"), thread("B", "2026-06-01T10:00:00.000Z")];
+    const ordered = getThreadListV2OrderedSection({ threads: rows, section: "active", now: NOW });
+    const movedAt = "2026-06-01T11:00:00.000Z";
+    vi.useFakeTimers();
+    vi.setSystemTime(movedAt);
+    try {
+      const assignments = createThreadMovePlanner({
+        ordered,
+        allThreads: rows,
+        section: "active",
+        reorderableEnvironmentIds: new Set([environmentId]),
+      })(`${environmentId}:A`, "up")!;
+      const saved = rows.map((row) => {
+        const moved = assignments.find((a) => a.id === `${row.environmentId}:${row.id}`);
+        return moved ? { ...row, activeOrderKey: moved.orderKey, activeOrderAt: movedAt } : row;
+      });
+      expect(layout(saved, null)).toEqual(["A", "B"]);
+      const later = thread("C", "2026-06-01T11:05:00.000Z");
+      expect(layout([...saved, later], null)).toEqual(["C", "A", "B"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("mobile move availability", () => {
