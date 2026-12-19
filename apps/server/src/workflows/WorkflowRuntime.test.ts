@@ -477,6 +477,8 @@ it.effect("loads a workflow edited on disk after the folder watch recovers", () 
       (real) => ({
         ...real,
         // Probing the folder takes real time, as it does on a slow disk.
+        lstat: (path) =>
+          TestClock.withLive(Effect.sleep("40 millis")).pipe(Effect.andThen(real.lstat(path))),
         stat: (path) =>
           TestClock.withLive(Effect.sleep("40 millis")).pipe(Effect.andThen(real.stat(path))),
         readLink: (path) =>

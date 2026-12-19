@@ -51,17 +51,26 @@ vi.mock("../components/settings/settingsLayout", () => ({
   ),
 }));
 
-vi.mock("../state/environments", () => ({ usePrimaryEnvironment: () => null }));
-vi.mock("../state/session", () => ({
+vi.mock("../state/environments", async (original) => ({
+  ...(await original<typeof import("../state/environments")>()),
+  usePrimaryEnvironment: () => null,
+}));
+vi.mock("../state/session", async (original) => ({
+  ...(await original<typeof import("../state/session")>()),
   readEnvironmentScope: () => true,
   useEnvironmentScope: () => true,
 }));
-vi.mock("../state/server", () => ({
-  serverEnvironment: {
-    resourceTelemetry: monitor.telemetry,
-    resourceTelemetryHistory: monitor.history,
-  },
-}));
+vi.mock("../state/server", async (original) => {
+  const actual = await original<typeof import("../state/server")>();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      resourceTelemetry: monitor.telemetry,
+      resourceTelemetryHistory: monitor.history,
+    },
+  };
+});
 vi.mock("../state/use-atom-command", () => ({ useAtomCommand: () => monitor.retry }));
 
 import { ResourceTelemetryDiagnostics } from "../components/settings/ResourceTelemetryDiagnostics";

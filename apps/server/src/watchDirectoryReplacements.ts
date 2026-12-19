@@ -140,20 +140,35 @@ export const watchDirectoryPath = (
         // One probe per second catches replacements the watches cannot see: a link target's
         // ancestors, or the entry becoming a link before macOS has armed the parent watch.
         // A missing entry probes as null and a link whose target is missing as "".
-        const identity = fs.lstat(entry).pipe(
+        const probe = fs.lstat(entry).pipe(
           Effect.flatMap((info) => {
-            if (info.type !== "SymbolicLink") return Effect.succeed(`plain:${fileIdentity(info)}`);
+            if (info.type !== "SymbolicLink") {
+              return Effect.succeed({
+                id: `plain:${fileIdentity(info)}` as string | null,
+                link: Option.none<string>(),
+              });
+            }
             return fs.readLink(entry).pipe(
               Effect.flatMap((link) =>
                 fs.stat(entry).pipe(
-                  Effect.map((target) => `link:${fileIdentity(target)}:${link}`),
-                  Effect.orElseSucceed(() => ""),
+                  Effect.map((target) => ({
+                    id: `link:${fileIdentity(target)}:${link}` as string | null,
+                    link: Option.some(link),
+                  })),
+                  Effect.orElseSucceed(() => ({
+                    id: "" as string | null,
+                    link: Option.some(link),
+                  })),
                 ),
               ),
             );
           }),
-          Effect.orElseSucceed(() => null),
+          Effect.orElseSucceed(() => ({
+            id: null as string | null,
+            link: Option.none<string>(),
+          })),
         );
+        const identity = probe.pipe(Effect.map((entry) => entry.id));
         // The identity of the tree the current watches were acquired on.
         let previous: string | null | undefined;
         return watchDirectoryReplacements(
@@ -191,14 +206,13 @@ export const watchDirectoryPath = (
           },
           Stream.unwrap(
             // Probe before resolving so a tree swapped in between reads as a replacement.
-            identity.pipe(
+            probe.pipe(
               Effect.tap((acquired) =>
                 Effect.sync(() => {
-                  previous = acquired;
+                  previous = acquired.id;
                 }),
               ),
-              Effect.andThen(fs.readLink(entry).pipe(Effect.option)),
-              Effect.flatMap((link) =>
+              Effect.flatMap(({ link }) =>
                 Option.isSome(link) ? resolveLinkedPath(entry, link.value) : Effect.succeed(entry),
               ),
               Effect.map((target) => {
