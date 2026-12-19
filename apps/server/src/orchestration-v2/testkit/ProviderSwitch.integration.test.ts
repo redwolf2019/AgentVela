@@ -752,24 +752,34 @@ describe("orchestration v2 provider switching", () => {
             before.runs.map((run) => run.status),
             ["failed", "completed", "completed"],
           );
-          assert.isNull(before.runs[0]!.checkpointId);
+          const [handoff] = before.contextHandoffs;
+          assert.equal(handoff?.targetRunId, before.runs[1]!.id);
+          assert.equal(handoff?.delivery?.status, "inline");
+          const checkpoint = scenario.failOpenSession
+            ? before.checkpoints.find(
+                (record) => record.appRunOrdinal === null && record.ordinalWithinScope === 1,
+              )!
+            : before.checkpoints.find(
+                (record) => record.appRunOrdinal === 1 && record.ordinalWithinScope === 1,
+              )!;
+          assert.equal(
+            before.runs[0]!.checkpointId,
+            scenario.failOpenSession ? null : checkpoint.id,
+          );
           assert.equal(
             before.providerTurns.some(
               (turn) => turn.providerThreadId === before.runs[0]!.providerThreadId,
             ),
             !scenario.failOpenSession,
           );
-          const [handoff] = before.contextHandoffs;
-          assert.equal(handoff?.targetRunId, before.runs[1]!.id);
-          assert.equal(handoff?.delivery?.status, "inline");
-          const checkpoint = before.checkpoints.find(
-            (record) => record.appRunOrdinal === null && record.ordinalWithinScope === 1,
-          )!;
-          assert.isTrue(
-            projectThreadProjectionForWire(before).checkpoints.find(
-              (record) => record.id === checkpoint.id,
-            )?.conversationOnly,
+          const wireCheckpoint = projectThreadProjectionForWire(before).checkpoints.find(
+            (record) => record.id === checkpoint.id,
           );
+          if (scenario.failOpenSession) {
+            assert.isTrue(wireCheckpoint?.conversationOnly);
+          } else {
+            assert.isUndefined(wireCheckpoint?.conversationOnly);
+          }
           const rollback = (restoreFiles: boolean) =>
             orchestrator.dispatch({
               type: "checkpoint.rollback",
@@ -782,8 +792,10 @@ describe("orchestration v2 provider switching", () => {
           const fs = yield* FileSystem.FileSystem;
           const file = (yield* Path.Path).join(cwd, "README.md");
           yield* fs.writeFileString(file, "keep workspace edits");
-          const denied = yield* Effect.flip(rollback(true));
-          assert.include(userFacingDispatchErrorMessage(denied), "no file checkpoint");
+          if (scenario.failOpenSession) {
+            const denied = yield* Effect.flip(rollback(true));
+            assert.include(userFacingDispatchErrorMessage(denied), "no file checkpoint");
+          }
           yield* rollback(false);
           yield* orchestrator.streamStoredEvents.pipe(
             Stream.filter(

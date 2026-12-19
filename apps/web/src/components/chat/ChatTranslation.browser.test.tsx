@@ -121,6 +121,7 @@ vi.mock("~/state/server", async () => {
     chatTranslationAvailable: true,
   });
   return {
+    primaryServerKeybindingsAtom: Atom.make([]),
     serverEnvironment: {
       configValueAtom: (id: string) =>
         id === "google"

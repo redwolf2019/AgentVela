@@ -15567,25 +15567,39 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
       if (!intermediateBaseline && targetOrdinal > 0) {
         const targetRun = projection.runs.find((run) => run.ordinal === targetOrdinal);
-        const targetProviderTurn =
-          targetRun === undefined ? undefined : providerTurnForRun(projection, targetRun);
-        if (
-          targetRun === undefined ||
-          targetRun.status === "rolled_back" ||
-          targetProviderTurn === undefined
-        ) {
-          return yield* new OrchestratorDispatchError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause: `Cannot roll back to checkpoint ${targetCheckpoint.id}: its provider turn is unavailable.`,
-          });
-        }
-        if (targetProviderTurn.providerThreadId !== providerThread.id) {
-          return yield* new OrchestratorDispatchError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause: `Cannot roll back provider thread ${providerThread.id} to checkpoint ${targetCheckpoint.id}: target provider turn ${targetProviderTurn.id} belongs to provider thread ${targetProviderTurn.providerThreadId}.`,
-          });
+        const handoffBoundaryRewind =
+          targetRun?.status === "failed" &&
+          targetCheckpoint.runId === targetRun.id &&
+          providerThread.firstRunOrdinal === targetOrdinal + 1
+            ? (yield* mapDispatchError(command)(
+                projectionStore.getCheckpointRollbackContext(command.threadId, {
+                  providerThreadId: providerThread.id,
+                  scopeId: command.scopeId,
+                  checkpointId: command.checkpointId,
+                }),
+              )).rewindHandoff?.delivery?.status === "inline"
+            : false;
+        if (!handoffBoundaryRewind) {
+          const targetProviderTurn =
+            targetRun === undefined ? undefined : providerTurnForRun(projection, targetRun);
+          if (
+            targetRun === undefined ||
+            targetRun.status === "rolled_back" ||
+            targetProviderTurn === undefined
+          ) {
+            return yield* new OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause: `Cannot roll back to checkpoint ${targetCheckpoint.id}: its provider turn is unavailable.`,
+            });
+          }
+          if (targetProviderTurn.providerThreadId !== providerThread.id) {
+            return yield* new OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause: `Cannot roll back provider thread ${providerThread.id} to checkpoint ${targetCheckpoint.id}: target provider turn ${targetProviderTurn.id} belongs to provider thread ${targetProviderTurn.providerThreadId}.`,
+            });
+          }
         }
       }
 

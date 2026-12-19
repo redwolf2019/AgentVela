@@ -1682,20 +1682,27 @@ describe("deriveAvailableRevertTurnCounts", () => {
   }
 
   it.each([
-    [false, "inline"],
-    [true, "inline"],
-    [true, "injected"],
+    [false, "inline", false],
+    [true, "inline", false],
+    [true, "inline", true],
+    [true, "injected", false],
   ] as const)(
-    "offers conversation-only edit after the failed source run (delivered=%s, handoff=%s)",
-    (delivered, handoffDelivery) => {
+    "offers edit after the failed source run (delivered=%s, handoff=%s, captured=%s)",
+    (delivered, handoffDelivery, captured) => {
       const base = projection({ providerSessionId: ProviderSessionId.make("session") });
       const [a, b, c] = [base.runs[0]!, base.runs[1]!, base.runs[2]!];
       const handoffId = ContextHandoffId.make("handoff");
+      const checkpointId = CheckpointId.make("before-b");
       const state: typeof base = {
         ...base,
         providerThreads: base.providerThreads.map((pt) => ({ ...pt, firstRunOrdinal: 2 })),
         runs: [
-          { ...a, status: "failed", checkpointId: null, providerThreadId: otherProviderThreadId },
+          {
+            ...a,
+            status: "failed",
+            checkpointId: captured ? checkpointId : null,
+            providerThreadId: otherProviderThreadId,
+          },
           { ...b, status: "completed", contextHandoffId: handoffId },
           { ...c, status: "completed" },
         ],
@@ -1714,13 +1721,13 @@ describe("deriveAvailableRevertTurnCounts", () => {
         checkpoints: [
           {
             ...base.checkpoints[0]!,
-            id: CheckpointId.make("before-b"),
+            id: checkpointId,
             scopeId: CheckpointScopeId.make("root"),
-            runId: null,
+            runId: captured ? a.id : null,
             ordinalWithinScope: 1,
-            appRunOrdinal: null,
+            appRunOrdinal: captured ? 1 : null,
             status: "ready",
-            conversationOnly: true,
+            ...(captured ? {} : { conversationOnly: true as const }),
           },
           ...base.checkpoints.slice(1),
         ],
@@ -1771,13 +1778,15 @@ describe("deriveAvailableRevertTurnCounts", () => {
       expect(targets.get(MessageId.make(c.id))).toBe(2);
       const checkpoint = findRevertCheckpoint(state, 1);
       expect(checkpoint?.id).toBe("before-b");
-      expect(
-        rewindFileRestore({
-          projection: state,
-          checkpoint,
-          taskFolder: { projectIsWorktree: false },
-        }),
-      ).toBeNull();
+      if (!captured) {
+        expect(
+          rewindFileRestore({
+            projection: state,
+            checkpoint,
+            taskFolder: { projectIsWorktree: false },
+          }),
+        ).toBeNull();
+      }
     },
   );
 

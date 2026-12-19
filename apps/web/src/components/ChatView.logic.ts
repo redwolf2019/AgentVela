@@ -1751,11 +1751,13 @@ export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | nu
     }
   }
   for (const run of projection.runs) {
+    const revertCheckpoint = findRevertCheckpoint(projection, run.ordinal);
     if (
       providerThread.firstRunOrdinal === run.ordinal + 1 &&
       findProviderHandoffAtRewindBoundary(providerThread, run, projection.contextHandoffs)?.delivery
         ?.status === "inline" &&
-      findRevertCheckpoint(projection, run.ordinal)?.conversationOnly
+      revertCheckpoint !== undefined &&
+      (revertCheckpoint.conversationOnly === true || revertCheckpoint.appRunOrdinal === run.ordinal)
     ) {
       available.set(run.id, run.ordinal);
     }
