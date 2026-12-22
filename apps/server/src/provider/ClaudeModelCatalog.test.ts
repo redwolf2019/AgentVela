@@ -172,6 +172,41 @@ describe("Claude model catalog", () => {
     );
   });
 
+  it("offers the 5.6 models from Claude Code 2.1.354 and falls back to Opus 5.5 before it", () => {
+    const current = (version: string) =>
+      resolveClaudeModelsForVersion(BUNDLED_CLAUDE_MODEL_CATALOG, version).filter(
+        (model) => !model.isLegacy,
+      );
+    const older = current("2.1.353");
+    assert.strictEqual(older[0]?.slug, "claude-opus-5-5");
+    assert.isFalse(older.some((model) => model.isDefault));
+    assert.notInclude(
+      older.map((model) => model.slug),
+      "claude-sonnet-5-6",
+    );
+    assert.deepStrictEqual(
+      resolveClaudeUpdateRequiredModels(BUNDLED_CLAUDE_MODEL_CATALOG, "2.1.353").map(
+        (model) => model.name,
+      ),
+      ["Claude Opus 5.6", "Claude Sonnet 5.6"],
+    );
+
+    const supported = current("2.1.354");
+    assert.includeMembers(
+      supported.map((model) => model.slug),
+      ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5"],
+    );
+    assert.strictEqual(supported.find((model) => model.isDefault)?.slug, "claude-opus-5-6");
+    assert.strictEqual(
+      resolveClaudeModelSlug(BUNDLED_CLAUDE_MODEL_CATALOG, "opus"),
+      "claude-opus-5-6",
+    );
+    assert.strictEqual(
+      resolveClaudeModelSlug(BUNDLED_CLAUDE_MODEL_CATALOG, "sonnet"),
+      "claude-sonnet-5-6",
+    );
+  });
+
   it("resolves aliases and declarative adapter mappings", () => {
     const base = manifest();
     const input: ModelManifestData = {
