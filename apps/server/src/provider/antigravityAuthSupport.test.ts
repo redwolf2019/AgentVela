@@ -706,8 +706,13 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
           path.join(userGemini, "config", "skills.json"),
           JSON.stringify({ entries: [{ path: "/tmp/shared-skills" }] }),
         );
+        const userRules = path.join(userGemini, "config", "rules");
+        const profileRules = path.join(profileDirectory, "config", "rules");
+        yield* fs.makeDirectory(userRules);
+        yield* fs.writeFileString(path.join(userRules, "global.md"), "global always-on rule");
 
         yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readLink(profileRules)).toBe(userRules);
         expect(yield* fs.readLink(path.join(profileDirectory, "AGENTS.md"))).toBe(
           path.join(userGemini, "AGENTS.md"),
         );
@@ -722,7 +727,11 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         yield* fs.remove(path.join(userGemini, "config", "skills.json"));
         yield* fs.remove(path.join(profileDirectory, "GEMINI.md"));
         yield* fs.writeFileString(path.join(profileDirectory, "GEMINI.md"), "profile's own rule");
+        yield* fs.remove(profileRules);
+        yield* fs.makeDirectory(profileRules);
+        yield* fs.writeFileString(path.join(profileRules, "own.md"), "profile's own rule");
         yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readDirectory(profileRules)).toEqual(["own.md"]);
         expect(yield* fs.exists(path.join(profileDirectory, "AGENTS.md"))).toBe(false);
         expect(yield* fs.exists(path.join(profileDirectory, "config", "skills.json"))).toBe(false);
         expect(yield* fs.readFileString(path.join(profileDirectory, "GEMINI.md"))).toBe(
