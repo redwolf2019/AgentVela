@@ -96,6 +96,11 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useOpenInPreferredEditor } from "~/editorPreferences";
 import {
+  canOpenEditorInRemoteMode,
+  useRemoteCapableEditors,
+  useRemoteOpenState,
+} from "~/remoteOpen";
+import {
   useGitStackedAction,
   useSourceControlActionRunning,
   useSourceControlPublishRepositoryAction,
@@ -1064,6 +1069,13 @@ function CheckoutGitActionsControl({
     AuthSourceControlWriteScope,
   );
   const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
+  const remoteOpenState = useRemoteOpenState(activeEnvironmentId);
+  const remoteCapableEditors = useRemoteCapableEditors();
+  const canOpenChangedFileInEditor = canOpenEditorInRemoteMode({
+    remoteOpenMode: remoteOpenState.mode,
+    canOperateHost: canOperateThread,
+    remoteCapableEditors,
+  });
   const configAtom = serverEnvironment.configValueAtom(activeEnvironmentId);
   const availableEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
   const offeredSourceControlProviders = useAtomValue(
@@ -1073,6 +1085,7 @@ function CheckoutGitActionsControl({
   const openInPreferredEditor = useOpenInPreferredEditor(
     activeEnvironmentId,
     availableEditors ?? [],
+    gitCwd ?? undefined,
   );
   const threadToastData = activeThreadRef ? { threadRef: activeThreadRef } : undefined;
   const canCreateFeatureBranch = canWriteSourceControl && (branchFollower?.canFollow() ?? true);
@@ -1550,7 +1563,10 @@ function CheckoutGitActionsControl({
     }
     const target = resolvePathLinkTarget(filePath, workingTreeRoot);
     void (async () => {
-      const result = await openInPreferredEditor(target, { exactPath: true });
+      const result = await openInPreferredEditor(target, {
+        exactPath: true,
+        projectRoot: workingTreeRoot,
+      });
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
         return;
       }
@@ -2057,7 +2073,7 @@ function CheckoutGitActionsControl({
                                   className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left enabled:cursor-pointer"
                                   disabled={
                                     !isEditingFiles &&
-                                    (!canOperateThread || workingTreeRoot === null)
+                                    (!canOpenChangedFileInEditor || workingTreeRoot === null)
                                   }
                                   aria-label={
                                     isEditingFiles

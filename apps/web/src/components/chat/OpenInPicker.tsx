@@ -1,11 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
-import {
-  AuthOrchestrationOperateScope,
-  buildRemoteOpenUrl,
-  EditorId,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, EditorId, type EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { memo, use, useRef } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
@@ -15,7 +10,8 @@ import { usePreferredEditor } from "../../editorPreferences";
 import { editorLabelForPlatform } from "../../editorLabels";
 import type { MessageResolver } from "../../i18n/messages";
 import {
-  openRemoteEditorUrl,
+  openRemoteEditor,
+  remoteEditorOpenFailureToast,
   useRemoteCapableEditors,
   useRemoteOpenHint,
   useRemoteOpenState,
@@ -36,6 +32,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { toastManager } from "../ui/toast";
 import { type EditorIconOption, editorIconOptions } from "../editorIcons";
 import { announce } from "~/lib/announce";
 import { cn } from "~/lib/utils";
@@ -77,6 +74,7 @@ export const OpenInPicker = memo(function OpenInPicker({
   availableEditors,
   openInCwd,
   openInCwdIsFile = false,
+  openInProjectRoot,
   presentation = "toolbar",
   compact = false,
   enableShortcut = true,
@@ -88,6 +86,7 @@ export const OpenInPicker = memo(function OpenInPicker({
   availableEditors: ReadonlyArray<EditorId>;
   openInCwd: string | null;
   openInCwdIsFile?: boolean;
+  openInProjectRoot?: string | undefined;
   presentation?: "toolbar" | "menu";
   compact?: boolean;
   enableShortcut?: boolean;
@@ -123,17 +122,23 @@ export const OpenInPicker = memo(function OpenInPicker({
     if (!editor || isEditorUnavailable(editor)) return false;
     if (remote.mode === "remote-unavailable") return false;
     if (remote.mode === "remote-links") {
-      const url = buildRemoteOpenUrl({
+      // Only record hint-seen/preferred when the desktop launcher or shell accepted the open.
+      const opened = await openRemoteEditor({
         editor,
-        ...remote.host,
+        host: remote.host.host,
+        ...(remote.host.username === undefined ? {} : { username: remote.host.username }),
+        ...(remote.host.port === undefined ? {} : { port: remote.host.port }),
         absolutePath: openInCwd,
         isFile: openInCwdIsFile,
+        ...(openInProjectRoot ? { projectRoot: openInProjectRoot } : {}),
       });
-      if (url === undefined) return false;
-      // Only record hint-seen/preferred when the shell actually accepted
-      // the URL (an older desktop build can refuse the editor scheme).
-      const opened = await openRemoteEditorUrl(url);
-      if (!opened) return false;
+      if (!opened) {
+        toastManager.add({
+          type: "error",
+          ...remoteEditorOpenFailureToast({ editor, host: remote.host, resolve: messages }),
+        });
+        return false;
+      }
       markRemoteHintSeen();
       setPreferredEditor(editor);
       return true;

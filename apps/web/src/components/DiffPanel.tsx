@@ -6,7 +6,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
+import { safeErrorLogAttributes, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
@@ -96,6 +96,7 @@ import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { getDiffHeaderClickAction, getDiffHeaderTitle } from "./diffs/diffHeaderClick";
 import { Button, InlineButton } from "./ui/button";
+import { stackedThreadToast, toastManager } from "./ui/toast";
 import { ToggleGroup, Toggle } from "./ui/toggle-group";
 import { Switch } from "./ui/switch";
 import {
@@ -349,6 +350,7 @@ export default function DiffPanel({
   const openInPreferredEditor = useOpenInPreferredEditor(
     activeThread?.environmentId ?? null,
     availableEditors ?? [],
+    activeCwd,
   );
   const getDiffFileContents = useAtomCommand(reviewEnvironment.diffFileContents);
   const atomRegistry = useContext(RegistryContext);
@@ -1176,8 +1178,12 @@ export default function DiffPanel({
       repositoryRoot: repositoryFile ? undefined : diffPathRepositoryRoot,
       openInEditor: (targetPath, options) => {
         void (async () => {
-          const result = await openInPreferredEditor(targetPath, options);
+          const result = await openInPreferredEditor(targetPath, {
+            ...options,
+            ...(repositoryFile?.threadPath === null ? { projectRoot: repositoryFile.cwd } : {}),
+          });
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+            const error = squashAtomCommandFailure(result);
             console.warn("Failed to open diff file in editor.", {
               operation: "open-diff-file",
               ...(routeThreadRef
@@ -1186,8 +1192,15 @@ export default function DiffPanel({
                     threadId: routeThreadRef.threadId,
                   }
                 : {}),
-              ...safeErrorLogAttributes(squashAtomCommandFailure(result)),
+              ...safeErrorLogAttributes(error),
             });
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: gt("Unable to open file"),
+                description: thrownErrorMessage(error, messages) ?? gt("An error occurred."),
+              }),
+            );
           }
         })();
       },

@@ -69,6 +69,13 @@ import { terminalThemeFromApp } from "./terminal/terminalTheme";
 
 export { terminalThemeFromApp };
 import { useOpenInPreferredEditor } from "../editorPreferences";
+import {
+  canOpenEditorInRemoteMode,
+  readRemoteCapableEditors,
+  readRemoteOpenResolution,
+  useRemoteCapableEditors,
+  useRemoteOpenState,
+} from "../remoteOpen";
 import { isTerminalUrl, resolveTerminalLinkTarget } from "../terminal-links";
 import {
   isDiffToggleShortcut,
@@ -411,6 +418,20 @@ function TerminalSessionViewport({
   );
   const canOpenHostEditor = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canReadFilesystem = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const remoteOpen = useRemoteOpenState(environmentId);
+  const remoteCapableEditors = useRemoteCapableEditors();
+  const canOpenTerminalEditor = canOpenEditorInRemoteMode({
+    remoteOpenMode: remoteOpen.mode,
+    canOperateHost: canOpenHostEditor,
+    remoteCapableEditors,
+  });
+  const canOpenTerminalEditorNow = useEffectEvent(() =>
+    canOpenEditorInRemoteMode({
+      remoteOpenMode: readRemoteOpenResolution(environmentId).state.mode,
+      canOperateHost: readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
+      remoteCapableEditors: readRemoteCapableEditors(),
+    }),
+  );
   // The hovered candidate's readings, longest first.
   const [hoveredLink, setHoveredLink] = useState<ReadonlyArray<string> | null>(null);
   const gt = useGT();
@@ -432,7 +453,7 @@ function TerminalSessionViewport({
   const readHostname = useEffectEvent(() => hostname);
   const readHomeDirectory = useEffectEvent(() => homeDirectory);
   const linkMetadataQueries = (hoveredLink ?? []).map((text) =>
-    canOpenHostEditor && canReadFilesystem
+    canOpenTerminalEditor && canReadFilesystem
       ? getFileMetadataQueryAtom(
           environmentId,
           resolveTerminalLinkTarget(text, cwd, hostname, homeDirectory),
@@ -443,7 +464,7 @@ function TerminalSessionViewport({
   );
   const canActivateTerminalLink = useEffectEvent((text: string) => {
     if (isTerminalUrl(text)) return true;
-    if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
+    if (!canOpenTerminalEditorNow()) return false;
     const exists = (query: (typeof linkMetadataQueries)[number] | undefined) => {
       const metadata = query ? AsyncResult.getOrElse(appAtomRegistry.get(query), () => null) : null;
       return metadata?.kind === "file" || metadata?.kind === "directory";
@@ -464,7 +485,7 @@ function TerminalSessionViewport({
   const validateTerminalLink = useEffectEvent(async (text: string) => {
     if (isTerminalUrl(text)) return true;
     if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      !canOpenTerminalEditorNow() ||
       !readEnvironmentScope(environmentId, AuthFilesystemReadScope)
     )
       return false;
@@ -486,7 +507,14 @@ function TerminalSessionViewport({
     availableEditors ?? [],
     worktreePath ?? cwd,
   );
-  const openTerminalPath = useEffectEvent((target: string) => openInPreferredEditor(target));
+  const openTerminalPath = useEffectEvent((target: string, isFile: boolean) =>
+    openInPreferredEditor(target, { isFile }),
+  );
+  const isTerminalPathFile = useEffectEvent((target: string) => {
+    const query = getFileMetadataQueryAtom(environmentId, target, cwd, metadataThreadRef);
+    const metadata = query ? AsyncResult.getOrElse(appAtomRegistry.get(query), () => null) : null;
+    return metadata?.kind !== "directory";
+  });
   const openPreview = useAtomCommand(previewEnvironment.open, {
     reportFailure: false,
   });
@@ -1057,11 +1085,7 @@ function TerminalSessionViewport({
       }
 
       function handleLinkActivate(text: string, event: MouseEvent): void {
-        if (
-          !isTerminalUrl(text) &&
-          !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-        )
-          return;
+        if (!isTerminalUrl(text) && !canOpenTerminalEditorNow()) return;
         const latestTerminal = terminalRef.current;
         if (!latestTerminal) return;
         if (isTerminalUrl(text)) {
@@ -1099,7 +1123,7 @@ function TerminalSessionViewport({
         }
         const target = resolveTerminalLinkTarget(text, cwd, readHostname(), readHomeDirectory());
         void (async () => {
-          const result = await openTerminalPath(target);
+          const result = await openTerminalPath(target, isTerminalPathFile(target));
           if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
             return;
           }
