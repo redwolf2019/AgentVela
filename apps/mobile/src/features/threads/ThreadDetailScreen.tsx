@@ -248,6 +248,7 @@ import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
+import { ThreadTasksCard } from "./ThreadTasksCard";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
@@ -1722,12 +1723,63 @@ function ThreadDetailBody(
     feedTouchStartRef.current = null;
   };
 
+  const inlineApprovalsMap = useMemo(
+    () => new Map(props.activePendingApprovals.map((approval) => [approval.requestId, approval])),
+    [props.activePendingApprovals],
+  );
+  const inlineApprovalRequestIds = useMemo(
+    () => new Set(inlineApprovalsMap.keys()),
+    [inlineApprovalsMap],
+  );
+  const activeApprovalId = props.activePendingApproval?.requestId ?? null;
+  const selectHasInlineApproval = useMemo(
+    () => (rows: ReadonlyArray<ThreadStructureVisibleTurnItem>) =>
+      activeApprovalId !== null &&
+      rows.some(
+        ({ item }) => item.type === "approval_request" && item.requestId === activeApprovalId,
+      ),
+    [activeApprovalId],
+  );
+  const rowsHaveInlineApproval = useQuietVisibleTurnItemsValue(
+    props.selectedThreadFeed === undefined ? props.selectedThreadDetailRef : null,
+    selectHasInlineApproval,
+  );
+  const activeApprovalShownInline =
+    props.selectedThreadFeed !== undefined
+      ? activeApprovalId !== null &&
+        props.selectedThreadFeed.some(
+          (entry) =>
+            entry.type === "activity-group" &&
+            entry.activities.some(
+              (activity) =>
+                activity.projectedItem.item.type === "approval_request" &&
+                activity.projectedItem.item.requestId === activeApprovalId,
+            ),
+        )
+      : rowsHaveInlineApproval;
+
   const feedProps = {
     toolCallVisibility,
     windowsHost: props.serverConfig?.environment.platform.os === "windows",
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
     detailRef: props.selectedThreadDetailRef,
+    inlineApprovals:
+      inlineApprovalsMap.size > 0
+        ? {
+            approvals: inlineApprovalsMap,
+            pendingRequestIds: inlineApprovalRequestIds,
+            respondingApprovalId: props.respondingApprovalId,
+            canOperateThread: props.canOperateThread,
+            onRespond: props.onRespondToApproval,
+          }
+        : undefined,
+    canRevertMessages:
+      props.canOperateThread && !props.activeThreadBusy && !isProviderSubagent && !props.draftMode,
+    onRestoreDraftMessage: (text: string) => {
+      props.onChangeDraftMessage(text);
+      requestAnimationFrame(() => composerEditorRef.current?.focus());
+    },
     workspaceRoot: props.threadCwd,
     childThreadInputs,
     onOpenAgents:
@@ -1997,6 +2049,7 @@ function ThreadDetailBody(
                         onClose={props.onCloseSideChats}
                       />
                     ) : null}
+                    <ThreadTasksCard threadRef={props.selectedThreadDetailRef} />
                     {props.onCloseBackground && backgroundLine ? (
                       <ThreadStatusLine
                         line={backgroundLine}
@@ -2053,7 +2106,8 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    {props.activePendingApproval || props.activePendingUserInput ? (
+                    {(props.activePendingApproval && !activeApprovalShownInline) ||
+                    props.activePendingUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
                         style={
@@ -2069,7 +2123,7 @@ function ThreadDetailBody(
                         entering={FadeInDown.duration(220)}
                         exiting={FadeOut.duration(140)}
                       >
-                        {props.activePendingApproval ? (
+                        {props.activePendingApproval && !activeApprovalShownInline ? (
                           <Animated.ScrollView
                             key={props.activePendingApproval.requestId}
                             style={approvalHeightStyle}

@@ -20,7 +20,7 @@ import {
   userInputRequestQuestions,
 } from "@t3tools/client-runtime/work-log/user-input";
 import * as Haptics from "expo-haptics";
-import { T, useGT, useMessages } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { Image } from "expo-image";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { MaskedView } from "@expo/ui/community/masked-view";
@@ -54,6 +54,7 @@ import {
   MessageId,
   type EnvironmentId,
   type RunId,
+  type RuntimeRequestId,
   type ScopedThreadRef,
   type ThreadId,
   type TurnItemId,
@@ -87,11 +88,13 @@ import { THREAD_WORK_ROW_MIN_HEIGHT, type deriveThreadWorkLogSizing } from "../.
 import {
   formatItemFullDetail,
   formatLiveThoughtPreview,
+  type PendingApproval,
   type ThreadFeedActivity,
   type ThreadFeedStreamingTextSource,
   type WorkRowCopyRequest,
   workEntryRowLabel,
 } from "../../lib/threadActivity";
+import { PendingApprovalCard, type PendingApprovalCardProps } from "./PendingApprovalCard";
 import {
   isJsonToolText,
   toolCallLines,
@@ -126,6 +129,20 @@ import Animated, {
 } from "react-native-reanimated";
 import { useAssetUrl } from "../../state/assets";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
+import {
+  NotificationLinkedLabel,
+  notificationSubagentProps,
+  SubagentNotificationRow,
+  ThreadReadWorkLabel,
+  ThreadReferenceLink,
+  useThreadReadTarget,
+} from "./ThreadLifecycleRows";
+import {
+  hasStructuredWorkItemInspector,
+  InlineThoughtText,
+  ThreadWorkItemInspector,
+} from "./ThreadWorkItemInspector";
+import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { startShimmerSteps } from "./work-shimmer-steps";
 
@@ -186,7 +203,8 @@ export function ThreadDisclosureChevron(props: {
   readonly expanded: boolean;
   readonly collapsedDirection: "right" | "down";
   readonly size: number;
-  readonly tintColor: ColorValue;
+  readonly tintColor?: ColorValue;
+  readonly tintColorClassName?: string;
 }) {
   const expandedAngle = props.collapsedDirection === "right" ? 90 : 180;
   const rotation = useSharedValue(props.expanded ? expandedAngle : 0);
@@ -216,7 +234,9 @@ export function ThreadDisclosureChevron(props: {
       <SymbolView
         name={props.collapsedDirection === "right" ? "chevron.right" : "chevron.down"}
         size={props.size}
-        tintColor={props.tintColor}
+        {...(props.tintColorClassName
+          ? { tintColorClassName: props.tintColorClassName }
+          : { tintColor: props.tintColor })}
         type="monochrome"
       />
     </Animated.View>
@@ -409,6 +429,8 @@ function workRowSymbolName(icon: ThreadFeedActivity["icon"]): WorkContentIcon {
       return { ios: "exclamationmark.triangle", android: "error" };
     case "browser":
       return { ios: "safari", android: "public" };
+    case "checklist":
+      return "checklist";
     case "check":
       return { ios: "checkmark", android: "check" };
     case "command":
@@ -523,6 +545,14 @@ export type RenderReasoning = (
   options?: { readonly sourceId?: MessageId; readonly copyThought?: boolean },
 ) => ReactNode;
 
+export interface InlineApprovalContext {
+  readonly approvals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
+  readonly pendingRequestIds: ReadonlySet<RuntimeRequestId>;
+  readonly respondingApprovalId: RuntimeRequestId | null;
+  readonly canOperateThread: boolean;
+  readonly onRespond: PendingApprovalCardProps["onRespond"];
+}
+
 interface ThreadWorkLogProps {
   readonly onGroupResize: (key: string, height: number) => void;
   readonly continuesWorkLog?: boolean | undefined;
@@ -531,6 +561,7 @@ interface ThreadWorkLogProps {
   readonly detailRef?: ScopedThreadRef | null | undefined;
   readonly environmentId: EnvironmentId;
   readonly workspaceRoot?: string | null | undefined;
+  readonly inlineApprovals?: InlineApprovalContext | undefined;
   readonly copiedRowId: string | null;
   readonly expandedRows: Readonly<Record<string, boolean>>;
   readonly rowSizing: ReturnType<typeof deriveThreadWorkLogSizing>;
@@ -572,6 +603,8 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
       detailRef={props.detailRef}
       expanded={props.expandedRows[row.id] ?? false}
       environmentId={props.environmentId}
+      workspaceRoot={props.workspaceRoot}
+      inlineApprovals={props.inlineApprovals}
       iconSubtleColor={props.iconSubtleColor}
       onCopyRow={handleCopyRow}
       onToggleRow={props.onToggleRow}
@@ -1001,7 +1034,7 @@ function workLogRowKey(row: ThreadFeedActivity): string {
   return row.id;
 }
 
-function WorkspacePreparationRetryButton(props: {
+export function WorkspacePreparationRetryButton(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -1127,7 +1160,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const { row, expanded } = props;
   const gt = useGT();
   const messages = useMessages();
+  const formatMessageTime = useMessageTimeFormatter();
   const openLinkedThread = useOpenLinkedThread();
+  const threadReadTarget = useThreadReadTarget(row, props.environmentId);
   const canSignInToMcp = useAtomValue(
     threadEnvironment.mcpSignInStart.permissionAtom(props.environmentId),
   );
@@ -1157,6 +1192,23 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       : NO_STREAMING_TEXT,
   );
   const failureItem = row.projectedItem.item;
+  const inlinePendingApproval =
+    failureItem.type === "approval_request"
+      ? props.inlineApprovals?.approvals.get(failureItem.requestId)
+      : undefined;
+  if (inlinePendingApproval && props.inlineApprovals) {
+    return (
+      <View className="my-1.5">
+        <PendingApprovalCard
+          environmentId={props.environmentId}
+          canOperateThread={props.inlineApprovals.canOperateThread}
+          approval={inlinePendingApproval}
+          respondingApprovalId={props.inlineApprovals.respondingApprovalId}
+          onRespond={props.inlineApprovals.onRespond}
+        />
+      </View>
+    );
+  }
   if (failureItem.type === "error" && failureItem.status === "failed") {
     const warning = failureItem.failure.class === "usage_limit";
     const timestamp = new Date(row.createdAt);
@@ -1297,22 +1349,19 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           : gt("Loading output…");
   const isRead = toolGroupAction(row.workEntry) === "read";
   const shownItem = fetchedItem ?? row.projectedItem.item;
+  const structuredInspector = expanded && hasStructuredWorkItemInspector(shownItem);
   const call =
-    expanded && !isRead && shownItem.type === "command_execution"
+    expanded && !structuredInspector && !isRead && shownItem.type === "command_execution"
       ? toolCallLines({ command: shownItem.input })
-      : expanded && !isRead && shownItem.type === "dynamic_tool"
+      : expanded && !structuredInspector && !isRead && shownItem.type === "dynamic_tool"
         ? toolCallLines({ args: shownItem.input })
-        : expanded && shownItem.type === "file_search"
-          ? toolCallLines({ args: { pattern: shownItem.pattern } })
-          : expanded && shownItem.type === "web_search"
-            ? toolCallLines({ args: { query: shownItem.patterns?.join(", ") } })
-            : null;
+        : null;
   const failedExitCode =
     call && shownItem.type === "command_execution" && shownItem.exitCode
       ? shownItem.exitCode
       : null;
   const fullDetail =
-    expanded && !reasoning && !call && !row.workEntry.questionAnswer
+    expanded && !reasoning && !structuredInspector && !call && !row.workEntry.questionAnswer
       ? fetchedItem && !isRead
         ? formatItemFullDetail(row.projectedItem, fetchedItem)
         : row.getFullDetail()
@@ -1320,24 +1369,22 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const outputImages = expanded && fetchedItem ? turnItemOutputImages(fetchedItem) : [];
   const viewedImagePath = workEntryViewedImagePath(row.workEntry);
   const fetchedOutput =
-    !expanded || streamsOutput || reasoning !== null
+    !expanded || streamsOutput || reasoning !== null || structuredInspector
       ? null
-      : shownItem.type === "file_search" || shownItem.type === "web_search"
-        ? turnItemOutputText(shownItem)
-        : fetchedItem
-          ? (turnItemOutputText(fetchedItem) ??
-            (fetchedItem.type === "notification"
-              ? fetchedItem.summary
-              : fullDetail || outputImages.length > 0 || viewedImagePath
-                ? null
-                : gt("No output.")))
-          : fetchedDetail.error
-            ? gt("Couldn't load output: {error}", { error: fetchedDetail.error })
-            : row.fetchesDetail
-              ? fetchedDetail.data
-                ? gt("Output is no longer available.")
-                : gt("Loading output…")
-              : null;
+      : fetchedItem
+        ? (turnItemOutputText(fetchedItem) ??
+          (fetchedItem.type === "notification"
+            ? fetchedItem.summary
+            : fullDetail || outputImages.length > 0 || viewedImagePath
+              ? null
+              : gt("No output.")))
+        : fetchedDetail.error
+          ? gt("Couldn't load output: {error}", { error: fetchedDetail.error })
+          : row.fetchesDetail
+            ? fetchedDetail.data
+              ? gt("Output is no longer available.")
+              : gt("Loading output…")
+            : null;
   const exitLine =
     failedExitCode === null ? null : (
       <Text className="mt-1.5 font-mono text-2xs leading-normal text-danger-foreground">
@@ -1372,7 +1419,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
 
   // The nested list repositions its siblings as soon as the row changes size.
   const layout = row.groupedToolDetail ? undefined : WORK_LOG_LAYOUT_TRANSITION;
-  return (
+  const subagentNotice = notificationSubagentProps(row.projectedItem.item);
+  const answeredBy =
+    row.projectedItem.item.type === "user_input_request"
+      ? row.projectedItem.item.answeredBy
+      : undefined;
+  const rowContent = (
     <Animated.View
       layout={layout}
       className="overflow-hidden"
@@ -1511,14 +1563,51 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                 >
                   {answerPreview}
                 </Text>
+                {answeredBy ? (
+                  <Text numberOfLines={1} className="shrink-0 text-xs text-foreground-muted">
+                    <T context="the thread's name follows">
+                      answered by{" "}
+                      <Var>
+                        <ThreadReferenceLink
+                          environmentId={props.environmentId}
+                          reference={answeredBy}
+                        />
+                      </Var>
+                    </T>
+                  </Text>
+                ) : null}
               </View>
+            ) : reasoning && !expanded ? (
+              <InlineThoughtText text={displayText} numberOfLines={1} />
+            ) : threadReadTarget ? (
+              <ThreadReadWorkLabel
+                label={displayText}
+                row={row}
+                environmentId={props.environmentId}
+                target={threadReadTarget}
+                fallback={
+                  <WorkLogLabel
+                    tone={isUsageLimit ? "warning" : iconIsDestructive ? "danger" : "default"}
+                    wrap={expandedRetry}
+                  >
+                    {displayText}
+                  </WorkLogLabel>
+                }
+              />
             ) : (
-              <WorkLogLabel
-                tone={isUsageLimit ? "warning" : iconIsDestructive ? "danger" : "default"}
-                wrap={expandedRetry}
-              >
-                {displayText}
-              </WorkLogLabel>
+              <NotificationLinkedLabel
+                text={displayText}
+                environmentId={props.environmentId}
+                item={row.projectedItem.item}
+                fallback={
+                  <WorkLogLabel
+                    tone={isUsageLimit ? "warning" : iconIsDestructive ? "danger" : "default"}
+                    wrap={expandedRetry}
+                  >
+                    {displayText}
+                  </WorkLogLabel>
+                }
+              />
             )}
           </>
         )}
@@ -1536,6 +1625,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               )}
             >
               {mcpSignedIn ? <T>Signed in</T> : <T>Sign in</T>}
+            </Text>
+          ) : null}
+          {!isSystemNotice ? (
+            <Text className="pr-1 text-2xs tabular-nums text-foreground-muted opacity-70">
+              {formatMessageTime(row.createdAt)}
             </Text>
           ) : null}
           {failed && toolIcon !== undefined ? (
@@ -1574,6 +1668,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
 
       {expanded &&
       (reasoning ||
+        structuredInspector ||
         fullDetail ||
         call ||
         fetchedOutput ||
@@ -1630,6 +1725,13 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                   </Text>
                 ) : null}
               </>
+            ) : structuredInspector ? (
+              <ThreadWorkItemInspector
+                item={shownItem}
+                environmentId={props.environmentId}
+                threadId={row.projectedItem.sourceThreadId}
+                workspaceRoot={props.workspaceRoot}
+              />
             ) : call ? (
               [
                 call.command ? (
@@ -1737,11 +1839,25 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       ) : null}
     </Animated.View>
   );
+  if (subagentNotice !== null) {
+    return (
+      <SubagentNotificationRow
+        parentRef={scopeThreadRef(props.environmentId, subagentNotice.parentThreadId)}
+        childThreadId={subagentNotice.childThreadId}
+        taskIds={subagentNotice.taskIds}
+        outcome={subagentNotice.outcome}
+        createdAt={row.createdAt}
+        fallback={rowContent}
+      />
+    );
+  }
+  return rowContent;
 };
 
 export function ThreadWorkGroupToggle(props: {
   readonly detailRef?: ScopedThreadRef | null | undefined;
   readonly environmentId: EnvironmentId;
+  readonly createdAt?: string | undefined;
   readonly rowSizing: ReturnType<typeof deriveThreadWorkLogSizing>;
   readonly expanded: boolean;
   readonly hiddenCount: number;
@@ -1759,6 +1875,7 @@ export function ThreadWorkGroupToggle(props: {
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
+  const formatMessageTime = useMessageTimeFormatter();
   const liveReasoningText = useAtomValue(
     props.detailRef != null && props.streamingThoughtItemId !== undefined
       ? environmentThreadDetails.reasoningTextAtom(props.detailRef, props.streamingThoughtItemId)
@@ -1789,14 +1906,11 @@ export function ThreadWorkGroupToggle(props: {
           <WorkLogIconSlot>
             <WorkLogIcon icon="brain" color={props.iconSubtleColor} />
           </WorkLogIconSlot>
-          <Text
-            selectable={false}
+          <InlineThoughtText
+            text={thought}
             numberOfLines={4}
-            ellipsizeMode="tail"
             className="min-w-0 flex-1 py-0.5 text-sm text-foreground-muted"
-          >
-            {thought}
-          </Text>
+          />
         </Pressable>
       ) : null}
       <View className="flex-row items-center">
@@ -1846,6 +1960,11 @@ export function ThreadWorkGroupToggle(props: {
                 <WorkLogLabel>{props.summary}</WorkLogLabel>
               </>
             )}
+            {props.createdAt && !props.shimmer ? (
+              <Text className="pr-1 text-2xs tabular-nums text-foreground-muted opacity-70">
+                {formatMessageTime(props.createdAt)}
+              </Text>
+            ) : null}
             <ThreadDisclosureChevron
               expanded={props.expanded}
               collapsedDirection="down"

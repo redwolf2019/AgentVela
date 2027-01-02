@@ -129,6 +129,7 @@ import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratc
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
 import { threadEnvironment, unconfirmedEnvironmentAtom } from "../../state/threads";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
+import { findLatestTaskList } from "@t3tools/client-runtime/work-log/todo-list";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { useProjects, useSideChats } from "../../state/entities";
 import {
@@ -154,6 +155,10 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import {
+  ThreadNavigationOverlays,
+  type ThreadNavigationOverlayKind,
+} from "./ThreadNavigationOverlays";
 import { resumeThread } from "./resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -1441,12 +1446,25 @@ function ThreadRouteContent(
     thread: string | null;
     kind: "side-chats" | "background";
   } | null>(null);
+  const [navigationOverlay, setNavigationOverlay] = useState<{
+    thread: string | null;
+    kind: ThreadNavigationOverlayKind;
+  } | null>(null);
+  const latestTaskList = findLatestTaskList(selectedThreadDetail);
   if (
     activity &&
     (activity.thread !== routeThreadIdentity ||
       (activity.kind === "side-chats" ? !canShowSideChats : !canShowBackground))
   ) {
     setActivity(null);
+  }
+  if (
+    navigationOverlay &&
+    (navigationOverlay.thread !== routeThreadIdentity ||
+      !canShowActivity ||
+      (navigationOverlay.kind === "tasks" && latestTaskList === null))
+  ) {
+    setNavigationOverlay(null);
   }
   // A refused message says to press Stop, which only the background line has.
   const composerError = useAtomValue(threadComposerErrorsAtom)[routeThreadIdentity ?? ""];
@@ -1469,6 +1487,36 @@ function ThreadRouteContent(
     props.inspectorPresentation ? null : selectedThreadDetailRef,
   );
   const activityItems: AppBarMenuItem[] = [];
+  if (canShowActivity && selectedThreadDetailRef !== null) {
+    activityItems.push(
+      {
+        id: "thread-find",
+        title: gt("Find in thread"),
+        icon: "magnifyingglass",
+        selected: navigationOverlay?.kind === "find",
+        onPress: () =>
+          setNavigationOverlay((current) =>
+            current?.kind === "find" ? null : { thread: routeThreadIdentity, kind: "find" },
+          ),
+      },
+      {
+        id: "thread-turns",
+        title: gt("Jump to turn"),
+        icon: "list.number",
+        selected: navigationOverlay?.kind === "turns",
+        onPress: () => setNavigationOverlay({ thread: routeThreadIdentity, kind: "turns" }),
+      },
+    );
+    if (latestTaskList !== null) {
+      activityItems.push({
+        id: "thread-tasks",
+        title: gt("Tasks"),
+        icon: "checklist",
+        selected: navigationOverlay?.kind === "tasks",
+        onPress: () => setNavigationOverlay({ thread: routeThreadIdentity, kind: "tasks" }),
+      });
+    }
+  }
   if (turnSubagents !== null && selectedThreadDetailRef !== null && !props.inspectorPresentation) {
     activityItems.push({
       id: "thread-agents",
@@ -1536,6 +1584,12 @@ function ThreadRouteContent(
         progress={gitActionProgress}
         onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
         onOpenPullRequest={openPullRequest}
+      />
+      <ThreadNavigationOverlays
+        kind={navigationOverlay?.kind ?? null}
+        threadRef={selectedThreadDetailRef}
+        taskPlan={latestTaskList}
+        onClose={() => setNavigationOverlay(null)}
       />
       <ThreadScreenBinding
         header={

@@ -5,6 +5,7 @@ import {
   MessageId,
   RuntimeRequestId,
   NodeId,
+  PlanId,
   ProviderInstanceId,
   ProviderDriverKind,
   ProviderThreadId,
@@ -1592,9 +1593,11 @@ describe("buildThreadFeed", () => {
       "message",
       "run-fold",
       "activity-group",
-      "activity-group",
       "message",
+      "activity-group",
+      "assistant-meta",
     ]);
+    expect(collapsed[4]).toMatchObject({ type: "activity-group", resourceSummary: true });
     expect(collapsed[1]).toMatchObject({
       type: "run-fold",
       createdAt: "2026-06-20T00:00:01.500Z",
@@ -4214,4 +4217,240 @@ it("holds back a run-less reply's footer only while run-less work is active", ()
     false,
   );
   expect(feedReplyIsInProgress(imported, { ...idle, runlessWorkActive: true })).toBe(true);
+});
+
+it("keeps todo_list rows standalone, formats checklist steps, and splits surrounding tool groups", () => {
+  const t1 = "2026-06-20T00:00:01.000Z";
+  const t2 = "2026-06-20T00:00:02.000Z";
+  const t3 = "2026-06-20T00:00:03.000Z";
+  const t4 = "2026-06-20T00:00:04.000Z";
+  const read1: OrchestrationV2TurnItem = {
+    ...base("item-read-1", t1, 1),
+    type: "dynamic_tool",
+    toolName: "Read",
+    input: { file_path: "/repo/a.ts" },
+  };
+  const cmd1: OrchestrationV2TurnItem = {
+    ...base("item-cmd-1", t2, 2),
+    type: "command_execution",
+    input: "ls",
+  };
+  const todo: OrchestrationV2TurnItem = {
+    ...base("item-todo", t3, 3),
+    type: "todo_list",
+    planId: PlanId.make("plan-todo-1"),
+    title: "Ignored title",
+    steps: [
+      { id: "s1", text: "Implement Issue 9 upload enhancements", status: "running" },
+      { id: "s2", text: "Test and browser-verify Issue 9", status: "pending" },
+    ],
+  };
+  const runningCmd: OrchestrationV2TurnItem = {
+    ...base("item-cmd-2", t4, 4),
+    status: "running",
+    completedAt: null,
+    type: "command_execution",
+    input: "vp test",
+  };
+
+  const rawFeed = buildThreadFeed(
+    [userMessage(), read1, cmd1, todo, runningCmd].map((item, position) =>
+      projected(item, position),
+    ),
+  );
+  const presented = deriveThreadFeedPresentation(
+    rawFeed,
+    { runId, status: "running", startedAt: t1, completedAt: null },
+    new Set(),
+    new Set(),
+    t1,
+  );
+
+  const preTodoGroup = presented.find(
+    (entry) => entry.type === "work-toggle" && entry.live === false,
+  );
+  expect(preTodoGroup).toMatchObject({
+    type: "work-toggle",
+    live: false,
+    hiddenCount: 2,
+    summary: "Read 1 file and ran 1 command",
+  });
+
+  const todoGroup = presented.find(
+    (entry) =>
+      entry.type === "activity-group" &&
+      entry.activities[0]?.projectedItem.item.type === "todo_list",
+  );
+  expect(todoGroup).toBeDefined();
+  if (todoGroup?.type !== "activity-group") throw new Error("expected todo activity group");
+  const todoActivity = todoGroup.activities[0]!;
+  expect(todoActivity.icon).toBe("checklist");
+  expect(todoActivity.canExpand).toBe(true);
+  expect(workEntryRowLabel(todoActivity.workEntry)).toBe(
+    "Tasks 0/2 · Implement Issue 9 upload enhancements",
+  );
+  expect(todoActivity.getFullDetail()).toBe(
+    "◉ Implement Issue 9 upload enhancements\n○ Test and browser-verify Issue 9",
+  );
+});
+
+it("folds superseded attempts, preserves stoppedBy on interrupts, and caps inline subagents at 3", () => {
+  const t1 = "2026-06-20T00:00:01.000Z";
+  const t2 = "2026-06-20T00:00:02.000Z";
+  const t3 = "2026-06-20T00:00:03.000Z";
+  const root1 = NodeId.make("node-attempt-1");
+  const root2 = NodeId.make("node-attempt-2");
+  const attempt1: OrchestrationV2RunAttempt = {
+    id: RunAttemptId.make("attempt-1"),
+    runId,
+    attemptOrdinal: 1,
+    rootNodeId: root1,
+    providerInstanceId: ProviderInstanceId.make("provider-instance-1"),
+    providerThreadId: ProviderThreadId.make("provider-thread-1"),
+    providerTurnId: null,
+    reason: "initial",
+    status: "superseded",
+    startedAt: DateTime.makeUnsafe(t1),
+    completedAt: DateTime.makeUnsafe(t2),
+  };
+  const attempt2: OrchestrationV2RunAttempt = {
+    id: RunAttemptId.make("attempt-2"),
+    runId,
+    attemptOrdinal: 2,
+    rootNodeId: root2,
+    providerInstanceId: ProviderInstanceId.make("provider-instance-1"),
+    providerThreadId: ProviderThreadId.make("provider-thread-1"),
+    providerTurnId: null,
+    reason: "retry",
+    status: "running",
+    startedAt: DateTime.makeUnsafe(t2),
+    completedAt: null,
+  };
+  const supersededCmd: OrchestrationV2TurnItem = {
+    ...base("cmd-superseded", t1, 1),
+    nodeId: root1,
+    type: "command_execution",
+    input: "echo old",
+  };
+  const interruptReq: OrchestrationV2TurnItem = {
+    ...base("req-stop", t2, 2),
+    nodeId: root2,
+    type: "run_interrupt_request",
+    message: "Stop requested",
+    stoppedBy: { threadId: sourceThreadId, title: "Coordinator" },
+  };
+  const interruptRes: OrchestrationV2TurnItem = {
+    ...base("res-stop", t3, 3),
+    nodeId: root2,
+    type: "run_interrupt_result",
+    message: "Stopped by agent",
+  };
+  const feed = buildThreadFeed(
+    [userMessage(), supersededCmd, interruptReq, interruptRes].map((item, i) => projected(item, i)),
+    { attempts: [attempt1, attempt2] },
+  );
+  const presented = deriveThreadFeedPresentation(
+    feed,
+    { runId, status: "running", startedAt: t1, completedAt: null },
+    new Set(),
+    new Set(),
+    t1,
+  );
+  expect(presented).toContainEqual(
+    expect.objectContaining({
+      type: "run-fold",
+      id: `attempt-fold:${attempt1.id}`,
+      label: "Superseded attempt",
+    }),
+  );
+  const interruptGroup = presented.find(
+    (entry) =>
+      entry.type === "activity-group" &&
+      entry.activities[0]?.projectedItem.item.type === "run_interrupt_result",
+  );
+  expect(interruptGroup?.type).toBe("activity-group");
+  if (interruptGroup?.type === "activity-group") {
+    expect(interruptGroup.activities[0]?.stoppedBy).toEqual({
+      threadId: sourceThreadId,
+      title: "Coordinator",
+    });
+  }
+
+  const subagents = [1, 2, 3, 4].map((n): OrchestrationV2TurnItem => ({
+    ...base(`sub-${n}`, t1, n),
+    type: "subagent",
+    subagentId: NodeId.make(`child-${n}`),
+    origin: "app_owned",
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    childThreadId: ThreadId.make(`child-thread-${n}`),
+    prompt: `Task ${n}`,
+    result: null,
+  }));
+  const subFeed = buildThreadFeed(
+    [userMessage(), ...subagents].map((item, i) => projected(item, i)),
+  );
+  const subPresented = deriveThreadFeedPresentation(
+    subFeed,
+    { runId, status: "running", startedAt: t1, completedAt: null },
+    new Set([runId]),
+    new Set(),
+    t1,
+    false,
+    undefined,
+    { hasSubagents: true, toolCallVisibility: "showAll", revealedMessageId: null },
+  );
+  const subGroup = subPresented.find(
+    (entry) =>
+      entry.type === "activity-group" &&
+      entry.activities[0]?.projectedItem.item.type === "subagent",
+  );
+  expect(subGroup?.type).toBe("activity-group");
+  if (subGroup?.type === "activity-group") {
+    expect(subGroup.activities).toHaveLength(3);
+    expect(subGroup.agentToggle?.count).toBe(1);
+  }
+});
+
+it("keeps pending approval_request standalone and splits surrounding tool groups", () => {
+  const t1 = "2026-06-20T00:00:01.000Z";
+  const t2 = "2026-06-20T00:00:02.000Z";
+  const t3 = "2026-06-20T00:00:03.000Z";
+  const requestId = RuntimeRequestId.make("req-pending-1");
+  const pendingApproval: OrchestrationV2TurnItem = {
+    ...base("approval-pending", t2, 2),
+    type: "approval_request",
+    status: "waiting",
+    completedAt: null,
+    requestId,
+    requestKind: "command",
+    prompt: "rm -rf build",
+  };
+  const feed = buildThreadFeed(
+    [
+      userMessage(t1),
+      { ...command(t1), id: TurnItemId.make("cmd-before"), ordinal: 1 },
+      pendingApproval,
+      { ...command(t3), id: TurnItemId.make("cmd-after"), ordinal: 3 },
+    ].map((item, i) => projected(item, i)),
+  );
+  const presented = deriveThreadFeedPresentation(
+    feed,
+    { runId, status: "running", startedAt: t1, completedAt: null },
+    new Set(),
+    new Set(),
+    t1,
+    false,
+    undefined,
+    {
+      toolCallVisibility: "showAll",
+      revealedMessageId: null,
+      pendingApprovalRequestIds: new Set([requestId]),
+    },
+  );
+  const activityRows = presented.filter((entry) => entry.type === "activity-group");
+  expect(activityRows.map((entry) => entry.activities.map((a) => a.projectedItem.item.id))).toEqual(
+    [["cmd-before"], ["approval-pending"], ["cmd-after"]],
+  );
+  expect(activityRows[1]?.activities[0]?.groupStandIn).toBeUndefined();
 });

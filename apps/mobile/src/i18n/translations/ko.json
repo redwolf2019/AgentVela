@@ -1804,11 +1804,9 @@
   "3604d2f52be9539e": "{target} 연결",
   "646de37e0bec85f8": "도구 호출",
   "5469bba2f5569925": "제안된 계획",
-  "c3a88348c14f8258": "계획 업데이트됨",
   "e5428a0daffa236c": "사용자 메시지",
   "d732e1efc3ac87b0": "어시스턴트 메시지",
   "6dc382b534e663f0": "{count, plural, other {변경된 파일 {count}개}}",
-  "cdb4f5dccb6476c3": "{completed}/{total} 완료",
   "5fcd6fa0ef3960d1": "파일 변경",
   "75aaf70eabf15f4b": "파일 검색",
   "ac511f991a3c1fab": "웹 검색",
@@ -6332,5 +6330,117 @@
   "1afa65d0d0d5dffd": "Target directory contains an invalid character.",
   "7525005ea15284f8": "Target directory must be a workspace-relative path.",
   "2bc3c394dcced18f": "Target directory cannot escape the workspace.",
-  "3d13c0977e16a97f": "Target directory cannot include a .git folder."
+  "3d13c0977e16a97f": "Target directory cannot include a .git folder.",
+  "44c1c1908284128f": "작업 {done}/{total} · {current}",
+  "d037b283771d583c": "작업 {done}/{total}",
+  "9996f59c86ed715e": "대체된 시도",
+  "b33ee2521fc7686e": "계획 미리 보기를 사용할 수 없습니다.",
+  "f2c5bb584187afc0": "계획",
+  "69b7d628fb45cda4": "Show full plan",
+  "bb51efd87e12d80c": "완료",
+  "0a8897c71ea5e0ee": "실패",
+  "ae0ea7eeafa9d787": "중지됨",
+  "f605c2d286bf62e8": "업데이트됨",
+  "717498f2abb43bfe": "원본 대화 열기",
+  "81cbd4ade23efc77": "포크 열기",
+  "761afeb881bd5ac8": "대화에서 포크됨",
+  "a02a5c40dfd8c806": "대화 포크",
+  "6fb5edb3f496ba7f": "생성된 스레드 열기",
+  "5de030e595796117": "스레드 만듦",
+  "34f742896cfef4a4": "채팅 열기",
+  "54915723f9384a19": [
+    "스레드 만듦 · ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0832a03c4dc5eac4": "스레드 만듦",
+  "a2aaca7ff8310186": "채팅 열기",
+  "8910ecc1f86cf6e3": [
+    "Read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "16e03a87f79a2e0d": [
+    "Failed to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "cd7c89b28003f88f": [
+    "Declined to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "efb063fbfa858dbd": [
+    "Stopped reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "abea99651f523edb": [
+    "Reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "c92a0bab54261695": "이 응답에 답장",
+  "839634644519ddec": "번역할 구간을 더 짧게 선택하세요.",
+  "2ac81e1f9f34149d": "Translate message",
+  "64e3491a7ce31a52": "번역",
+  "454a1408431e9ed8": "번역 중…",
+  "f34f5dcd3a54b433": "다시 번역",
+  "3bef7320efdb3840": "Copy translation",
+  "b49c16e4a87d3680": "Could not revert",
+  "0f6c64a6e56bf5b2": "Revert to this message",
+  "31280865e613b982": "Revert conversation?",
+  "4bd514ebd88b8455": "Rewind this thread back to before this message.",
+  "98b2483faf62c43c": "Conversation only",
+  "4c8cb583b754211f": "Conversation and files",
+  "d2ebd0b85ae04445": "Find in thread…",
+  "0d8761c57796fb94": "스레드에서 찾기",
+  "f67b82db6ff66321": "이전 일치 항목",
+  "bac07cd397c7d1a8": "다음 일치 항목",
+  "add695e6e4871706": "찾기 닫기",
+  "67c8d506bc03211f": "Jump to turn",
+  "d10bf8b947dc9b9f": "No turns yet.",
+  "f7ff12311777f32f": "Tasks ({done}/{total})",
+  "fae3639874428042": "작업",
+  "f55c5e2d516fc269": "시작 전",
+  "7342bfc328008926": "진행 중",
+  "291bc7eb04e08b2e": "모두 완료",
+  "b7c07326bcac9d32": "작업 접기, {total}개 중 {done}개 완료",
+  "137bf11a29363d75": "작업 펼치기, {total}개 중 {done}개 완료",
+  "0469747f4bb9caac": "추가 {additions}개, 삭제 {deletions}개",
+  "afaf1bc8535e0adf": "변경 사항 열기",
+  "e8c80b6d40c0944c": "검색 결과",
+  "890b662798f00182": "출력이 없습니다.",
+  "0d0b637ed5ead8b2": [
+    "answered by",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

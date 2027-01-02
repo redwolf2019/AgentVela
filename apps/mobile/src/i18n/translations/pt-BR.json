@@ -1804,11 +1804,9 @@
   "3604d2f52be9539e": "Vincular {target}",
   "646de37e0bec85f8": "Chamada de ferramenta",
   "5469bba2f5569925": "Plano proposto",
-  "c3a88348c14f8258": "Plano atualizado",
   "e5428a0daffa236c": "Mensagem do usuário",
   "d732e1efc3ac87b0": "Mensagem do assistente",
   "6dc382b534e663f0": "{count, plural, one {{count} arquivo alterado} other {{count} arquivos alterados}}",
-  "cdb4f5dccb6476c3": "{completed}/{total} concluídos",
   "5fcd6fa0ef3960d1": "Alteração de arquivo",
   "75aaf70eabf15f4b": "Pesquisa de arquivos",
   "ac511f991a3c1fab": "Pesquisa na web",
@@ -6337,5 +6335,117 @@
   "1afa65d0d0d5dffd": "Target directory contains an invalid character.",
   "7525005ea15284f8": "Target directory must be a workspace-relative path.",
   "2bc3c394dcced18f": "Target directory cannot escape the workspace.",
-  "3d13c0977e16a97f": "Target directory cannot include a .git folder."
+  "3d13c0977e16a97f": "Target directory cannot include a .git folder.",
+  "44c1c1908284128f": "Tarefas {done}/{total} · {current}",
+  "d037b283771d583c": "Tarefas {done}/{total}",
+  "9996f59c86ed715e": "Tentativa substituída",
+  "b33ee2521fc7686e": "Pré-visualização do plano indisponível.",
+  "f2c5bb584187afc0": "Plano",
+  "69b7d628fb45cda4": "Show full plan",
+  "bb51efd87e12d80c": "Terminou",
+  "0a8897c71ea5e0ee": "Falhou",
+  "ae0ea7eeafa9d787": "Parou",
+  "f605c2d286bf62e8": "Atualizou",
+  "717498f2abb43bfe": "Abrir a conversa de origem",
+  "81cbd4ade23efc77": "Abrir fork",
+  "761afeb881bd5ac8": "Fork da conversa",
+  "a02a5c40dfd8c806": "Fork da conversa",
+  "6fb5edb3f496ba7f": "Abrir a thread criada",
+  "5de030e595796117": "Thread criada",
+  "34f742896cfef4a4": "Abrir chat",
+  "54915723f9384a19": [
+    "Thread criada · ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0832a03c4dc5eac4": "Thread criada",
+  "a2aaca7ff8310186": "Abrir chat",
+  "8910ecc1f86cf6e3": [
+    "Read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "16e03a87f79a2e0d": [
+    "Failed to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "cd7c89b28003f88f": [
+    "Declined to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "efb063fbfa858dbd": [
+    "Stopped reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "abea99651f523edb": [
+    "Reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "c92a0bab54261695": "Responder a esta resposta",
+  "839634644519ddec": "Selecione um trecho mais curto para traduzir.",
+  "2ac81e1f9f34149d": "Translate message",
+  "64e3491a7ce31a52": "Tradução",
+  "454a1408431e9ed8": "Traduzindo…",
+  "f34f5dcd3a54b433": "Traduzir novamente",
+  "3bef7320efdb3840": "Copy translation",
+  "b49c16e4a87d3680": "Could not revert",
+  "0f6c64a6e56bf5b2": "Revert to this message",
+  "31280865e613b982": "Revert conversation?",
+  "4bd514ebd88b8455": "Rewind this thread back to before this message.",
+  "98b2483faf62c43c": "Conversation only",
+  "4c8cb583b754211f": "Conversation and files",
+  "d2ebd0b85ae04445": "Find in thread…",
+  "0d8761c57796fb94": "Localizar na thread",
+  "f67b82db6ff66321": "Resultado anterior",
+  "bac07cd397c7d1a8": "Próximo resultado",
+  "add695e6e4871706": "Fechar a localização",
+  "67c8d506bc03211f": "Jump to turn",
+  "d10bf8b947dc9b9f": "No turns yet.",
+  "f7ff12311777f32f": "Tasks ({done}/{total})",
+  "fae3639874428042": "Tarefas",
+  "f55c5e2d516fc269": "Não iniciada",
+  "7342bfc328008926": "Em andamento",
+  "291bc7eb04e08b2e": "Tudo concluído",
+  "b7c07326bcac9d32": "Recolher tarefas, {done} de {total} concluídas",
+  "137bf11a29363d75": "Expandir tarefas, {done} de {total} concluídas",
+  "0469747f4bb9caac": "{additions} adições, {deletions} remoções",
+  "afaf1bc8535e0adf": "Abrir diff",
+  "e8c80b6d40c0944c": "Resultado da pesquisa",
+  "890b662798f00182": "Sem saída.",
+  "0d0b637ed5ead8b2": [
+    "answered by",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

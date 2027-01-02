@@ -81,12 +81,12 @@ export function proposedPlanTitle(planMarkdown: string): string | null {
 }
 
 /** The title as authored, for rendering as Markdown. */
-export function proposedPlanTitleMarkdown(planMarkdown: string): string | null {
+function proposedPlanTitleMarkdown(planMarkdown: string): string | null {
   return firstPlanHeading(planMarkdown)?.text ?? null;
 }
 
 /** The separator line is a zero-based index into the returned Markdown. */
-export function displayedPlanMarkdown(planMarkdown: string): {
+function displayedPlanMarkdown(planMarkdown: string): {
   markdown: string;
   separatorLine?: number;
 } {
@@ -165,7 +165,7 @@ export function stripDisplayedPlanMarkdown(planMarkdown: string): string {
  * The fence that closes the code block still open after `line` (a zero-based index into
  * `markdown`, which uses "\n" line endings), or null when a cut there is outside fenced code.
  */
-export function planCodeFenceOpenAfterLine(markdown: string, line: number): string | null {
+function planCodeFenceOpenAfterLine(markdown: string, line: number): string | null {
   const lines = markdown.split("\n");
   const find = (node: Nodes): string | null => {
     const start = node.position?.start;
@@ -186,4 +186,43 @@ export function planCodeFenceOpenAfterLine(markdown: string, line: number): stri
   };
   // Block structure through `line` is settled by the next line, so later lines cannot change it.
   return find(planParser.parse(lines.slice(0, line + 2).join("\n")));
+}
+
+export function collapsedPlanPreviewMarkdown(planMarkdown: string, maxLines = 8): string | null {
+  const { markdown, separatorLine } = displayedPlanMarkdown(planMarkdown);
+  const lines = markdown
+    .trimEnd()
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd());
+  const previewLines: string[] = [];
+  let visibleLineCount = 0;
+  let hasMoreContent = false;
+
+  for (const [index, line] of lines.entries()) {
+    const isVisibleLine = index !== separatorLine && line.trim().length > 0;
+    if (isVisibleLine && visibleLineCount >= maxLines) {
+      hasMoreContent = true;
+      break;
+    }
+    previewLines.push(line);
+    if (isVisibleLine) visibleLineCount += 1;
+  }
+
+  while (previewLines.length > 0 && previewLines.at(-1)?.trim().length === 0) {
+    previewLines.pop();
+  }
+
+  if (previewLines.length === 0) {
+    return proposedPlanTitleMarkdown(planMarkdown);
+  }
+
+  if (hasMoreContent) {
+    if (previewLines.some((line) => line.includes("```") || line.includes("~~~"))) {
+      const closingFence = planCodeFenceOpenAfterLine(markdown, previewLines.length - 1);
+      if (closingFence !== null) previewLines.push(closingFence);
+    }
+    previewLines.push("", "...");
+  }
+
+  return previewLines.join("\n");
 }
