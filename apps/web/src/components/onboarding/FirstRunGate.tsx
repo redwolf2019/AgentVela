@@ -203,18 +203,20 @@ export function FirstRunGate({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer gives up on a pending first-run decision after the timeout
   useEffect(() => {
-    if (!enabled || decision !== "pending" || !hydrated) return;
+    if ((!enabled && !hostedStatic) || decision !== "pending") return;
     const timer = window.setTimeout(
       () => setGateState((state) => transitionFirstRunGateState(state, { type: "timeout" })),
       FIRST_RUN_DECISION_TIMEOUT_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [decision, enabled, hydrated]);
+  }, [decision, enabled, hostedStatic]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- navigates from the home route to /welcome when the gate decides on the wizard
   useEffect(() => {
     if (decision === "wizard" && wizardOwnsRoute) {
-      void navigate({ to: "/welcome", replace: true });
+      void navigate({ to: "/welcome", replace: true }).catch(() => {
+        setGateState((state) => ({ ...state, stalled: true }));
+      });
     }
   }, [decision, navigate, wizardOwnsRoute]);
 
@@ -225,7 +227,9 @@ export function FirstRunGate({
     return children;
   }
   if (decision !== "app") {
-    return stalled ? <FirstRunRecovery reason="connection" /> : null;
+    return stalled ? (
+      <FirstRunRecovery reason={hydrated ? "connection" : "settings"} reloadOnly={!hydrated} />
+    ) : null;
   }
   return children;
 }
@@ -233,11 +237,14 @@ export function FirstRunGate({
 function FirstRunRecovery({
   reason,
   retrying = false,
+  reloadOnly = false,
 }: {
   readonly reason: "settings" | "connection";
   readonly retrying?: boolean;
+  readonly reloadOnly?: boolean;
 }) {
   const settingsReadFailed = reason === "settings";
+  const retrySettings = settingsReadFailed && !reloadOnly;
   const gt = useGT();
   return (
     <main className="flex h-dvh min-h-0 items-center justify-center bg-background px-6 text-foreground">
@@ -256,7 +263,7 @@ function FirstRunRecovery({
           variant="outline"
           disabled={retrying}
           onClick={() => {
-            if (settingsReadFailed) {
+            if (retrySettings) {
               void ensureClientSettingsHydrated().catch(() => undefined);
             } else {
               window.location.reload();
@@ -264,7 +271,7 @@ function FirstRunRecovery({
           }}
         >
           <RefreshIcon refreshing={retrying} />
-          {settingsReadFailed ? gt("Retry") : gt("Reload")}
+          {retrySettings ? gt("Retry") : gt("Reload")}
         </Button>
       </div>
     </main>

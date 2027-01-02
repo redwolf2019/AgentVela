@@ -19,7 +19,6 @@ import * as ClientCapabilities from "../platform/capabilities.ts";
 import {
   type ConnectionCatalogEntry,
   type ConnectionCredential,
-  type ConnectionProfile,
   type ConnectionRegistration,
   type ConnectionRoute,
   type PlatformConnectionRegistration,
@@ -31,7 +30,6 @@ import * as ConnectionProfileStore from "./profileStore.ts";
 import * as Connectivity from "./connectivity.ts";
 import type {
   ConnectionAttemptError,
-  ConnectionTarget,
   NetworkStatus,
   PersistedConnectionTarget,
   SupervisorConnectionState,
@@ -45,6 +43,7 @@ import {
   PullRequestRoutingPermissions,
   pullRequestRoutingConnectionKey,
 } from "./pullRequestRoutingPermissions.ts";
+import { loadInitialPersistedCatalog } from "./registryStartup.ts";
 import {
   RELAY_ROUTE_ID,
   connectionRouteId,
@@ -225,7 +224,6 @@ interface EnvironmentServiceScope {
 /** @public */
 export const make = Effect.gen(function* () {
   const registryScope = yield* Scope.Scope;
-  const storage = yield* Persistence.ConnectionTargetStore;
   const registrations = yield* Persistence.ConnectionRegistrationStore;
   const cache = yield* Persistence.EnvironmentCacheStore;
   const ownedDataCleanup = yield* Persistence.EnvironmentOwnedDataCleanup;
@@ -236,65 +234,20 @@ export const make = Effect.gen(function* () {
   const driver = yield* ConnectionDriver.ConnectionDriver;
   const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
-  const persistedTargets = yield* storage.list;
-  const disabledEnvironmentIds = new Set(yield* storage.listDisabled);
-  const initialLastConnectedRoutes = yield* storage.listLastConnectedRoutes;
-  const loadRoute = Effect.fn("EnvironmentRegistry.loadRoute")(function* (
-    target: ConnectionTarget,
-  ) {
-    const profile: Option.Option<ConnectionProfile> =
-      target._tag === "BearerConnectionTarget" || target._tag === "SshConnectionTarget"
-        ? yield* profiles.get(target.connectionId)
-        : Option.none();
-    return { target, profile } satisfies ConnectionRoute;
-  });
-  const persistedRoutesByEnvironment = new Map<EnvironmentId, Array<ConnectionTarget>>();
-  for (const target of persistedTargets) {
-    const routes = persistedRoutesByEnvironment.get(target.environmentId) ?? [];
-    routes.push(target);
-    persistedRoutesByEnvironment.set(target.environmentId, routes);
-  }
-  const initialEntries = new Map(
-    yield* Effect.forEach(
-      persistedRoutesByEnvironment,
-      Effect.fn("EnvironmentRegistry.loadCatalogEntry")(function* ([environmentId, targets]) {
-        const loaded = yield* Effect.forEach(targets, loadRoute, { concurrency: "unbounded" });
-        const seen = new Set<string>();
-        const usable = loaded.filter((route) => {
-          const id = connectionRouteId(route.target);
-          if (seen.has(id)) return false;
-          seen.add(id);
-          return !(id.startsWith("learned:") && Option.isNone(route.profile));
-        });
-        const routes = usable.length > 0 ? usable : loaded.slice(0, 1);
-        const first = routes[0]!;
-        return [
-          environmentId,
-          entryWithRoutes(
-            {
-              target: first.target,
-              profile: first.profile,
-              enabled: !disabledEnvironmentIds.has(environmentId),
-            },
-            routes,
-          ),
-        ] as const;
-      }),
-      { concurrency: "unbounded" },
-    ),
+  const initialCatalog = yield* loadInitialPersistedCatalog;
+  const entries = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(
+    initialCatalog.entries,
   );
-  const entries =
-    yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(initialEntries);
   const networkStatus = yield* SubscriptionRef.make(yield* connectivity.status);
   const serviceScopes = yield* SubscriptionRef.make<
     ReadonlyMap<EnvironmentId, EnvironmentServiceScope>
   >(new Map());
   const platformEnvironmentIds = yield* Ref.make<ReadonlySet<EnvironmentId>>(new Set());
   const persistedEnvironmentIds = yield* Ref.make<ReadonlySet<EnvironmentId>>(
-    new Set(persistedRoutesByEnvironment.keys()),
+    initialCatalog.persistedEnvironmentIds,
   );
   const lastConnectedRoutes = yield* Ref.make<ReadonlyMap<EnvironmentId, string>>(
-    initialLastConnectedRoutes,
+    initialCatalog.lastConnectedRoutes,
   );
   interface LeaseLock {
     readonly semaphore: Semaphore.Semaphore;
@@ -523,7 +476,7 @@ export const make = Effect.gen(function* () {
       return;
     }
     yield* Effect.forEach(
-      persistedRoutesByEnvironment.keys(),
+      initialCatalog.persistedEnvironmentIds,
       (environmentId) =>
         acquireSupervisor(environmentId).pipe(
           Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }),

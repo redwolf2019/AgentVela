@@ -12,6 +12,8 @@ import * as Scope from "effect/Scope";
 
 import * as Electron from "electron";
 
+import { renderDesktopErrorHtml } from "../window/rendererRecovery.ts";
+
 const DESKTOP_HOST = "app";
 const DESKTOP_PRODUCTION_SCHEME = "agentvela";
 const DESKTOP_DEVELOPMENT_SCHEME = "agentvela-dev";
@@ -222,7 +224,20 @@ const serveDesktopAsset = Effect.fn("desktop.protocol.serveAsset")(function* (
     if (stat?.type !== "File") filePath = path.join(root, "index.html");
   }
   const contents = yield* fileSystem.readFile(filePath).pipe(Effect.orElseSucceed(() => null));
-  if (contents === null) return new Response(null, { status: 404 });
+  if (contents === null) {
+    if (!mayFallbackToIndex) return new Response(null, { status: 404 });
+    const html = renderDesktopErrorHtml({
+      title: "Application files unavailable",
+      description:
+        "AgentVela could not read its bundled interface files. Restart or reinstall the app.",
+      actionHref: "/",
+      actionLabel: "Retry",
+    });
+    return new Response(request.method === "HEAD" ? null : html, {
+      status: 503,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
   // Slice the exact view instead of copying, without exposing the rest of a pooled Buffer slab.
   const body =
     contents.buffer instanceof ArrayBuffer

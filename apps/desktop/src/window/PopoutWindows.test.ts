@@ -413,4 +413,83 @@ describe("PopoutWindows security boundary and display restore", () => {
         }
       }),
   );
+
+  it.effect(
+    "closes orphaned child windows while preserving open=true on owner reload or crash, and closes failed popouts",
+    () =>
+      Effect.gen(function* () {
+        const settings = makeInMemoryDesktopSettings();
+        const controller = yield* makePopoutWindowsController({
+          desktopSettings: settings.service,
+          readDisplays: () => [PRIMARY_DISPLAY],
+          getCachedSettings: settings.read,
+          logWarning: () => Effect.void,
+        });
+
+        const owner = makeFakeBrowserWindow("agentvela://app/env-1/thread-1");
+        controller.installForOwner({
+          owner,
+          applicationUrl: "agentvela://app",
+          iconOption: {},
+          getBackgroundColor: () => "#101418",
+          openExternal: () => undefined,
+          installContextMenu: () => undefined,
+          isOwnerClosingOrQuitting: () => false,
+          normalBoundsOnDisplay: (normalBounds) => normalBounds,
+        });
+
+        const child = makeFakeBrowserWindow("agentvela://app/right-panel.html", {
+          bounds: { x: 100, y: 120, width: 900, height: 760 },
+        });
+        owner.webContents.emit("did-create-window", child, {
+          url: "agentvela://app/right-panel.html",
+          frameName: "popout-right-panel",
+        });
+        assert.isTrue(settings.read().rightPanelWindow.open);
+        yield* controller.consumeStartupState;
+
+        // Same-document SPA route navigation must keep the popout alive.
+        owner.webContents.emit("did-navigate-in-page", {}, "agentvela://app/env-1/thread-2", true);
+        assert.isFalse(child.isDestroyed());
+
+        // Committed main-frame reload closes the orphaned popout, keeps open=true, and allows restore.
+        owner.webContents.emit("did-navigate", {}, "agentvela://app/");
+        assert.isTrue(child.isDestroyed());
+        assert.isTrue(settings.read().rightPanelWindow.open);
+        const restored = yield* controller.consumeStartupState;
+        assert.equal(restored.rightPanel, "restore");
+
+        // Renderer crash also closes tracked popouts while preserving open=true for restore.
+        const secondChild = makeFakeBrowserWindow("agentvela://app/right-panel.html", {
+          bounds: { x: 100, y: 120, width: 900, height: 760 },
+        });
+        owner.webContents.emit("did-create-window", secondChild, {
+          url: "agentvela://app/right-panel.html",
+          frameName: "popout-right-panel",
+        });
+        owner.webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+        assert.isTrue(secondChild.isDestroyed());
+        assert.isTrue(settings.read().rightPanelWindow.open);
+        assert.equal((yield* controller.consumeStartupState).rightPanel, "restore");
+
+        // A child popout whose own document fails to load closes instead of lingering blank.
+        const brokenChild = makeFakeBrowserWindow("agentvela://app/terminal-drawer.html", {
+          bounds: { x: 100, y: 120, width: 900, height: 500 },
+        });
+        owner.webContents.emit("did-create-window", brokenChild, {
+          url: "agentvela://app/terminal-drawer.html",
+          frameName: "popout-terminal-drawer",
+        });
+        brokenChild.webContents.emit(
+          "did-fail-load",
+          {},
+          -6,
+          "ERR_FILE_NOT_FOUND",
+          "agentvela://app/terminal-drawer.html",
+          true,
+        );
+        assert.isTrue(brokenChild.isDestroyed());
+        assert.isFalse(settings.read().terminalDrawerWindow.open);
+      }),
+  );
 });

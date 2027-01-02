@@ -244,3 +244,77 @@ it.effect("installs the build the update action downloaded, not the one it offer
     }),
   ).pipe(Effect.provide(DesktopState.layer)),
 );
+
+it.effect("reveals the recovery window once via Linux did-finish-load fallback", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let showCalls = 0;
+      let finishLoad: (() => void) | undefined;
+      let readyToShow: (() => void) | undefined;
+      const loaded = yield* Deferred.make<void>();
+      const recovery = {
+        isDestroyed: () => false,
+        show: () => {
+          showCalls += 1;
+        },
+        loadURL: () => {
+          Deferred.doneUnsafe(loaded, Effect.void);
+          return Promise.resolve();
+        },
+        once: (event: string, listener: () => void) => {
+          if (event === "ready-to-show") readyToShow = listener;
+        },
+        webContents: {
+          setWindowOpenHandler: () => {},
+          on: () => {},
+          once: (event: string, listener: () => void) => {
+            if (event === "did-finish-load") finishLoad = listener;
+          },
+        },
+      } as unknown as Electron.BrowserWindow;
+      const state = yield* DesktopState.DesktopState;
+      yield* listen.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+              appVersion: "0.1.3",
+              logDir: "/task/logs",
+              platform: "linux",
+            } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]),
+            Layer.succeed(ElectronApp.ElectronApp, {
+              on: () => Effect.void,
+            } as unknown as ElectronApp.ElectronApp["Service"]),
+            Layer.succeed(
+              ElectronShell.ElectronShell,
+              {} as ElectronShell.ElectronShell["Service"],
+            ),
+            Layer.succeed(ElectronTheme.ElectronTheme, {
+              shouldUseDarkColors: Effect.succeed(false),
+            } as ElectronTheme.ElectronTheme["Service"]),
+            Layer.succeed(ElectronWindow.ElectronWindow, {
+              main: Effect.succeedNone,
+              create: () => Effect.succeed(recovery),
+            } as unknown as ElectronWindow.ElectronWindow["Service"]),
+            Layer.succeed(DesktopUpdates.DesktopUpdates, {
+              subscribe: Effect.succeed({
+                latest: updateState({ status: "up-to-date" }),
+                changes: Stream.empty,
+              }),
+              check: () => Effect.void,
+            } as unknown as DesktopUpdates.DesktopUpdates["Service"]),
+          ),
+        ),
+      );
+      yield* SubscriptionRef.set(state.primaryBackendStartup, {
+        _tag: "Failing",
+        reason: "Server failed before readiness",
+        kind: "generic",
+        output: "Failure details",
+      });
+      yield* Deferred.await(loaded);
+      finishLoad?.();
+      readyToShow?.();
+      expect(showCalls).toBe(1);
+    }),
+  ).pipe(Effect.provide(DesktopState.layer)),
+);

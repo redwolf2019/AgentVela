@@ -7,6 +7,7 @@ import {
   FILE_PATH_LINK_PARAM,
   findLinkedRoute,
   findStackRoute,
+  resolveWithinTimeout,
   restoreDraftLinkState,
   shouldHandleAppLink,
   takeCachedAndroidNotificationPath,
@@ -131,6 +132,53 @@ describe("consumeInitialAppURL", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("falls back to null when getInitialURL hangs or rejects", async () => {
+    vi.useFakeTimers();
+    try {
+      const hanging = consumeInitialAppURL({
+        getInitialURL: () => new Promise<string | null>(() => {}),
+        consumeNativeLaunchIntent: async () => true,
+        cloudConfigured: true,
+        isAndroid: true,
+        timeoutMs: 1_000,
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(hanging).resolves.toBeNull();
+
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await expect(
+          consumeInitialAppURL({
+            getInitialURL: async () => {
+              throw new Error("linking unavailable");
+            },
+            consumeNativeLaunchIntent: async () => true,
+            cloudConfigured: true,
+            isAndroid: true,
+          }),
+        ).resolves.toBeNull();
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        warn.mockRestore();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still resolves with fallback when resolveWithinTimeout's onError throws", async () => {
+    await expect(
+      resolveWithinTimeout(
+        () => Promise.reject(new Error("boom")),
+        1_000,
+        "fallback",
+        () => {
+          throw new Error("logger failed");
+        },
+      ),
+    ).resolves.toBe("fallback");
   });
 });
 

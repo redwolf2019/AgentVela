@@ -10,6 +10,7 @@ import { errorDetailsPreview } from "./RenderErrorBoundary.logic";
 interface RenderErrorBoundaryProps {
   readonly children: ReactNode;
   readonly resetKeys?: ReadonlyArray<unknown>;
+  readonly onError?: (error: unknown) => void;
   readonly renderFallback?: (props: RenderFailureProps) => ReactNode;
 }
 
@@ -66,7 +67,8 @@ export class RenderErrorBoundary extends Component<
     return { failed: true, error };
   }
 
-  override componentDidCatch(_error: unknown, info: { componentStack?: string }) {
+  override componentDidCatch(error: unknown, info: { componentStack?: string }) {
+    this.props.onError?.(error);
     this.setState({ componentStack: info.componentStack });
   }
 

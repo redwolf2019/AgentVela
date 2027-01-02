@@ -1,6 +1,6 @@
-import * as ManagedRuntime from "effect/ManagedRuntime";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Socket from "effect/socket/Socket";
 
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
@@ -20,20 +20,18 @@ type RuntimeLayerSource =
   | typeof ClientTracer.layer
   | typeof ManagedRelayLayer.layer;
 
-// A ManagedRuntime keeps a failed build forever. Provide this layer directly where a later attempt
-// must recover, such as after the desktop app had no address for its server yet.
+// Provide this layer per call rather than caching a ManagedRuntime, which keeps a failed build
+// forever when the desktop app has not published its local server address yet.
 export const primaryHttpLayer = PrimaryEnvironmentHttpClient.layer.pipe(
   Layer.provide(PrimaryEnvironmentHttpLayer.layer),
 );
-
-const primaryHttpRuntime = ManagedRuntime.make(primaryHttpLayer);
 
 export type PrimaryHttpEffectRunner = <A, E>(
   effect: Effect.Effect<A, E, PrimaryEnvironmentHttpClient.PrimaryEnvironmentHttpClient>,
 ) => Promise<A>;
 
 const livePrimaryHttpRunner: PrimaryHttpEffectRunner = (effect) =>
-  primaryHttpRuntime.runPromise(effect);
+  Effect.runPromise(Effect.provide(effect, primaryHttpLayer));
 
 let primaryHttpRunner = livePrimaryHttpRunner;
 

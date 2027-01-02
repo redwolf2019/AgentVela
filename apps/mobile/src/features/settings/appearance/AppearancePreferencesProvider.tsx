@@ -242,7 +242,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     () => resolveAppearance({ baseFontSize, codeFontSize, codeWordBreak, terminalFontSize }),
     [baseFontSize, codeFontSize, codeWordBreak, terminalFontSize],
   );
-  const isReady = AsyncResult.isSuccess(preferencesResult);
+  const isReady = !AsyncResult.isInitial(preferencesResult);
   const updatePreferences = (patch: Partial<Preferences>) => {
     startTransition(() => {
       void savePreferences(patch);

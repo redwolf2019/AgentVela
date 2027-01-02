@@ -7,12 +7,14 @@ import { ConnectionCatalogDocument, Persistence } from "@t3tools/client-runtime/
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { afterEach, vi } from "vite-plus/test";
 
 import * as ConnectionStorage from "./storage";
+import { openConnectionDatabase } from "./openDatabase";
 
 const emptyCatalog = {
   schemaVersion: 1,
@@ -148,6 +150,99 @@ describe("IndexedDB connection recovery", () => {
 
       expect(first.close).not.toHaveBeenCalled();
       expect(second.close).toHaveBeenCalledOnce();
+    }),
+  );
+
+  it.effect(
+    "fails blocked IndexedDB upgrades after grace timeout and closes a late success handle",
+    () =>
+      Effect.gen(function* () {
+        vi.useFakeTimers();
+        try {
+          const lateDb = Object.assign(new EventTarget(), {
+            close: vi.fn(),
+          }) as unknown as IDBDatabase;
+          let openRequest!: EventTarget & { result: IDBDatabase | null; error: null };
+          const open = vi.fn(() => {
+            openRequest = Object.assign(new EventTarget(), {
+              result: lateDb,
+              error: null,
+            });
+            queueMicrotask(() => openRequest.dispatchEvent(new Event("blocked")));
+            return openRequest;
+          });
+          vi.stubGlobal("indexedDB", { open });
+
+          const fiber = yield* Effect.forkChild(
+            openConnectionDatabase({
+              name: "test-db",
+              version: 1,
+              storeNames: [],
+              queryStoreName: "query",
+              queryUpdatedIndexName: "idx",
+              blockedTimeoutMs: 500,
+              makeError: (cause) =>
+                new ConnectionTransientError({
+                  reason: "remote-unavailable",
+                  detail: String(cause),
+                }),
+            }).pipe(Effect.flip),
+          );
+          yield* Effect.promise(() => vi.advanceTimersByTimeAsync(500));
+          const error = yield* Fiber.join(fiber);
+          expect(error.message).toContain("blocked");
+
+          openRequest.dispatchEvent(new Event("success"));
+          expect(lateDb.close).toHaveBeenCalledOnce();
+        } finally {
+          vi.useRealTimers();
+        }
+      }),
+  );
+
+  it.effect("succeeds when a blocked IndexedDB upgrade clears within the grace period", () =>
+    Effect.gen(function* () {
+      vi.useFakeTimers();
+      try {
+        const db = Object.assign(new EventTarget(), {
+          close: vi.fn(),
+          objectStoreNames: { contains: () => true },
+        }) as unknown as IDBDatabase;
+        let openRequest!: EventTarget & { result: IDBDatabase | null; error: null };
+        const open = vi.fn(() => {
+          openRequest = Object.assign(new EventTarget(), {
+            result: db,
+            error: null,
+          });
+          queueMicrotask(() => openRequest.dispatchEvent(new Event("blocked")));
+          return openRequest;
+        });
+        vi.stubGlobal("indexedDB", { open });
+
+        const fiber = yield* Effect.forkChild(
+          openConnectionDatabase({
+            name: "test-db",
+            version: 1,
+            storeNames: [],
+            queryStoreName: "query",
+            queryUpdatedIndexName: "idx",
+            blockedTimeoutMs: 500,
+            makeError: (cause) =>
+              new ConnectionTransientError({
+                reason: "remote-unavailable",
+                detail: String(cause),
+              }),
+          }),
+        );
+        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(100));
+        openRequest.dispatchEvent(new Event("upgradeneeded"));
+        openRequest.dispatchEvent(new Event("success"));
+        const opened = yield* Fiber.join(fiber);
+        expect(opened).toBe(db);
+        expect(db.close).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     }),
   );
 });

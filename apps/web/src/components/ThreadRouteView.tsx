@@ -13,6 +13,7 @@ import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundT
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
+import { Spinner } from "./ui/spinner";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
@@ -256,6 +257,13 @@ export function ThreadRouteView({
         threadId={target.threadRef.threadId}
         routeKind="server"
       />
+    );
+  }
+  if (view === null && redirect === null && !background) {
+    view = (
+      <div className="flex flex-1 items-center justify-center">
+        <Spinner size="lg" tone="muted" />
+      </div>
     );
   }
 

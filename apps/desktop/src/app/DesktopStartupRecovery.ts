@@ -20,6 +20,7 @@ import type { BackendStartupFailure } from "../backend/DesktopBackendManager.ts"
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopObservability from "./DesktopObservability.ts";
 import * as DesktopState from "./DesktopState.ts";
+import { escapeHtml } from "../window/rendererRecovery.ts";
 
 // Buttons are plain links to this host; will-navigate cancels them and runs the action.
 const ACTION_ORIGIN = "https://startup-recovery.invalid";
@@ -73,13 +74,6 @@ export function resolveStartupRecoveryOffer(
   }
   return { _tag: "Releases" };
 }
-
-const escapeHtml = (value: string) =>
-  value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
-  );
 
 const actionLink = (action: StartupRecoveryAction, label: string, primary = false) =>
   `<a class="button${primary ? " primary" : ""}" href="${ACTION_ORIGIN}/${action}">${escapeHtml(label)}</a>`;
@@ -305,9 +299,16 @@ export const listen: Effect.Effect<
         const action = STARTUP_RECOVERY_ACTIONS.find((name) => url === `${ACTION_ORIGIN}/${name}`);
         if (action !== undefined) runFork(runAction(action));
       });
-      window.once("ready-to-show", () => {
-        if (!window.isDestroyed()) window.show();
-      });
+      let revealed = false;
+      const revealWindow = () => {
+        if (revealed || window.isDestroyed()) return;
+        revealed = true;
+        window.show();
+      };
+      window.once("ready-to-show", revealWindow);
+      if (environment.platform === "linux" && typeof window.webContents.once === "function") {
+        window.webContents.once("did-finish-load", revealWindow);
+      }
       window.once("closed", () => {
         runFork(
           Ref.set(windowRef, Option.none()).pipe(Effect.andThen(Ref.set(renderedHtmlRef, ""))),

@@ -182,4 +182,28 @@ describe("ElectronProtocol", () => {
       assert.equal(netFetchMock.mock.calls.length, 0);
     }).pipe(Effect.provide(layerProtocol)),
   );
+
+  it.effect("returns an HTML 503 recovery page when index.html is missing for an app route", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const emptyDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      let handler: ((request: Request) => Promise<Response>) | undefined;
+      handleMock.mockImplementation((_scheme, nextHandler) => {
+        handler = nextHandler;
+      });
+      const protocol = yield* ElectronProtocol.ElectronProtocol;
+      yield* protocol.registerDesktopProtocol({
+        scheme: "agentvela",
+        assetDirectory: emptyDirectory,
+      });
+
+      const page = yield* Effect.promise(() => handler!(new Request("agentvela://app/")));
+      assert.equal(page.status, 503);
+      assert.include(page.headers.get("content-type") ?? "", "text/html");
+      assert.include(yield* Effect.promise(() => page.text()), "Application files unavailable");
+
+      const asset = yield* Effect.promise(() => handler!(new Request("agentvela://app/app.js")));
+      assert.equal(asset.status, 404);
+    }).pipe(Effect.provide(Layer.merge(layerProtocol, NodeServices.layer))),
+  );
 });
