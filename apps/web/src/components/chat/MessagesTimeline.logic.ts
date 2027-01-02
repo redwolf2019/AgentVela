@@ -47,6 +47,10 @@ import {
   workEntryIsFoldableTrailingActivity,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
+  threadReadTargetId,
+  threadReadTargetTitle,
+} from "@t3tools/client-runtime/work-log/thread-links";
+import {
   deriveRevertTurnCountByUserMessageId,
   isStreamingMessageTextUpdate,
   isStreamingTurnItemTextUpdate,
@@ -58,12 +62,7 @@ import {
   type TimelineEntry,
   type WorkLogEntry,
 } from "../../session-logic";
-import {
-  type ChatMessage,
-  type ProposedPlan,
-  type ThreadShell,
-  type TurnDiffSummary,
-} from "../../types";
+import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
 import {
   idleCompactionOf,
   isCompactionCommandMessage,
@@ -233,22 +232,7 @@ export function workEntryDisplayLabel(
   return `${heading.charAt(0).toUpperCase()}${heading.slice(1)}`;
 }
 
-export function threadReadTargetId(entry: Pick<WorkLogEntry, "structuredPayload">) {
-  const item = entry.structuredPayload;
-  if (item?.type !== "dynamic_tool") return null;
-  if (resolveT3McpToolDefinition(item.toolName)?.summaryAction !== "thread-read") return null;
-  const input = item.input;
-  const threadId =
-    input !== null && typeof input === "object" && "threadId" in input ? input.threadId : null;
-  return typeof threadId === "string" && threadId.trim().length > 0 ? threadId.trim() : null;
-}
-
-export function threadReadTargetTitle(
-  shell: Pick<ThreadShell, "title" | "archivedAt" | "deletedAt"> | null,
-) {
-  if (!shell || shell.archivedAt !== null || shell.deletedAt !== null) return null;
-  return shell.title.trim() || null;
-}
+export { threadReadTargetId, threadReadTargetTitle };
 
 export function workEntryReadOutput(
   entry: Pick<

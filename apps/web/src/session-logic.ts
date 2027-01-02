@@ -1,4 +1,4 @@
-import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
+import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import { msg } from "gt-react";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import {
@@ -15,8 +15,12 @@ import {
   type ToolActivitySource,
   type ThreadId,
   type TurnItemId,
-  type OrchestrationV2RunStatus,
 } from "@t3tools/contracts";
+import {
+  formatTodoListLabel,
+  type TaskListPlan,
+  findLatestTaskList,
+} from "@t3tools/client-runtime/work-log/todo-list";
 import { extractToolActivityPresentation } from "@t3tools/client-runtime/work-log/tool-presentation";
 import { classifyToolActivity, collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivityCopy";
@@ -243,51 +247,7 @@ export function derivePendingUserInputs(
   return [...inputs].toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
 }
 
-export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
-
-const TASK_LIST_LIVE_RUN_STATUSES = new Set<OrchestrationV2RunStatus>([
-  "preparing",
-  "queued",
-  "starting",
-  "running",
-  "waiting",
-]);
-
-// Snapshots do not load plans in run order, so the run ordinal decides which list is newest.
-// The server never closes a todo list when its run ends, so a step of an ended run that was
-// still running is shown as not started. A later turn can update a list an earlier run wrote;
-// lists from older servers do not name that run, so they count as live while any run is.
-export function findLatestTaskList(
-  projection: Pick<ThreadStructure, "runs" | "plans"> | null,
-): TaskListPlan | null {
-  if (projection === null) return null;
-  const runOrdinals = new Map<RunId | null, number>(
-    projection.runs.map((run) => [run.id, run.ordinal]),
-  );
-  let latest: TaskListPlan | null = null;
-  for (const plan of projection.plans) {
-    if (plan.kind !== "todo_list" || plan.status === "superseded") continue;
-    if (
-      latest === null ||
-      (runOrdinals.get(plan.runId) ?? -1) >= (runOrdinals.get(latest.runId) ?? -1)
-    ) {
-      latest = plan;
-    }
-  }
-  if (latest === null || latest.steps.length === 0) return null;
-  const isLive = (run: { readonly status: OrchestrationV2RunStatus }) =>
-    TASK_LIST_LIVE_RUN_STATUSES.has(run.status);
-  const reporterId = latest.reportedByRunId ?? latest.runId;
-  const reporter = projection.runs.find((run) => run.id === reporterId);
-  if (reporter === undefined || isLive(reporter)) return latest;
-  if (latest.reportedByRunId === undefined && projection.runs.some(isLive)) return latest;
-  return {
-    ...latest,
-    steps: latest.steps.map((step) =>
-      step.status === "running" ? { ...step, status: "pending" } : step,
-    ),
-  };
-}
+export { findLatestTaskList, type TaskListPlan };
 
 const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"]["type"]>([
   "fork",
@@ -485,23 +445,11 @@ function projectedWorkEntry(
         toolData: { input: item.input, output: item.output },
       };
     }
-    case "todo_list": {
-      // Each todo update is a quiet row where the agent wrote it; it opens to every step.
-      const done = item.steps.filter((step) => step.status === "completed").length;
-      const current =
-        item.steps.find((step) => step.status === "running") ??
-        item.steps.find((step) => step.status === "pending");
+    case "todo_list":
       return {
         ...common,
-        label: current
-          ? resolve(msg("Tasks {done}/{total} · {current}"), {
-              done,
-              total: item.steps.length,
-              current: current.text,
-            })
-          : resolve(msg("Tasks {done}/{total}"), { done, total: item.steps.length }),
+        label: formatTodoListLabel(item.steps, resolve),
       };
-    }
     case "approval_request":
       return {
         ...common,

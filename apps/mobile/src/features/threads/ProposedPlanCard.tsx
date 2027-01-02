@@ -5,15 +5,20 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "@t3tools/shared/proposedPlanText";
+import {
+  collapsedPlanPreviewMarkdown,
+  proposedPlanTitle,
+  stripDisplayedPlanMarkdown,
+} from "@t3tools/shared/proposedPlanText";
+import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { m } from "../../i18n/messages";
 import { useRef, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { Share, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { m } from "../../i18n/messages";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { CopyTextButton } from "./CopyTextButton";
@@ -29,8 +34,16 @@ export function ProposedPlanCard(props: {
   const writeFile = useAtomCommand(projectEnvironment.writeFile, { reportFailure: false });
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [lastPath, setLastPath] = useState("plan.md");
   const contents = `${props.markdown.trimEnd()}\n`;
+  const title = proposedPlanTitle(props.markdown) ?? gt("Proposed plan");
+  const canCollapse =
+    props.markdown.length > 900 || props.markdown.split(/\r\n?|\n/, 21).length > 20;
+  const isCollapsed = canCollapse && !expanded;
+  const displayedMarkdown = isCollapsed
+    ? (collapsedPlanPreviewMarkdown(props.markdown, 10) ?? gt("Plan preview unavailable."))
+    : stripDisplayedPlanMarkdown(props.markdown);
 
   const save = async (path: string) => {
     const relativePath = path.trim();
@@ -60,13 +73,35 @@ export function ProposedPlanCard(props: {
   return (
     <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
       <View className="flex-row items-center gap-2">
-        <Text accessibilityRole="header" className="flex-1 font-t3-bold text-base text-foreground">
-          {proposedPlanTitle(props.markdown) ?? gt("Proposed plan")}
+        <View className="shrink-0 rounded-full bg-subtle px-2 py-0.5">
+          <Text className="font-t3-medium text-2xs text-foreground-secondary">
+            {gt("Plan", { $context: "badge, noun" })}
+          </Text>
+        </View>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          className="min-w-0 flex-1 font-t3-bold text-base text-foreground"
+        >
+          {title}
         </Text>
         <CopyTextButton accessibilityLabel={gt("Copy plan")} text={contents} />
       </View>
-      {props.renderMarkdown(stripDisplayedPlanMarkdown(props.markdown))}
-      <View className="flex-row">
+      {props.renderMarkdown(displayedMarkdown)}
+      {canCollapse ? (
+        <View className="items-center">
+          <Button
+            label={expanded ? gt("Show less") : gt("Show full plan")}
+            size="compact"
+            tone="secondary"
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setExpanded((value) => !value);
+            }}
+          />
+        </View>
+      ) : null}
+      <View className="flex-row flex-wrap gap-2">
         <Button
           label={saving ? gt("Saving...") : gt("Save to workspace")}
           tone="secondary"
@@ -74,7 +109,6 @@ export function ProposedPlanCard(props: {
           onPress={() =>
             Dialog.prompt({
               title: gt("Save plan to workspace"),
-              // The write replaces an existing file, and the RPC has no create-only mode.
               message: gt(
                 "Enter a path relative to the thread's workspace. A file already at that path is replaced.",
               ),
@@ -83,6 +117,17 @@ export function ProposedPlanCard(props: {
               onConfirm: (path) => void save(path),
             })
           }
+        />
+        <Button
+          label={gt("Share")}
+          tone="secondary"
+          icon="square.and.arrow.up"
+          onPress={() => {
+            void Haptics.selectionAsync();
+            Share.share({ message: contents, title }).catch((cause: unknown) =>
+              console.error("Failed to share plan.", cause),
+            );
+          }}
         />
       </View>
     </View>

@@ -1804,11 +1804,9 @@
   "3604d2f52be9539e": "Link {target}",
   "646de37e0bec85f8": "Tool call",
   "5469bba2f5569925": "Proposed plan",
-  "c3a88348c14f8258": "Plan updated",
   "e5428a0daffa236c": "User message",
   "d732e1efc3ac87b0": "Assistant message",
   "6dc382b534e663f0": "{count, plural, one {{count} changed file} other {{count} changed files}}",
-  "cdb4f5dccb6476c3": "{completed}/{total} completed",
   "5fcd6fa0ef3960d1": "File change",
   "75aaf70eabf15f4b": "File search",
   "ac511f991a3c1fab": "Web search",
@@ -6339,5 +6337,117 @@
   "1afa65d0d0d5dffd": "Target directory contains an invalid character.",
   "7525005ea15284f8": "Target directory must be a workspace-relative path.",
   "2bc3c394dcced18f": "Target directory cannot escape the workspace.",
-  "3d13c0977e16a97f": "Target directory cannot include a .git folder."
+  "3d13c0977e16a97f": "Target directory cannot include a .git folder.",
+  "44c1c1908284128f": "Tasks {done}/{total} · {current}",
+  "d037b283771d583c": "Tasks {done}/{total}",
+  "9996f59c86ed715e": "Superseded attempt",
+  "b33ee2521fc7686e": "Plan preview unavailable.",
+  "f2c5bb584187afc0": "Plan",
+  "69b7d628fb45cda4": "Show full plan",
+  "bb51efd87e12d80c": "Finished",
+  "0a8897c71ea5e0ee": "Failed",
+  "ae0ea7eeafa9d787": "Stopped",
+  "f605c2d286bf62e8": "Updated",
+  "717498f2abb43bfe": "Open source conversation",
+  "81cbd4ade23efc77": "Open fork",
+  "761afeb881bd5ac8": "Forked from conversation",
+  "a02a5c40dfd8c806": "Conversation fork",
+  "6fb5edb3f496ba7f": "Open created thread",
+  "5de030e595796117": "Created thread",
+  "34f742896cfef4a4": "Open chat",
+  "54915723f9384a19": [
+    "Created thread · ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0832a03c4dc5eac4": "Created thread",
+  "a2aaca7ff8310186": "Open chat",
+  "8910ecc1f86cf6e3": [
+    "Read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "16e03a87f79a2e0d": [
+    "Failed to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "cd7c89b28003f88f": [
+    "Declined to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "efb063fbfa858dbd": [
+    "Stopped reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "abea99651f523edb": [
+    "Reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "c92a0bab54261695": "Reply to this response",
+  "839634644519ddec": "Select a shorter passage to translate.",
+  "2ac81e1f9f34149d": "Translate message",
+  "64e3491a7ce31a52": "Translation",
+  "454a1408431e9ed8": "Translating…",
+  "f34f5dcd3a54b433": "Retranslate",
+  "3bef7320efdb3840": "Copy translation",
+  "b49c16e4a87d3680": "Could not revert",
+  "0f6c64a6e56bf5b2": "Revert to this message",
+  "31280865e613b982": "Revert conversation?",
+  "4bd514ebd88b8455": "Rewind this thread back to before this message.",
+  "98b2483faf62c43c": "Conversation only",
+  "4c8cb583b754211f": "Conversation and files",
+  "d2ebd0b85ae04445": "Find in thread…",
+  "0d8761c57796fb94": "Find in thread",
+  "f67b82db6ff66321": "Previous match",
+  "bac07cd397c7d1a8": "Next match",
+  "add695e6e4871706": "Close find",
+  "67c8d506bc03211f": "Jump to turn",
+  "d10bf8b947dc9b9f": "No turns yet.",
+  "f7ff12311777f32f": "Tasks ({done}/{total})",
+  "fae3639874428042": "Tasks",
+  "f55c5e2d516fc269": "Pending",
+  "7342bfc328008926": "Running",
+  "291bc7eb04e08b2e": "All done",
+  "b7c07326bcac9d32": "Collapse tasks, {done} of {total} completed",
+  "137bf11a29363d75": "Expand tasks, {done} of {total} completed",
+  "0469747f4bb9caac": "{additions} additions, {deletions} deletions",
+  "afaf1bc8535e0adf": "Open diff",
+  "e8c80b6d40c0944c": "Search result",
+  "890b662798f00182": "No output.",
+  "0d0b637ed5ead8b2": [
+    "answered by",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

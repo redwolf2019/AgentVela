@@ -286,6 +286,7 @@ import {
   type ThreadFeedDisplay,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
+  type ThreadFeedMessage,
   type WorkRowCopyCoordinator,
   type WorkRowCopyRequest,
   messageFoldRunId,
@@ -305,6 +306,17 @@ import {
   type ThreadWorkGroupScrollPosition,
 } from "./thread-feed-scroll-position";
 import {
+  isForkActivityGroup,
+  isRunInterruptActivityGroup,
+  isThreadCreatedActivityGroup,
+} from "../../lib/threadFeedParity";
+import { ThreadCreatedRow, ThreadForkRow, ThreadRunInterruptRow } from "./ThreadLifecycleRows";
+import {
+  AssistantReplyButton,
+  AssistantTranslateButton,
+  RevertUserMessageButton,
+} from "./ThreadMessageActions";
+import {
   collapsedWorkLogHeight,
   joinedWorkGroupHeight,
   ThreadDisclosureChevron,
@@ -312,6 +324,8 @@ import {
   ThreadWorkGroupToggle,
   ThreadThinkingRow,
   ThreadWorkLog,
+  WorkspacePreparationRetryButton,
+  type InlineApprovalContext,
   type RenderReasoning,
   type ViewedImageRenderer,
   WORK_GROUP_TOGGLE_HEIGHT,
@@ -462,6 +476,9 @@ export interface ThreadFeedProps {
   readonly threadId: ThreadId;
   /** Null while the thread's creation is queued: reading detail then caches a not-found as deleted. */
   readonly detailRef: ScopedThreadRef | null;
+  readonly inlineApprovals?: InlineApprovalContext | undefined;
+  readonly canRevertMessages?: boolean;
+  readonly onRestoreDraftMessage?: ((text: string) => void) | undefined;
   readonly threadTitle: string;
   readonly workspaceRoot?: string | null;
   readonly feed: ReadonlyArray<ThreadFeedEntry>;
@@ -2086,8 +2103,70 @@ type AssistantMessageRowProps = {
  * Isolated leaf that subscribes to `assistantMessageTextAtom` while streaming, so
  * assistant text deltas only re-render this row instead of `ThreadFeed` or its parent screen.
  */
-const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMessageRowProps) {
+function AssistantMetaActions(props: {
+  readonly text: string;
+  readonly message: ThreadFeedMessage;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly threadTitle: string;
+  readonly iconSubtleColor: ColorValue;
+  readonly replyActionSize: { readonly button: number; readonly icon: number };
+  readonly formatMessageTime: (input: string) => string;
+  readonly onCancelPendingWorkRowCopy: () => void;
+  readonly onCiteAssistantText?: ((citation: AssistantCitation) => boolean | void) | undefined;
+}) {
   const m = useMessages();
+  return (
+    <View className="mt-1 flex-row items-center gap-1">
+      <CopyTextButton
+        accessibilityLabel={m(msg("Copy message"))}
+        text={props.text}
+        onBeforeCopy={props.onCancelPendingWorkRowCopy}
+        tintColor={props.iconSubtleColor}
+        buttonSize={props.replyActionSize.button}
+        iconSize={props.replyActionSize.icon}
+      />
+      <AssistantShareButton
+        text={props.text}
+        iconColor={props.iconSubtleColor}
+        buttonSize={props.replyActionSize.button}
+        iconSize={props.replyActionSize.icon}
+      />
+      <AssistantReplyButton
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        messageId={props.message.id}
+        text={props.text}
+        iconColor={props.iconSubtleColor}
+        buttonSize={props.replyActionSize.button}
+        iconSize={props.replyActionSize.icon}
+        onCiteAssistantText={props.onCiteAssistantText}
+      />
+      <AssistantTranslateButton
+        environmentId={props.environmentId}
+        text={props.text}
+        iconColor={props.iconSubtleColor}
+        buttonSize={props.replyActionSize.button}
+        iconSize={props.replyActionSize.icon}
+      />
+      {props.message.projectedItem ? (
+        <AssistantForkButton
+          environmentId={props.environmentId}
+          iconColor={props.iconSubtleColor}
+          buttonSize={props.replyActionSize.button}
+          iconSize={props.replyActionSize.icon}
+          projectedItem={props.message.projectedItem}
+          sourceTitle={props.threadTitle}
+        />
+      ) : null}
+      <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+        {props.formatMessageTime(props.message.updatedAt)}
+      </Text>
+    </View>
+  );
+}
+
+const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMessageRowProps) {
   const parentGallery = useContext(FilePreviewGallery);
   const { message, detailRef, attachments, showAssistantMeta, failedRun, iconSubtleColor } = props;
   const itemId = message.projectedItem?.item.id;
@@ -2137,35 +2216,18 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
         onPlaybackStart={props.onPlaybackStart}
       />
       {showAssistantMeta ? (
-        <View className="mt-1 flex-row items-center gap-1">
-          <CopyTextButton
-            accessibilityLabel={m(msg("Copy message"))}
-            text={renderedText}
-            onBeforeCopy={props.onCancelPendingWorkRowCopy}
-            tintColor={iconSubtleColor}
-            buttonSize={props.replyActionSize.button}
-            iconSize={props.replyActionSize.icon}
-          />
-          <AssistantShareButton
-            text={renderedText}
-            iconColor={iconSubtleColor}
-            buttonSize={props.replyActionSize.button}
-            iconSize={props.replyActionSize.icon}
-          />
-          {message.projectedItem ? (
-            <AssistantForkButton
-              environmentId={props.environmentId}
-              iconColor={iconSubtleColor}
-              buttonSize={props.replyActionSize.button}
-              iconSize={props.replyActionSize.icon}
-              projectedItem={message.projectedItem}
-              sourceTitle={props.threadTitle}
-            />
-          ) : null}
-          <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-            {props.formatMessageTime(message.updatedAt)}
-          </Text>
-        </View>
+        <AssistantMetaActions
+          text={renderedText}
+          message={message}
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+          threadTitle={props.threadTitle}
+          iconSubtleColor={iconSubtleColor}
+          replyActionSize={props.replyActionSize}
+          formatMessageTime={props.formatMessageTime}
+          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
+          onCiteAssistantText={props.onCiteAssistantText}
+        />
       ) : null}
     </Animated.View>
   );
@@ -2191,6 +2253,9 @@ function renderFeedEntry(
     ThreadFeedProps,
     | "detailRef"
     | "environmentId"
+    | "inlineApprovals"
+    | "canRevertMessages"
+    | "onRestoreDraftMessage"
     | "onOpenAgents"
     | "onUseArtifactTemplate"
     | "canCiteInThread"
@@ -2459,6 +2524,7 @@ function renderFeedEntry(
       <ThreadWorkGroupToggle
         detailRef={props.detailRef}
         environmentId={props.environmentId}
+        createdAt={entry.createdAt}
         rowSizing={props.workRowSizing}
         expanded={entry.expanded}
         hiddenCount={entry.hiddenCount}
@@ -2474,6 +2540,72 @@ function renderFeedEntry(
         thought={entry.thought}
         streamingThoughtItemId={entry.streamingThoughtItemId}
         onToggle={() => props.onToggleWorkGroup(entry.groupId, entry.id)}
+      />
+    );
+  }
+
+  if (entry.type === "assistant-meta") {
+    return (
+      <View className="mb-5 px-1">
+        <AssistantMetaActions
+          text={entry.message.text}
+          message={entry.message}
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+          threadTitle={props.threadTitle}
+          iconSubtleColor={iconSubtleColor}
+          replyActionSize={props.replyActionSize}
+          formatMessageTime={props.formatMessageTime}
+          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
+          onCiteAssistantText={props.onCiteAssistantText}
+        />
+      </View>
+    );
+  }
+
+  if (entry.type === "activity-group" && isForkActivityGroup(entry)) {
+    return (
+      <ThreadForkRow
+        environmentId={props.environmentId}
+        projectedItem={entry.activities[0]!.projectedItem}
+        iconColor={iconSubtleColor}
+      />
+    );
+  }
+
+  if (entry.type === "activity-group" && isThreadCreatedActivityGroup(entry)) {
+    return (
+      <ThreadCreatedRow
+        environmentId={props.environmentId}
+        projectedItem={entry.activities[0]!.projectedItem}
+        resourceSummary={entry.resourceSummary}
+        iconColor={iconSubtleColor}
+        continuesWorkLog={entry.continuesWorkLog}
+      />
+    );
+  }
+
+  if (entry.type === "activity-group" && isRunInterruptActivityGroup(entry)) {
+    const activity = entry.activities[0]!;
+    const interruptItem = activity.projectedItem.item;
+    return (
+      <ThreadRunInterruptRow
+        environmentId={props.environmentId}
+        activity={activity}
+        iconColor={iconSubtleColor}
+        continuesWorkLog={entry.continuesWorkLog}
+        retryAction={
+          activity.projectedItem.visibility === "local" &&
+          interruptItem.type === "run_interrupt_result" &&
+          interruptItem.runId !== null ? (
+            <WorkspacePreparationRetryButton
+              inline
+              environmentId={props.environmentId}
+              threadId={interruptItem.threadId}
+              runId={interruptItem.runId}
+            />
+          ) : null
+        }
       />
     );
   }
@@ -2551,6 +2683,7 @@ function renderFeedEntry(
     const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
     const showAssistantMeta =
       entry.terminalAssistant &&
+      !entry.assistantMetaBelow &&
       !feedReplyIsInProgress(message, {
         unsettledRunId: props.unsettledTurnId,
         runlessWorkActive: props.runlessWorkActive,
@@ -2951,6 +3084,20 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
+              {props.canRevertMessages &&
+              !entry.pendingMessage &&
+              message.projectedItem?.visibility !== "inherited" &&
+              message.projectedItem?.item.type === "user_message" &&
+              (message.projectedItem.item.inputIntent === "turn_start" ||
+                message.projectedItem.item.inputIntent === "queued_turn") ? (
+                <RevertUserMessageButton
+                  detailRef={props.detailRef}
+                  runId={message.runId}
+                  messageText={presentation.text}
+                  iconColor={iconSubtleColor}
+                  onRestoreDraft={props.onRestoreDraftMessage}
+                />
+              ) : null}
               {canSaveUserReply(presentation) && (
                 <SaveQuickReply environmentId={props.environmentId} text={visibleText} />
               )}
@@ -3022,6 +3169,7 @@ function renderFeedEntry(
       detailRef={props.detailRef}
       environmentId={props.environmentId}
       workspaceRoot={props.workspaceRoot}
+      inlineApprovals={props.inlineApprovals}
       anchorKey={entry.id}
       copiedRowId={props.copiedRowId}
       expandedRows={props.expandedWorkRows}
@@ -3314,6 +3462,7 @@ function useThreadFeedPresentation(
         hasSubagents: props.onOpenAgents !== undefined,
         environmentId: props.environmentId,
         childThreadInputs: props.childThreadInputs,
+        pendingApprovalRequestIds: props.inlineApprovals?.pendingRequestIds,
         toolCallVisibility: props.toolCallVisibility ?? "showAll",
         revealedMessageId,
         windowsHost: props.windowsHost ?? false,
@@ -4438,6 +4587,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     pendingFoldMessageId,
     setupAnchorId: presentedFeed[setupAnchorIndex]?.id,
     setupFoldRowId,
+    inlineApprovals: props.inlineApprovals,
+    canRevertMessages: props.canRevertMessages,
   };
   const { contentInsetEndAdjustment } = props;
   const attachList = (list: LegendListRef | null) => {
@@ -4741,7 +4892,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         if (entry.activities[0]?.projectedItem.item.type === "subagent") {
           return undefined;
         }
-        if (isContextCompactionActivityGroup(entry) || isContextHandoffActivityGroup(entry)) {
+        if (
+          isContextCompactionActivityGroup(entry) ||
+          isContextHandoffActivityGroup(entry) ||
+          isForkActivityGroup(entry) ||
+          isThreadCreatedActivityGroup(entry) ||
+          isRunInterruptActivityGroup(entry)
+        ) {
           return undefined;
         }
         // The nested list can still be showing its expanded height during a collapse, so it is
@@ -4756,6 +4913,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 workRowSizing.estimatedRowHeight,
                 entry.continuesWorkLog,
               );
+        }
+        if (
+          entry.activities.some(
+            (activity) =>
+              activity.projectedItem.item.type === "approval_request" &&
+              props.inlineApprovals?.approvals.has(activity.projectedItem.item.requestId),
+          )
+        ) {
+          return undefined;
         }
         return entry.activities.some(
           (activity) => activity.prominent || expandedWorkRows[activity.id],
@@ -4855,6 +5021,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               listRef.current?.setItemSize(key, { width: 0, height });
             },
             detailRef: props.detailRef,
+            inlineApprovals: props.inlineApprovals,
+            canRevertMessages: props.canRevertMessages,
+            onRestoreDraftMessage: props.onRestoreDraftMessage,
             formatMessageTime,
             environmentId: props.environmentId,
             dispatchingMessageId: props.dispatchingMessageId,

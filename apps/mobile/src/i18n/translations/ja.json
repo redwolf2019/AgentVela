@@ -1804,11 +1804,9 @@
   "3604d2f52be9539e": "{target} をリンク",
   "646de37e0bec85f8": "ツール呼び出し",
   "5469bba2f5569925": "提案されたプラン",
-  "c3a88348c14f8258": "プランを更新しました",
   "e5428a0daffa236c": "ユーザーのメッセージ",
   "d732e1efc3ac87b0": "アシスタントのメッセージ",
   "6dc382b534e663f0": "{count, plural, other {{count} 個の変更ファイル}}",
-  "cdb4f5dccb6476c3": "{completed}/{total} 完了",
   "5fcd6fa0ef3960d1": "ファイルの変更",
   "75aaf70eabf15f4b": "ファイル検索",
   "ac511f991a3c1fab": "Web 検索",
@@ -6330,5 +6328,117 @@
   "1afa65d0d0d5dffd": "Target directory contains an invalid character.",
   "7525005ea15284f8": "Target directory must be a workspace-relative path.",
   "2bc3c394dcced18f": "Target directory cannot escape the workspace.",
-  "3d13c0977e16a97f": "Target directory cannot include a .git folder."
+  "3d13c0977e16a97f": "Target directory cannot include a .git folder.",
+  "44c1c1908284128f": "タスク {done}/{total} · {current}",
+  "d037b283771d583c": "タスク {done}/{total}",
+  "9996f59c86ed715e": "置き換えられた試行",
+  "b33ee2521fc7686e": "プランのプレビューを利用できません。",
+  "f2c5bb584187afc0": "プラン",
+  "69b7d628fb45cda4": "Show full plan",
+  "bb51efd87e12d80c": "完了",
+  "0a8897c71ea5e0ee": "失敗",
+  "ae0ea7eeafa9d787": "停止",
+  "f605c2d286bf62e8": "更新済み",
+  "717498f2abb43bfe": "元の会話を開く",
+  "81cbd4ade23efc77": "フォークを開く",
+  "761afeb881bd5ac8": "会話からフォーク",
+  "a02a5c40dfd8c806": "会話のフォーク",
+  "6fb5edb3f496ba7f": "作成したスレッドを開く",
+  "5de030e595796117": "スレッドを作成しました",
+  "34f742896cfef4a4": "チャットを開く",
+  "54915723f9384a19": [
+    "スレッドを作成しました · ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0832a03c4dc5eac4": "スレッドを作成しました",
+  "a2aaca7ff8310186": "チャットを開く",
+  "8910ecc1f86cf6e3": [
+    "Read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "16e03a87f79a2e0d": [
+    "Failed to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "cd7c89b28003f88f": [
+    "Declined to read thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "efb063fbfa858dbd": [
+    "Stopped reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "abea99651f523edb": [
+    "Reading thread “",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "”"
+  ],
+  "c92a0bab54261695": "この応答に返信",
+  "839634644519ddec": "翻訳する範囲を短くしてください。",
+  "2ac81e1f9f34149d": "Translate message",
+  "64e3491a7ce31a52": "翻訳",
+  "454a1408431e9ed8": "翻訳中…",
+  "f34f5dcd3a54b433": "再翻訳",
+  "3bef7320efdb3840": "Copy translation",
+  "b49c16e4a87d3680": "Could not revert",
+  "0f6c64a6e56bf5b2": "Revert to this message",
+  "31280865e613b982": "Revert conversation?",
+  "4bd514ebd88b8455": "Rewind this thread back to before this message.",
+  "98b2483faf62c43c": "Conversation only",
+  "4c8cb583b754211f": "Conversation and files",
+  "d2ebd0b85ae04445": "Find in thread…",
+  "0d8761c57796fb94": "スレッド内を検索",
+  "f67b82db6ff66321": "前の一致",
+  "bac07cd397c7d1a8": "次の一致",
+  "add695e6e4871706": "検索を閉じる",
+  "67c8d506bc03211f": "Jump to turn",
+  "d10bf8b947dc9b9f": "No turns yet.",
+  "f7ff12311777f32f": "Tasks ({done}/{total})",
+  "fae3639874428042": "タスク",
+  "f55c5e2d516fc269": "未着手",
+  "7342bfc328008926": "実行中",
+  "291bc7eb04e08b2e": "すべて完了",
+  "b7c07326bcac9d32": "タスクを折りたたむ（{total} 件中 {done} 件完了）",
+  "137bf11a29363d75": "タスクを展開する（{total} 件中 {done} 件完了）",
+  "0469747f4bb9caac": "{additions} 行追加、{deletions} 行削除",
+  "afaf1bc8535e0adf": "差分を開く",
+  "e8c80b6d40c0944c": "検索結果",
+  "890b662798f00182": "出力はありません。",
+  "0d0b637ed5ead8b2": [
+    "answered by",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

@@ -1,5 +1,6 @@
 import { T, Var, useGT, useMessages } from "gt-react";
 import { providerErrorPresentation } from "@t3tools/client-runtime/work-log/presentation";
+import { formatTodoListStepsText } from "@t3tools/client-runtime/work-log/todo-list";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type {
   EnvironmentId,
@@ -522,14 +523,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         <StructuredValue value={providerErrorPresentation(item, m, locale).detail} />
       ) : null}
       {item.type === "todo_list" ? (
-        <StructuredValue
-          value={item.steps
-            .map(
-              (step) =>
-                `${step.status === "completed" ? "✓" : step.status === "running" ? "◉" : "○"} ${step.text}`,
-            )
-            .join("\n")}
-        />
+        <StructuredValue value={formatTodoListStepsText(item.steps)} />
       ) : null}
     </div>
   );
