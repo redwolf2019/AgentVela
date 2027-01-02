@@ -4,6 +4,7 @@ import { createLaunchSplashHomeRows, splashCanHide } from "./home-launch-splash"
 
 const launched = {
   preferencesReady: true,
+  navigationReady: true,
   shellCachesRead: true,
   homeRowsPending: false,
   waitEnded: false,
@@ -11,9 +12,14 @@ const launched = {
 
 it.each([
   {
-    name: "hides when the cached shells are read and no rows wait for layout",
+    name: "hides when navigation, preferences, and cached shells are ready with no pending rows",
     input: launched,
     hides: true,
+  },
+  {
+    name: "waits while navigation has not mounted its initial route yet",
+    input: { ...launched, navigationReady: false },
+    hides: false,
   },
   {
     name: "waits while Home still lays out the cached rows",
@@ -36,9 +42,14 @@ it.each([
     hides: true,
   },
   {
-    name: "waits for preferences even after the limit",
+    name: "never stays stuck on splash when preferences stall past the limit",
     input: { ...launched, preferencesReady: false, waitEnded: true },
-    hides: false,
+    hides: true,
+  },
+  {
+    name: "never stays stuck on splash when navigation stalls past the limit",
+    input: { ...launched, navigationReady: false, waitEnded: true },
+    hides: true,
   },
 ])("the launch splash $name", ({ input, hides }) => {
   expect(splashCanHide(input)).toBe(hides);

@@ -3,10 +3,10 @@ import { installComposerAttachmentUploads } from "./state/composer-attachment-up
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
-import { requireNativeModule } from "expo";
+import { requireOptionalNativeModule } from "expo";
 import { useLocale, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AppState, Platform, StatusBar } from "react-native";
+import { AppState, Platform, StatusBar, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -60,8 +60,11 @@ import {
 } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
+import { MinimalFailureView } from "./components/MinimalFailureView";
+import { RenderErrorBoundary, type RenderFailureProps } from "./components/RenderErrorBoundary";
 import {
   consumeInitialAppURL,
+  resolveWithinTimeout,
   restoreDraftLinkState,
   shouldHandleAppLink,
   takeCachedAndroidNotificationPath,
@@ -176,7 +179,7 @@ const appLinking = {
       consumeNativeLaunchIntent: () => consumeAndroidLaunchIntent("url"),
       cloudConfigured: hasCloudPublicConfig(),
       isAndroid: Platform.OS === "android",
-    })) ?? (await launchWorkspaceURL()),
+    })) ?? (await resolveWithinTimeout(launchWorkspaceURL, 1_500, null)),
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],
     options: Parameters<typeof getActionFromState>[1],
@@ -275,7 +278,7 @@ disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.ho
 // read, or a list that does not lay out, from holding the splash screen.
 const SPLASH_WAIT_MS = 1_500;
 
-function SplashScreenCoordinator() {
+function SplashScreenCoordinator(props: { readonly navigationReady: boolean }) {
   const { isReady } = useAppearancePreferences();
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
   const homeRowsPending = useLaunchSplashHomeRowsPending();
@@ -292,6 +295,7 @@ function SplashScreenCoordinator() {
   useEffect(() => {
     const canHide = splashCanHide({
       preferencesReady: isReady,
+      navigationReady: props.navigationReady,
       shellCachesRead,
       // Home holds the splash in a layout effect of the commit that gives it rows. That can be
       // this commit, after this render read the store.
@@ -306,7 +310,7 @@ function SplashScreenCoordinator() {
       // hide() lets Android draw. Give the first frame a chance to paint before starting speech.
       requestAnimationFrame(() => requestAnimationFrame(markLaunchSettled));
     }
-  }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
+  }, [isReady, props.navigationReady, shellCachesRead, homeRowsPending, waitEnded]);
 
   return null;
 }
@@ -343,35 +347,69 @@ function AgentActivityWidgetLanguage() {
   return null;
 }
 
+function hideSplashOnRootError() {
+  settleLaunchSplashHomeRows();
+  try {
+    SplashScreen.hide();
+  } catch {
+    // Ignore native splash errors so error boundaries still commit their fallback UI.
+  }
+}
+
+const ROOT_FAILURE_TITLE = "Something went wrong";
+const ROOT_FAILURE_RETRY = "Try again";
+
+function RootProviderFailureView(props: RenderFailureProps) {
+  return (
+    <MinimalFailureView
+      title={ROOT_FAILURE_TITLE}
+      detail={props.details}
+      actionLabel={ROOT_FAILURE_RETRY}
+      onRetry={props.retry}
+      numberOfLines={6}
+    />
+  );
+}
+
 export default function App() {
   return (
-    <RegistryContext.Provider value={appAtomRegistry}>
-      <CloudAuthProvider>
-        <AppearancePreferencesProvider>
-          <I18nProvider>
-            <AppContent />
-          </I18nProvider>
-        </AppearancePreferencesProvider>
-      </CloudAuthProvider>
-    </RegistryContext.Provider>
+    <RenderErrorBoundary
+      onError={hideSplashOnRootError}
+      renderFallback={(fallback) => <RootProviderFailureView {...fallback} />}
+    >
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <CloudAuthProvider>
+          <AppearancePreferencesProvider>
+            <I18nProvider>
+              <RenderErrorBoundary onError={hideSplashOnRootError}>
+                <AppContent />
+              </RenderErrorBoundary>
+            </I18nProvider>
+          </AppearancePreferencesProvider>
+        </CloudAuthProvider>
+      </RegistryContext.Provider>
+    </RenderErrorBoundary>
   );
 }
 
 function AppContent() {
   const { themeAppearance } = useAppearancePreferences();
   const navigationTheme = useMobileNavigationTheme();
+  const [navigationReady, setNavigationReady] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- matches the Android navigation bar to the app theme, as StatusBar does for the status bar
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    void requireNativeModule<{ setNavigationBarStyle(light: boolean): Promise<void> }>(
+    void requireOptionalNativeModule<{ setNavigationBarStyle?: (light: boolean) => Promise<void> }>(
       "T3NativeControls",
-    ).setNavigationBarStyle(themeAppearance === "light");
+    )
+      ?.setNavigationBarStyle?.(themeAppearance === "light")
+      ?.catch(() => undefined);
   }, [themeAppearance]);
 
   return (
     <>
-      <SplashScreenCoordinator />
+      <SplashScreenCoordinator navigationReady={navigationReady} />
       <QuickActionsLanguage />
       <AgentActivityWidgetLanguage />
       <ConnectDeviceApprovalCoordinator />
@@ -390,8 +428,12 @@ function AppContent() {
                 <NativeLayoutMetricsProvider>
                   <Navigation
                     ref={attachRootNavigation}
+                    fallback={<View className="flex-1 bg-screen" />}
                     linking={appLinking}
-                    onReady={handleNavigationReady}
+                    onReady={() => {
+                      setNavigationReady(true);
+                      handleNavigationReady();
+                    }}
                     theme={navigationTheme}
                     onStateChange={handleNavigationStateChange}
                   />

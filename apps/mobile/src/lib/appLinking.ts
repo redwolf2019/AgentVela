@@ -21,14 +21,48 @@ export function shouldHandleAppLink(url: string, cloudConfigured: boolean): bool
  * Reads the initial app URL and, on Android, clears the native launch intent once a
  * handled link is consumed so an in-process JS reload cannot reopen it.
  */
+const INITIAL_APP_URL_TIMEOUT_MS = 1_000;
+
+export function resolveWithinTimeout<T>(
+  operation: () => Promise<T> | T,
+  timeoutMs: number,
+  fallback: T,
+  onError?: (error: unknown) => void,
+): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    const finish = (value: T) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(fallback), timeoutMs);
+    Promise.resolve()
+      .then(operation)
+      .then(finish, (error: unknown) => {
+        try {
+          onError?.(error);
+        } catch {
+          // Ignore error callback failures so the fallback still resolves without an unhandled rejection.
+        }
+        finish(fallback);
+      });
+  });
+}
+
 export async function consumeInitialAppURL(input: {
   readonly getInitialURL: () => Promise<string | null>;
   readonly clearInitialURL?: () => void;
   readonly consumeNativeLaunchIntent: () => Promise<boolean> | boolean;
   readonly cloudConfigured: boolean;
   readonly isAndroid: boolean;
+  readonly timeoutMs?: number;
 }): Promise<string | null> {
-  const url = await input.getInitialURL();
+  const timeoutMs = input.timeoutMs ?? INITIAL_APP_URL_TIMEOUT_MS;
+  const url = await resolveWithinTimeout(input.getInitialURL, timeoutMs, null, (error) => {
+    console.warn("[app-linking] failed to read initial URL", error);
+  });
   if (!url) return null;
   if (input.isAndroid && shouldHandleAppLink(url, input.cloudConfigured)) {
     try {
@@ -36,11 +70,9 @@ export async function consumeInitialAppURL(input: {
     } catch (error) {
       console.warn("[app-linking] failed to clear initial URL", error);
     }
-    try {
-      await input.consumeNativeLaunchIntent();
-    } catch (error) {
+    await resolveWithinTimeout(input.consumeNativeLaunchIntent, timeoutMs, false, (error) => {
       console.warn("[app-linking] failed to consume native launch intent", error);
-    }
+    });
   }
   return url;
 }

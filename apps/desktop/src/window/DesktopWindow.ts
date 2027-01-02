@@ -5,9 +5,9 @@ import {
   windowFitsWithinDisplay,
   type DisplayBounds,
 } from "./PopoutWindows.ts";
+import { installRendererLoadRecovery } from "./rendererRecovery.ts";
 import { makeWindowStateReader, returnToDisplayAfterRestore } from "./WindowRestore.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -117,11 +117,6 @@ const TITLEBAR_COLOR = "#01000000"; // #00000000 does not work correctly on Linu
 const TITLEBAR_LIGHT_SYMBOL_COLOR = "#1f2937";
 const TITLEBAR_DARK_SYMBOL_COLOR = "#f8fafc";
 const MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS = 500;
-const DEVELOPMENT_LOAD_RETRY_DELAYS_MS = [100, 250, 500, 1_000, 2_000] as const;
-const RENDERER_RECOVERY_RELOAD_DELAY_MS = 500;
-const RENDERER_RECOVERY_MAX_ATTEMPTS = 3;
-const RENDERER_RECOVERY_WINDOW_MS = 60_000;
-const DEVELOPMENT_RETRYABLE_LOAD_ERROR_CODES = new Set([-2, -7, -9, -102, -105, -106, -118]);
 
 type WindowTitleBarOptions = Pick<
   Electron.BrowserWindowConstructorOptions,
@@ -258,22 +253,6 @@ export function isSameOriginRendererNavigation(input: {
   } catch {
     return false;
   }
-}
-
-function isRetryableDevelopmentRendererLoadFailure(input: {
-  readonly applicationUrl: string;
-  readonly errorCode: number;
-  readonly isMainFrame: boolean;
-  readonly validatedUrl: string;
-}): boolean {
-  return (
-    input.isMainFrame &&
-    DEVELOPMENT_RETRYABLE_LOAD_ERROR_CODES.has(input.errorCode) &&
-    isSameOriginRendererNavigation({
-      applicationUrl: input.applicationUrl,
-      navigationUrl: input.validatedUrl,
-    })
-  );
 }
 
 function concealPendingQuitWindow(
@@ -1024,129 +1003,6 @@ export const make = Effect.gen(function* () {
       });
     }
 
-    let developmentLoadRetryIndex = 0;
-    let developmentLoadRetryFiber: Fiber.Fiber<void, never> | undefined;
-    let rendererRecoveryTimestamps: number[] = [];
-    const clearDevelopmentLoadRetry = () => {
-      if (developmentLoadRetryFiber === undefined) return;
-      const retryFiber = developmentLoadRetryFiber;
-      developmentLoadRetryFiber = undefined;
-      runFork(Fiber.interrupt(retryFiber));
-    };
-    const loadApplication = () => {
-      if (!window.isDestroyed()) void window.loadURL(applicationUrl).catch(() => undefined);
-    };
-    const scheduleDevelopmentLoadRetry = () => {
-      if (developmentLoadRetryFiber !== undefined || window.isDestroyed()) return undefined;
-
-      const retryIndex = Math.min(
-        developmentLoadRetryIndex,
-        DEVELOPMENT_LOAD_RETRY_DELAYS_MS.length - 1,
-      );
-      const retryInMs = DEVELOPMENT_LOAD_RETRY_DELAYS_MS[retryIndex] ?? 2_000;
-      developmentLoadRetryIndex += 1;
-      developmentLoadRetryFiber = runFork(
-        Effect.sleep(retryInMs).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              developmentLoadRetryFiber = undefined;
-              if (!window.isDestroyed()) {
-                loadApplication();
-              }
-            }),
-          ),
-        ),
-      );
-      return retryInMs;
-    };
-
-    window.webContents.on("did-finish-load", () => {
-      if (
-        environment.isDevelopment &&
-        !isSameOriginRendererNavigation({
-          applicationUrl,
-          navigationUrl: window.webContents.getURL(),
-        })
-      ) {
-        return;
-      }
-      clearDevelopmentLoadRetry();
-      developmentLoadRetryIndex = 0;
-      if (environment.platform === "darwin") syncMacosWindowButtons(window);
-    });
-    window.webContents.on(
-      "did-fail-load",
-      (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-        if (!isMainFrame) {
-          return;
-        }
-        const retryInMs =
-          environment.isDevelopment &&
-          isRetryableDevelopmentRendererLoadFailure({
-            applicationUrl,
-            errorCode,
-            isMainFrame,
-            validatedUrl: validatedURL,
-          })
-            ? scheduleDevelopmentLoadRetry()
-            : undefined;
-        void runPromise(
-          logWindowWarning("main window failed to load", {
-            errorCode,
-            errorDescription,
-            url: validatedURL,
-            ...(retryInMs === undefined ? {} : { retryInMs }),
-          }),
-        );
-      },
-    );
-    window.webContents.on("render-process-gone", (_event, details) => {
-      const recoverable =
-        details.reason === "crashed" ||
-        details.reason === "oom" ||
-        details.reason === "killed" ||
-        details.reason === "abnormal-exit";
-
-      runFork(
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-          rendererRecoveryTimestamps = rendererRecoveryTimestamps.filter(
-            (timestamp) => now - timestamp < RENDERER_RECOVERY_WINDOW_MS,
-          );
-          const shouldRecover = recoverable && !window.isDestroyed();
-          // Past the budget, wait for the oldest attempt to leave the window instead of
-          // giving up, so a crash loop backs off but never leaves the window blank.
-          const oldestAttempt =
-            rendererRecoveryTimestamps.length >= RENDERER_RECOVERY_MAX_ATTEMPTS
-              ? rendererRecoveryTimestamps[
-                  rendererRecoveryTimestamps.length - RENDERER_RECOVERY_MAX_ATTEMPTS
-                ]
-              : undefined;
-          const reloadInMs =
-            oldestAttempt === undefined
-              ? RENDERER_RECOVERY_RELOAD_DELAY_MS
-              : Math.max(
-                  RENDERER_RECOVERY_RELOAD_DELAY_MS,
-                  oldestAttempt + RENDERER_RECOVERY_WINDOW_MS - now,
-                );
-          yield* logWindowWarning("main window render process gone", {
-            reason: details.reason,
-            exitCode: details.exitCode,
-            recovering: shouldRecover,
-            ...(shouldRecover ? { reloadInMs } : {}),
-          });
-          if (!shouldRecover) {
-            return;
-          }
-          rendererRecoveryTimestamps.push(now + reloadInMs);
-          yield* Effect.sleep(reloadInMs);
-          if (!window.isDestroyed()) {
-            loadApplication();
-          }
-        }),
-      );
-    });
-
     const revealSubscribers: RevealSubscription[] = [(fire) => window.once("ready-to-show", fire)];
     if (environment.platform === "linux") {
       revealSubscribers.push((fire) => window.webContents.once("did-finish-load", fire));
@@ -1168,10 +1024,24 @@ export const make = Effect.gen(function* () {
       yield* electronWindow.reveal(window);
       yield* dismissConnectingSplash;
     });
-    pendingMainReveals.set(window, revealWhenReady);
-    bindFirstRevealTrigger(revealSubscribers, () => {
+    const triggerMainReveal = () => {
       rendererReady = true;
       void runPromise(revealWhenReady);
+    };
+    pendingMainReveals.set(window, revealWhenReady);
+    bindFirstRevealTrigger(revealSubscribers, triggerMainReveal);
+
+    const { loadApplication, clearDevelopmentLoadRetry } = yield* installRendererLoadRecovery({
+      window,
+      applicationUrl,
+      isDevelopment: environment.isDevelopment,
+      platform: environment.platform,
+      isQuitting: Ref.get(desktopState.quitting),
+      isSameOrigin: (navigationUrl) =>
+        isSameOriginRendererNavigation({ applicationUrl, navigationUrl }),
+      syncMacosWindowButtons: () => syncMacosWindowButtons(window),
+      onFallbackLoaded: triggerMainReveal,
+      logWarning: logWindowWarning,
     });
 
     // Desktop IPC only answers the main window, so register it before its renderer can call in.

@@ -5,8 +5,10 @@ import "./src/features/development/behavior-probe-entry";
 import "./src/i18n/intl-polyfills";
 import "./src/features/files/text-decoder-polyfill";
 // Pin the splash screen and start storage/connection startup before evaluating App's UI graph.
+import { MinimalFailureView } from "./src/components/MinimalFailureView";
 import { waitForEarlyStartup } from "./src/startup";
 import { registerRootComponent } from "expo";
+import * as SplashScreen from "expo-splash-screen";
 import { createElement, useEffect, useState, type ComponentType } from "react";
 import { LogBox } from "react-native";
 
@@ -32,20 +34,48 @@ function startAppLoad(): Promise<ComponentType> {
   return loadAppPromise;
 }
 
-void startAppLoad();
+void startAppLoad().catch(() => {});
+
+function hideSplashSafely() {
+  try {
+    SplashScreen.hide();
+  } catch {
+    // Ignore native splash errors so fallback UI still mounts.
+  }
+}
 
 function LaunchRoot() {
   const [App, setApp] = useState<ComponentType | null>(() => loadedApp);
+  const [loadError, setLoadError] = useState<unknown>(null);
   useEffect(() => {
-    if (App !== null) return;
+    if (App !== null || loadError !== null) return;
     let active = true;
-    void startAppLoad().then((resolved) => {
-      if (active) setApp(() => resolved);
-    });
+    void startAppLoad().then(
+      (resolved) => {
+        if (active) setApp(() => resolved);
+      },
+      (error: unknown) => {
+        hideSplashSafely();
+        if (active) setLoadError(error);
+      },
+    );
     return () => {
       active = false;
     };
-  }, [App]);
+  }, [App, loadError]);
+  if (loadError !== null) {
+    const detail =
+      loadError instanceof Error ? loadError.message : String(loadError ?? "Unknown error");
+    return createElement(MinimalFailureView, {
+      title: "AgentVela failed to start",
+      detail,
+      actionLabel: "Try again",
+      onRetry: () => {
+        if (loadedApp === null) loadAppPromise = null;
+        setLoadError(null);
+      },
+    });
+  }
   return App === null ? null : createElement(App);
 }
 

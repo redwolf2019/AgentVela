@@ -68,7 +68,7 @@ function IndexDraftLanding() {
     !primaryHasSnapshot &&
     (starting || phase === "connected") &&
     expectsPrimaryEnvironment();
-  const timedOut = useDeadlinePassed(waitingForPrimary ? deadline : null);
+  const timedOut = useDeadlinePassed(!bootstrapped ? deadline : null);
 
   const homeProject = pickHomeProject({
     projects,
@@ -113,8 +113,8 @@ function IndexDraftLanding() {
       />
     ) : null;
   }
-  // A pending environment cannot prove the workspace is empty.
-  return bootstrapped ? <NoProjectsHero /> : null;
+  // A pending environment cannot prove the workspace is empty, but bound the wait so a failed discovery cannot leave a blank page.
+  return bootstrapped || timedOut ? <NoProjectsHero /> : null;
 }
 
 function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {

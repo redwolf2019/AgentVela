@@ -51,6 +51,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { AsyncResult } from "effect/reactivity";
 
+import { deadlineAfter } from "@t3tools/client-runtime/clock";
+import { useDeadlinePassed } from "../../lib/clock";
 import {
   constrainAuxiliaryPaneWidth,
   deriveFileInspectorPaneLayout,
@@ -248,20 +250,18 @@ export function AdaptiveWorkspaceLayout(props: {
   readonly workspaceRouteName: string | undefined;
 }) {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
-  if (!AsyncResult.isSuccess(preferencesResult)) {
-    return AsyncResult.isFailure(preferencesResult) ? (
-      <AdaptiveWorkspaceLayoutContent
-        {...props}
-        projectGroupingMode={DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS.sidebarProjectGroupingMode}
-      />
-    ) : null;
-  }
-  const groupingSettings = resolveMobileProjectGroupingSettings(preferencesResult.value);
+  const [deadline] = useState(() => deadlineAfter(1_500));
+  const timedOut = useDeadlinePassed(AsyncResult.isInitial(preferencesResult) ? deadline : null);
+  if (AsyncResult.isInitial(preferencesResult) && !timedOut) return null;
+  const stored = AsyncResult.isSuccess(preferencesResult) ? preferencesResult.value : null;
+  const grouping = stored
+    ? resolveMobileProjectGroupingSettings(stored)
+    : DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS;
   return (
     <AdaptiveWorkspaceLayoutContent
       {...props}
-      projectGroupingMode={groupingSettings.sidebarProjectGroupingMode}
-      savedThreadListFilters={preferencesResult.value.threadListFilters}
+      projectGroupingMode={grouping.sidebarProjectGroupingMode}
+      savedThreadListFilters={stored?.threadListFilters}
     />
   );
 }

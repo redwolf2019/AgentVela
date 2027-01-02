@@ -13921,5 +13921,6 @@
   "dbc89be871663f92": "Use",
   "0fb7d77d920191f9": "Upload",
   "14d56561c34591b5": "Upload to folder…",
-  "6b88c6b4cd32fd44": "Check that {editor} is installed locally and SSH access to {host} works with your SSH key."
+  "6b88c6b4cd32fd44": "Check that {editor} is installed locally and SSH access to {host} works with your SSH key.",
+  "585c49d1e27f73c5": "IndexedDB upgrade blocked by another tab."
 }

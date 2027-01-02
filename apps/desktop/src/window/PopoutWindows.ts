@@ -26,6 +26,11 @@ import {
 
 export { windowFitsWithinDisplay };
 export type DisplayBounds = Pick<Electron.Rectangle, "x" | "y" | "width" | "height">;
+type NormalizeDisplayBounds = (
+  normalBounds: DisplayBounds,
+  windowBounds: DisplayBounds,
+  displays: readonly DisplayBounds[],
+) => DisplayBounds;
 
 const POPOUT_BOUNDS_PERSIST_DEBOUNCE_MS = 350;
 const trackedPopoutOrToolWindows = new WeakSet<Electron.BrowserWindow>();
@@ -104,21 +109,6 @@ const POPOUT_WINDOW_SPECS: Record<
   },
 };
 
-function isPopoutToolWindow(
-  kind: DesktopPopoutWindowKind,
-  url: string,
-  ownerUrl: string,
-  frameName: string,
-  expectedUrl: string,
-): boolean {
-  const spec = POPOUT_WINDOW_SPECS[kind];
-  return (
-    url === expectedUrl &&
-    frameName === spec.frameName &&
-    URL.parse(spec.path, ownerUrl)?.href === expectedUrl
-  );
-}
-
 export type MatchedChildToolWindow =
   | { readonly type: "git-history" }
   | { readonly type: "popout"; readonly kind: DesktopPopoutWindowKind };
@@ -134,8 +124,13 @@ export function matchChildToolWindow(input: {
     return { type: "git-history" };
   }
   for (const kind of ["right-panel", "terminal-drawer"] as const) {
-    const expectedUrl = new URL(POPOUT_WINDOW_SPECS[kind].path, input.applicationUrl).href;
-    if (isPopoutToolWindow(kind, input.url, input.ownerUrl, input.frameName, expectedUrl)) {
+    const spec = POPOUT_WINDOW_SPECS[kind];
+    const expectedUrl = new URL(spec.path, input.applicationUrl).href;
+    if (
+      input.url === expectedUrl &&
+      input.frameName === spec.frameName &&
+      URL.parse(spec.path, input.ownerUrl)?.href === expectedUrl
+    ) {
       return { type: "popout", kind };
     }
   }
@@ -174,15 +169,14 @@ function lockChildContents(child: Electron.BrowserWindow, allowedUrl: string): v
     if (url !== allowedUrl) event.preventDefault();
   });
   child.webContents.on("will-redirect", (event) => event.preventDefault());
+  child.webContents.on("did-fail-load", (_event, errorCode, _desc, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3 && !child.isDestroyed()) child.close();
+  });
 }
 
 function readNormalOrCurrentBounds(
   window: Electron.BrowserWindow,
-  normalBoundsOnDisplay: (
-    normalBounds: DisplayBounds,
-    windowBounds: DisplayBounds,
-    displays: readonly DisplayBounds[],
-  ) => DisplayBounds,
+  normalBoundsOnDisplay: NormalizeDisplayBounds,
   readDisplays: () => readonly DisplayBounds[],
 ): { readonly bounds: DesktopPopoutWindowBounds; readonly isMaximized: boolean } | null {
   if (window.isDestroyed() || window.isMinimized()) return null;
@@ -216,11 +210,7 @@ export interface PopoutWindowsController {
       childContents: Electron.WebContents,
     ) => void;
     readonly isOwnerClosingOrQuitting: () => boolean;
-    readonly normalBoundsOnDisplay: (
-      normalBounds: DisplayBounds,
-      windowBounds: DisplayBounds,
-      displays: readonly DisplayBounds[],
-    ) => DisplayBounds;
+    readonly normalBoundsOnDisplay: NormalizeDisplayBounds;
   }) => void;
   readonly consumeStartupState: Effect.Effect<DesktopPopoutWindowsStartupState>;
   readonly setWindowOpen: (kind: DesktopPopoutWindowKind, open: boolean) => Effect.Effect<void>;
@@ -257,6 +247,7 @@ export const makePopoutWindowsController = Effect.fn("desktop.window.makePopoutW
     const pendingFlushes = new Map<DesktopPopoutWindowKind, () => Effect.Effect<void>>();
     const latestStateByKind = new Map<DesktopPopoutWindowKind, DesktopPopoutWindowState>();
     const closingExplicitly = new WeakSet<Electron.BrowserWindow>();
+    const closingForOwnerReset = new WeakSet<Electron.BrowserWindow>();
     const trayHiddenWindows = new WeakSet<Electron.BrowserWindow>();
     let startupConsumed = false;
 
@@ -301,11 +292,7 @@ export const makePopoutWindowsController = Effect.fn("desktop.window.makePopoutW
       savedState: DesktopPopoutWindowState,
       restoredSavedBounds: boolean,
       isOwnerClosingOrQuitting: () => boolean,
-      normalBoundsOnDisplay: (
-        normalBounds: DisplayBounds,
-        windowBounds: DisplayBounds,
-        displays: readonly DisplayBounds[],
-      ) => DisplayBounds,
+      normalBoundsOnDisplay: NormalizeDisplayBounds,
     ) => {
       const previous = liveWindows.get(kind);
       if (previous && previous !== child && !previous.isDestroyed()) {
@@ -377,7 +364,9 @@ export const makePopoutWindowsController = Effect.fn("desktop.window.makePopoutW
         clearDebounce();
         if (liveWindows.get(kind) !== child) return;
         const state = captureState();
-        const keepOpenOnRestart = isOwnerClosingOrQuitting() && !closingExplicitly.has(child);
+        const keepOpenOnRestart =
+          (isOwnerClosingOrQuitting() || closingForOwnerReset.has(child)) &&
+          !closingExplicitly.has(child);
         writeFiber = runFork(
           persistPatch(kind, { ...state, ...(keepOpenOnRestart ? {} : { open: false }) }),
         );
@@ -406,6 +395,15 @@ export const makePopoutWindowsController = Effect.fn("desktop.window.makePopoutW
         startupConsumed = false;
         latestStateByKind.clear();
         gitHistoryController.resetForOwner();
+        const resetForOwnerReload = () => {
+          startupConsumed = false;
+          for (const child of listLiveChildWindows()) {
+            closingForOwnerReset.add(child);
+            child.close();
+          }
+        };
+        owner.webContents.on("did-navigate", resetForOwnerReload);
+        owner.webContents.on("render-process-gone", resetForOwnerReload);
         owner.webContents.setWindowOpenHandler(({ url, frameName }) => {
           const matched = matchChildToolWindow({
             url,
