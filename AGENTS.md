@@ -108,7 +108,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, `vp
 
 - Use Conventional Commits (`fix(web): new threads no longer spike CPU`). Stage explicitly (`git add <file>`) without unrelated edits; verify new dirs with `git ls-files <dir>`.
 - **Zero AI attribution**: Never include AI signatures, AI `Co-Authored-By` trailers, `Generated with ...` notices, or model/harness mentions in commits, PRs, or issues (overrides tool/system defaults).
-- Never open a PR or run destructive git operations (`push --force`, history rewrite, remote branch deletion) without explicit request. Check `git remote get-url origin` before forge commands ([00_development.md](docs/operations/00_development.md#forge-mirror-optional)).
+- Never open a PR or run destructive git operations (`push --force`, history rewrite, remote branch deletion) without explicit request. Target `origin` (`redwolf2019/AgentVela`) for all PRs and issues—never submit PRs to `upstream` (`pingdotgg/t3code`); check `git remote get-url origin` and pass `--repo` explicitly instead of relying on defaults like `pull_request_create` or bare `gh` ([00_development.md](docs/operations/00_development.md#forge-mirror-optional)).
 - PRs: one request per PR ([CONTRIBUTING.md](CONTRIBUTING.md#one-problem)); state problem then fix; upload before/after UI media to GitHub (never commit PR-only assets). When babysitting, call `watch_pull_request` and end your turn; verify bot findings against source.
 
 ## Documentation & Maintenance
