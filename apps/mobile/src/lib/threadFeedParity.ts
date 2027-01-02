@@ -1,6 +1,8 @@
 import { isLiveSubagentTurnItem } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   RunId,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2RunAttempt,
   type OrchestrationV2TurnItem,
   type RunAttemptId,
   type RuntimeRequestId,
@@ -8,12 +10,72 @@ import {
 import { msg } from "gt-react-native";
 
 import type { MessageResolver } from "../i18n/messages";
-import type { ThreadFeedActivity, ThreadFeedEntry } from "./threadActivity";
 
-type FeedActivityGroup = Extract<ThreadFeedEntry, { readonly type: "activity-group" }>;
+interface ParityActivity {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly runId: RunId | null;
+  readonly attemptId?: RunAttemptId | null | undefined;
+  readonly attemptStatus?: OrchestrationV2RunAttempt["status"] | null | undefined;
+  readonly toolLike: boolean;
+  readonly projectedItem: OrchestrationV2ProjectedTurnItem;
+}
+
+interface ParityMessage {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly runId: RunId | null;
+  readonly attemptId?: RunAttemptId | null | undefined;
+  readonly attemptStatus?: OrchestrationV2RunAttempt["status"] | null | undefined;
+  readonly streaming?: boolean | undefined;
+  readonly updatedAt: string;
+}
+
+interface ParityActivityGroup {
+  readonly type: "activity-group";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly runId: RunId | null;
+  readonly activities: ReadonlyArray<ParityActivity>;
+  readonly resourceSummary?: boolean | undefined;
+}
+
+type ParitySourceEntry =
+  | {
+      readonly type: "message";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly message: ParityMessage;
+      readonly assistantMetaBelow?: boolean | undefined;
+    }
+  | ParityActivityGroup
+  | { readonly type: "html-render"; readonly id: string; readonly createdAt: string }
+  | { readonly type: "mcp-app"; readonly id: string; readonly createdAt: string }
+  | { readonly type: "sent-message"; readonly id: string; readonly createdAt: string };
+
+type ParityFeedEntry =
+  | ParitySourceEntry
+  | {
+      readonly type: "work-toggle";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+    }
+  | {
+      readonly type: "assistant-meta";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+      readonly message: ParityMessage;
+    }
+  | {
+      readonly type: "run-fold" | "thinking" | "viewed-images";
+      readonly id: string;
+      readonly createdAt: string;
+    };
 
 export function isPendingApprovalActivity(
-  activity: ThreadFeedActivity,
+  activity: Pick<ParityActivity, "projectedItem">,
   pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>,
 ): boolean {
   const item = activity.projectedItem.item;
@@ -24,16 +86,16 @@ export function isPendingApprovalActivity(
   );
 }
 
-export function splitPendingApprovalActivityGroup(
-  entry: FeedActivityGroup,
+export function splitPendingApprovalActivityGroup<TGroup extends ParityActivityGroup>(
+  entry: TGroup,
   pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>,
-): ReadonlyArray<FeedActivityGroup> {
+): ReadonlyArray<TGroup> {
   if (!pendingApprovalRequestIds || pendingApprovalRequestIds.size === 0) return [entry];
   if (!entry.activities.some((a) => isPendingApprovalActivity(a, pendingApprovalRequestIds))) {
     return [entry];
   }
-  const segments: FeedActivityGroup[] = [];
-  let buffer: ThreadFeedActivity[] = [];
+  const segments: TGroup[] = [];
+  let buffer: Array<TGroup["activities"][number]> = [];
   const flushBuffer = () => {
     if (buffer.length === 0) return;
     segments.push({
@@ -66,12 +128,6 @@ export function splitPendingApprovalActivityGroup(
   flushBuffer();
   return segments;
 }
-type SourceFeedEntry = Exclude<
-  ThreadFeedEntry,
-  {
-    readonly type: "run-fold" | "work-toggle" | "thinking" | "viewed-images" | "assistant-meta";
-  }
->;
 
 const PERSISTENT_RESOURCE_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
   "fork",
@@ -80,18 +136,18 @@ const PERSISTENT_RESOURCE_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>(
   "link_request",
 ]);
 
-export function isForkActivityGroup(entry: FeedActivityGroup): boolean {
+export function isForkActivityGroup(entry: ParityActivityGroup): boolean {
   return entry.activities.length === 1 && entry.activities[0]?.projectedItem.item.type === "fork";
 }
 
-export function isThreadCreatedActivityGroup(entry: FeedActivityGroup): boolean {
+export function isThreadCreatedActivityGroup(entry: ParityActivityGroup): boolean {
   return (
     entry.activities.length === 1 &&
     entry.activities[0]?.projectedItem.item.type === "thread_created"
   );
 }
 
-export function isRunInterruptActivityGroup(entry: FeedActivityGroup): boolean {
+export function isRunInterruptActivityGroup(entry: ParityActivityGroup): boolean {
   return (
     entry.activities.length === 1 &&
     entry.activities[0]?.projectedItem.item.type === "run_interrupt_result"
@@ -109,7 +165,7 @@ export interface MobileSupersededAttemptFold {
 }
 
 function entrySupersededAttempt(
-  entry: SourceFeedEntry,
+  entry: ParitySourceEntry,
 ): { readonly id: RunAttemptId; readonly runId: RunId } | null {
   if (entry.type === "message") {
     if (
@@ -131,7 +187,7 @@ function entrySupersededAttempt(
   return null;
 }
 
-function entryStaysOutOfSupersededFold(entry: SourceFeedEntry): boolean {
+function entryStaysOutOfSupersededFold(entry: ParitySourceEntry): boolean {
   if (entry.type === "message") return entry.message.role === "user";
   if (entry.type === "html-render" || entry.type === "mcp-app" || entry.type === "sent-message") {
     return true;
@@ -148,7 +204,7 @@ function entryStaysOutOfSupersededFold(entry: SourceFeedEntry): boolean {
 }
 
 export function deriveMobileSupersededAttemptFolds(
-  sourceFeed: ReadonlyArray<SourceFeedEntry>,
+  sourceFeed: ReadonlyArray<ParitySourceEntry>,
   failedRunIds: ReadonlySet<RunId>,
   retainedAnswerIds: ReadonlySet<string>,
   resolve: MessageResolver,
@@ -159,7 +215,7 @@ export function deriveMobileSupersededAttemptFolds(
     const attempt = entrySupersededAttempt(entry);
     if (attempt !== null) retainedAttemptIds.add(attempt.id);
   }
-  const byAttempt = new Map<RunAttemptId, { runId: RunId; entries: SourceFeedEntry[] }>();
+  const byAttempt = new Map<RunAttemptId, { runId: RunId; entries: ParitySourceEntry[] }>();
   for (const entry of sourceFeed) {
     const attempt = entrySupersededAttempt(entry);
     if (
@@ -200,13 +256,13 @@ export function deriveMobileSupersededAttemptFolds(
   return folds;
 }
 
-export function attachMobileCreatedThreadSummaries(
-  rows: ReadonlyArray<ThreadFeedEntry>,
-  sourceFeed: ReadonlyArray<SourceFeedEntry>,
+export function attachMobileCreatedThreadSummaries<TEntry extends ParityFeedEntry>(
+  rows: ReadonlyArray<TEntry>,
+  sourceFeed: ReadonlyArray<ParitySourceEntry>,
   collapsedEntryIds: ReadonlySet<string>,
   terminalAnswerIds: ReadonlySet<string>,
-): ThreadFeedEntry[] {
-  const createdByRun = new Map<RunId, FeedActivityGroup[]>();
+): TEntry[] {
+  const createdByRun = new Map<RunId, ParityActivityGroup[]>();
   for (const entry of sourceFeed) {
     if (entry.type !== "activity-group" || !isThreadCreatedActivityGroup(entry) || !entry.runId) {
       continue;
@@ -230,7 +286,7 @@ export function attachMobileCreatedThreadSummaries(
   }
   if (terminalIndexes.size === 0) return [...rows];
 
-  return rows.flatMap((row, index): ThreadFeedEntry[] => {
+  return rows.flatMap((row, index): TEntry[] => {
     if (row.type === "activity-group" && isThreadCreatedActivityGroup(row) && row.runId !== null) {
       const terminalIndex = terminalIndexes.get(row.runId);
       if (terminalIndex !== undefined && (collapsedEntryIds.has(row.id) || index > terminalIndex)) {
@@ -245,40 +301,40 @@ export function attachMobileCreatedThreadSummaries(
     ) {
       return [
         row,
-        ...(createdByRun.get(row.message.runId) ?? []).map((entry): FeedActivityGroup => ({
-          ...entry,
-          id: `summary:${entry.id}`,
-          resourceSummary: true,
-        })),
+        ...(createdByRun.get(row.message.runId) ?? []).map(
+          (entry) =>
+            ({
+              ...entry,
+              id: `summary:${entry.id}`,
+              resourceSummary: true,
+            }) as TEntry,
+        ),
       ];
     }
     return [row];
   });
 }
 
-function rowCountsAsTrailingAssistantWork(row: ThreadFeedEntry, runId: RunId): boolean {
+function rowCountsAsTrailingAssistantWork(row: ParityFeedEntry, runId: RunId): boolean {
   if (row.type === "work-toggle") return row.runId === runId;
   if (row.type !== "activity-group" || row.runId !== runId) return false;
   if (row.resourceSummary || isRunInterruptActivityGroup(row)) return true;
   return row.activities.some(
-    (activity: ThreadFeedActivity) =>
+    (activity) =>
       activity.toolLike ||
       (activity.projectedItem.item.type === "error" &&
         activity.projectedItem.item.status === "failed"),
   );
 }
 
-export function attachMobileTrailingAssistantMeta(
-  rows: ReadonlyArray<ThreadFeedEntry>,
+export function attachMobileTrailingAssistantMeta<TEntry extends ParityFeedEntry>(
+  rows: ReadonlyArray<TEntry>,
   terminalAnswerIds: ReadonlySet<string>,
   activeRunId: RunId | null,
   runlessWorkActive: boolean,
-): ThreadFeedEntry[] {
+): TEntry[] {
   const movedMessageIds = new Set<string>();
-  const metaAfterIndex = new Map<
-    number,
-    Extract<ThreadFeedEntry, { readonly type: "assistant-meta" }>
-  >();
+  const metaAfterIndex = new Map<number, TEntry>();
 
   for (const [messageIndex, row] of rows.entries()) {
     if (
@@ -317,12 +373,12 @@ export function attachMobileTrailingAssistantMeta(
       createdAt: rows[lastTrailingIndex]?.createdAt ?? row.message.updatedAt,
       runId,
       message: row.message,
-    });
+    } as TEntry);
   }
 
   if (metaAfterIndex.size === 0) return [...rows];
 
-  const output: ThreadFeedEntry[] = [];
+  const output: TEntry[] = [];
   for (const [index, row] of rows.entries()) {
     if (row.type === "message" && movedMessageIds.has(row.id)) {
       output.push({ ...row, assistantMetaBelow: true });

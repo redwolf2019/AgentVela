@@ -136,7 +136,7 @@ import {
   ThreadReadWorkLabel,
   ThreadReferenceLink,
   useThreadReadTarget,
-} from "./ThreadLifecycleRows";
+} from "./ThreadWorkLinks";
 import {
   hasStructuredWorkItemInspector,
   InlineThoughtText,
