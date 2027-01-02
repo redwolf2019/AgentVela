@@ -4,6 +4,7 @@ import { it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
@@ -70,27 +71,29 @@ const layerSpawner = (input: { readonly status: CommandResult; readonly prefs: C
 const layerNet = (input: {
   readonly ipv4: boolean;
   readonly ipv6: boolean;
+  readonly port?: number;
   readonly tailnet?: boolean;
   readonly lan?: boolean;
-  readonly dial?: (host: string) => Effect.Effect<boolean>;
+  readonly dial?: (host: string, port: number) => Effect.Effect<boolean>;
 }) =>
   Layer.succeed(NetService.NetService, {
     canListenOnHost: () => Effect.succeed(true),
     probeListenOnHost: () => Effect.succeed(true),
     isPortAvailableOnLoopback: () => Effect.succeed(true),
-    hasListenerOnHost: (_port, host) =>
+    hasListenerOnHost: (port, host) =>
       input.dial !== undefined
-        ? input.dial(host)
+        ? input.dial(host, port)
         : host === LINK_LOCAL_ADDRESS
           ? Effect.die(new Error("Dialed a link-local address without its zone"))
           : host === VPN_TUNNEL_ADDRESS
             ? Effect.die(new Error("Dialed SSH on a VPN tunnel address"))
             : Effect.succeed(
-                (host === "127.0.0.1" && input.ipv4) ||
-                  (host === "::1" && input.ipv6) ||
-                  ((host === LAN_ADDRESS || host === "bb-1.local") && input.lan === true) ||
-                  ((host === "100.64.1.2" || host === "bb-1.tail1234.ts.net") &&
-                    input.tailnet === true),
+                port === (input.port ?? 22) &&
+                  ((host === "127.0.0.1" && input.ipv4) ||
+                    (host === "::1" && input.ipv6) ||
+                    ((host === LAN_ADDRESS || host === "bb-1.local") && input.lan === true) ||
+                    ((host === "100.64.1.2" || host === "bb-1.tail1234.ts.net") &&
+                      input.tailnet === true)),
               ),
     reserveLoopbackPort: () => Effect.succeed(40_000),
     findAvailablePort: (preferred) => Effect.succeed(preferred),
@@ -104,12 +107,30 @@ const resolveTargets = (input: {
   readonly tunnelAddresses?: ReadonlyArray<string>;
   readonly extraAddresses?: ReadonlyArray<string>;
   readonly platform?: NodeJS.Platform;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly sshdFiles?: Readonly<Record<string, string>>;
 }) => {
+  const fsLayer =
+    input.sshdFiles === undefined
+      ? Layer.empty
+      : FileSystem.layerNoop({
+          readDirectory: (dir) =>
+            Effect.succeed(
+              Object.keys(input.sshdFiles ?? {})
+                .filter((file) => file.startsWith(`${dir}/`))
+                .map((file) => file.slice(dir.length + 1)),
+            ),
+          readFileString: (file) =>
+            file in (input.sshdFiles ?? {})
+              ? Effect.succeed(input.sshdFiles![file]!)
+              : Effect.fail(new Error(`ENOENT: ${file}`) as never),
+        });
   const resolve = Effect.flatMap(RemoteOpenTargets.RemoteOpenTargets, (service) =>
     service.resolveTargets(),
   ).pipe(
     Effect.provideService(HostProcess.Platform, input.platform ?? "linux"),
     Effect.provideService(HostProcess.Hostname, input.hostname),
+    Effect.provideService(HostProcess.Environment, input.env ?? {}),
     Effect.provideService(
       HostProcess.Addresses,
       Effect.succeed(
@@ -129,7 +150,7 @@ const resolveTargets = (input: {
     ),
     Effect.provide(
       RemoteOpenTargets.layer.pipe(
-        Layer.provide(Layer.mergeAll(layerNet(input.sshd), ProcessRunner.layer)),
+        Layer.provide(Layer.mergeAll(layerNet(input.sshd), ProcessRunner.layer, fsLayer)),
         Layer.provide(layerSpawner(input.tailscale)),
       ),
     ),
@@ -313,5 +334,54 @@ describe("RemoteOpenTargets", () => {
         expect(peakInFlight).toBeLessThanOrEqual(4);
         expect(dials).toBeLessThanOrEqual(4);
       }),
+  );
+
+  it("parses sshd_config ports before Match blocks", () => {
+    expect(
+      RemoteOpenTargets.parseSshdConfigPorts(`
+        # Port 9999
+        Port 2222 # primary
+        Port=2200
+        Port = 2201
+        Port "2202"
+        Port 2222
+        Port 70000
+        Match User deploy
+          Port 3333
+      `),
+    ).toEqual([2222, 2200, 2201, 2202]);
+  });
+
+  it.effect("advertises a non-default SSH port discovered from sshd_config", () =>
+    Effect.gen(function* () {
+      const targets = yield* resolveTargets({
+        sshd: { ipv4: false, ipv6: false, port: 2222, tailnet: true, lan: true },
+        tailscale: TAILSCALE_UP,
+        hostname: "bb-1",
+        username: "t3-user",
+        sshdFiles: {
+          "/etc/ssh/sshd_config.d/10-custom.conf": "Port 2222\n",
+        },
+      });
+      expect(targets).toEqual([
+        { kind: "tailscale", host: "bb-1.tail1234.ts.net", username: "t3-user", port: 2222 },
+        { kind: "mdns", host: "bb-1.local", username: "t3-user", port: 2222 },
+      ]);
+    }),
+  );
+
+  it.effect("advertises a non-default SSH port configured via T3CODE_SSH_PORT", () =>
+    Effect.gen(function* () {
+      const targets = yield* resolveTargets({
+        sshd: { ipv4: false, ipv6: false, port: 22022, lan: true },
+        tailscale: TAILSCALE_DOWN,
+        hostname: "bb-1",
+        username: "t3-user",
+        env: { T3CODE_SSH_PORT: "22022" },
+      });
+      expect(targets).toEqual([
+        { kind: "mdns", host: "bb-1.local", username: "t3-user", port: 22022 },
+      ]);
+    }),
   );
 });

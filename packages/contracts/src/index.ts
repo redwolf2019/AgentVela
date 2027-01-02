@@ -61,6 +61,7 @@ export * from "./threadTags.ts";
 export * from "./threadTitle.ts";
 export * from "./t3ProjectFile.ts";
 export * from "./editor.ts";
+export * from "./remoteEditor.ts";
 export * from "./project.ts";
 export * from "./projectDirectory.ts";
 export * from "./workspaceUpload.ts";

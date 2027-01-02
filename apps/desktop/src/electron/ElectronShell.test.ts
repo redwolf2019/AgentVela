@@ -160,23 +160,59 @@ describe("ElectronShell", () => {
     }).pipe(Effect.provide(ElectronShell.layer)),
   );
 
-  it.effect("does not open remote editor URLs with userinfo", () =>
+  it.effect("opens Zed SSH deep links across channels, custom ports, and IPv6 hosts", () =>
     Effect.gen(function* () {
       openExternalMock.mockResolvedValue(undefined);
 
+      const urls = [
+        "zed://ssh/example.com:2222/home/user/project/file.ts:10:4",
+        "zed://ssh/user@example.com:2222/home/user/project",
+        "zed://ssh/[2001:db8::1]/home/user/project",
+        "zed://ssh/[::ffff:192.0.2.1]:2222/home/user/project",
+        "zed://ssh/user@[2001:db8::1]:2222/home/user/project",
+        "zed-preview://ssh/example.com:2222/home/user/project",
+        "zed-nightly://ssh/user@example.com/home/user/project",
+      ];
       const electronShell = yield* ElectronShell.ElectronShell;
-      const results = yield* Effect.all([
-        electronShell.openExternal(
-          "vscode://user@vscode-remote/ssh-remote+example.com/home/user/project",
-        ),
-        electronShell.openExternal(
-          "vscode://:secret@vscode-remote/ssh-remote+example.com/home/user/project",
-        ),
-        electronShell.openExternal("zed://ssh/user:secret@example.com/home/user/project"),
-        electronShell.openExternal("jetbrains://user@gateway/ssh/environment?h=example.com"),
-      ]);
+      const results = yield* Effect.forEach(urls, (url) => electronShell.openExternal(url));
 
-      assert.deepEqual(results, [false, false, false, false]);
+      assert.deepEqual(results, Array(urls.length).fill(true));
+      assert.deepEqual(
+        openExternalMock.mock.calls,
+        urls.map((url) => [url]),
+      );
+    }).pipe(Effect.provide(ElectronShell.layer)),
+  );
+
+  it.effect("does not open remote editor URLs with userinfo or malformed Zed SSH authorities", () =>
+    Effect.gen(function* () {
+      openExternalMock.mockResolvedValue(undefined);
+
+      const urls = [
+        "vscode://user@vscode-remote/ssh-remote+example.com/home/user/project",
+        "vscode://:secret@vscode-remote/ssh-remote+example.com/home/user/project",
+        "zed://ssh/user:secret@example.com/home/user/project",
+        "zed://ssh/user%3Asecret@example.com/home/user/project",
+        "zed://ssh/-oProxyCommand=id/home/user/project",
+        "zed://ssh/-oProxyCommand%3Did@example.com/home/user/project",
+        "zed://ssh/user%20-oProxyCommand%3Did@example.com/home/user/project",
+        "zed://ssh/example.com%0a/home/user/project",
+        "zed://ssh/user%40example.com/home/user/project",
+        "zed://ssh/example.com:0/home/user/project",
+        "zed://ssh/example.com:70000/home/user/project",
+        "zed://ssh/example.com:abc/home/user/project",
+        "zed://ssh/[not-ipv6]/home/user/project",
+        "zed://ssh/[:::]/home/user/project",
+        "zed://ssh/example.com/home/user/project?q=1",
+        "zed://ssh/example.com/home/user/project#frag",
+        "zed-preview://extension/attacker",
+        "jetbrains://user@gateway/ssh/environment?h=example.com",
+        "jetbrains://gateway/ssh/environment?h=-oProxyCommand%3Did&launchIde=true",
+      ];
+      const electronShell = yield* ElectronShell.ElectronShell;
+      const results = yield* Effect.forEach(urls, (url) => electronShell.openExternal(url));
+
+      assert.deepEqual(results, Array(urls.length).fill(false));
       assert.equal(openExternalMock.mock.calls.length, 0);
     }).pipe(Effect.provide(ElectronShell.layer)),
   );

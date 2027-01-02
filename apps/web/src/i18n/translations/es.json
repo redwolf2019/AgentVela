@@ -13904,5 +13904,6 @@
   "b46d46ff3ddd3b42": "Uploads into workspace root.",
   "dbc89be871663f92": "Use",
   "0fb7d77d920191f9": "Upload",
-  "14d56561c34591b5": "Upload to folder…"
+  "14d56561c34591b5": "Upload to folder…",
+  "6b88c6b4cd32fd44": "Comprueba que {editor} esté instalado localmente y que el acceso SSH a {host} funcione con tu clave SSH."
 }

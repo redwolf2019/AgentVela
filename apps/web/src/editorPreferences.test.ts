@@ -7,27 +7,50 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { assert, beforeEach, expect, it, vi } from "vite-plus/test";
 
+import type { EditorId } from "@t3tools/contracts";
+import type { RemoteOpenResolution } from "./remoteOpen";
+
 const state = vi.hoisted(() => ({
   allowed: new Set<string>(),
   run: vi.fn(),
   getPreference: vi.fn(),
   setPreference: vi.fn(),
+  remoteResolution: {
+    state: { mode: "local-exec" },
+    isResolved: false,
+  } as RemoteOpenResolution,
+  remoteEditors: ["zed", "vscode"] as readonly EditorId[],
+  openRemote: vi.fn(async () => true),
 }));
 
-vi.mock("react", () => ({ useCallback: (callback: unknown) => callback }));
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  useCallback: (callback: unknown) => callback,
+}));
 vi.mock("./state/shell", () => ({ shellEnvironment: { openInEditor: "openInEditor" } }));
 vi.mock("./state/use-atom-command", () => ({ useAtomCommand: () => state.run }));
-vi.mock("./state/session", () => ({
-  readEnvironmentScope: (environmentId: string, scope: string) =>
-    scope === AuthOrchestrationOperateScope && state.allowed.has(environmentId),
+vi.mock(import("./state/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  readEnvironmentScope: ((environmentId: string, scope: string) =>
+    scope === AuthOrchestrationOperateScope && state.allowed.has(environmentId)) as never,
 }));
 vi.mock("./hooks/useLocalStorage", () => ({
   getLocalStorageItem: state.getPreference,
   setLocalStorageItem: state.setPreference,
   useLocalStorage: vi.fn(),
 }));
+vi.mock(import("./remoteOpen"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  readRemoteOpenResolution: () => state.remoteResolution,
+  readRemoteCapableEditors: () => state.remoteEditors,
+  openRemoteEditor: state.openRemote,
+}));
 
-import { useOpenInPreferredEditor } from "./editorPreferences";
+import {
+  PreferredEditorUnavailableError,
+  RemoteEditorOpenFailedError,
+  useOpenInPreferredEditor,
+} from "./editorPreferences";
 
 const primary = EnvironmentId.make("primary");
 const secondary = EnvironmentId.make("secondary");
@@ -37,6 +60,9 @@ beforeEach(() => {
   state.run.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.getPreference.mockReset().mockReturnValue(null);
   state.setPreference.mockReset();
+  state.remoteResolution = { state: { mode: "local-exec" }, isResolved: false };
+  state.remoteEditors = ["zed", "vscode"];
+  state.openRemote.mockReset().mockResolvedValue(true);
 });
 
 it("does not use another environment's grant or change preferences when denied", async () => {
@@ -117,5 +143,88 @@ it("keeps a numeric colon suffix in an exact plain path", async () => {
   expect(state.run).toHaveBeenCalledExactlyOnceWith({
     environmentId: secondary,
     input: { cwd: "/work/report.txt:12", position: {}, editor: "vscode" },
+  });
+});
+
+it("opens remote environments locally via openRemoteEditor with port, position, and projectRoot", async () => {
+  state.remoteResolution = {
+    state: {
+      mode: "remote-links",
+      host: { kind: "ssh-alias", host: "sol", username: "me", port: 2222 },
+    },
+    isResolved: true,
+  };
+  state.getPreference.mockReturnValue("zed");
+  const open = useOpenInPreferredEditor(secondary, [], "/work/project");
+  const result = await open("/work/project/src/app.ts:42:7");
+  expect(result).toMatchObject({ _tag: "Success", value: "zed" });
+  expect(state.run).not.toHaveBeenCalled();
+  expect(state.openRemote).toHaveBeenCalledExactlyOnceWith({
+    editor: "zed",
+    host: "sol",
+    username: "me",
+    port: 2222,
+    absolutePath: "/work/project/src/app.ts",
+    isFile: true,
+    line: 42,
+    column: 7,
+    projectRoot: "/work/project",
+  });
+});
+
+it("surfaces RemoteEditorOpenFailedError when opening a remote editor fails", async () => {
+  state.remoteResolution = {
+    state: {
+      mode: "remote-links",
+      host: { kind: "ssh-alias", host: "sol", port: 2222 },
+    },
+    isResolved: true,
+  };
+  state.getPreference.mockReturnValue("zed");
+  state.openRemote.mockResolvedValueOnce(false);
+  const open = useOpenInPreferredEditor(secondary, [], "/work/project");
+  const result = await open("/work/project/report.txt:12", { exactPath: true });
+  assert(result._tag === "Failure");
+  const error = Cause.squash(result.cause);
+  expect(error).toBeInstanceOf(RemoteEditorOpenFailedError);
+  expect(error).toMatchObject({ editor: "zed", host: "sol:2222" });
+  expect((error as Error).message).toContain("sol:2222");
+  expect((error as Error).message).not.toContain("[sol:2222]");
+  expect(state.openRemote).toHaveBeenCalledExactlyOnceWith({
+    editor: "zed",
+    host: "sol",
+    port: 2222,
+    absolutePath: "/work/project/report.txt:12",
+    isFile: true,
+    projectRoot: "/work/project",
+  });
+});
+
+it("fails with PreferredEditorUnavailableError when remote environment has no SSH route", async () => {
+  state.remoteResolution = { state: { mode: "remote-unavailable" }, isResolved: true };
+  const open = useOpenInPreferredEditor(secondary, ["zed"]);
+  const result = await open("/work/project/src/app.ts");
+  assert(result._tag === "Failure");
+  expect(Cause.squash(result.cause)).toBeInstanceOf(PreferredEditorUnavailableError);
+  expect(state.run).not.toHaveBeenCalled();
+  expect(state.openRemote).not.toHaveBeenCalled();
+});
+
+it("forwards isFile: false and per-call projectRoot overrides in remote-links mode", async () => {
+  state.remoteResolution = {
+    state: { mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } },
+    isResolved: true,
+  };
+  state.getPreference.mockReturnValue("zed");
+  const open = useOpenInPreferredEditor(secondary, [], "/work/default-root");
+  await expect(
+    open("/work/other-repo/src", { isFile: false, projectRoot: "/work/other-repo" }),
+  ).resolves.toMatchObject({ _tag: "Success", value: "zed" });
+  expect(state.openRemote).toHaveBeenCalledExactlyOnceWith({
+    editor: "zed",
+    host: "sol",
+    absolutePath: "/work/other-repo/src",
+    isFile: false,
+    projectRoot: "/work/other-repo",
   });
 });

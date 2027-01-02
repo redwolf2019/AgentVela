@@ -1,5 +1,5 @@
 import {
-  buildRemoteOpenUrl,
+  AuthOrchestrationOperateScope,
   type EditorId,
   type EnvironmentId,
   type ResolvedKeybindingsConfig,
@@ -13,10 +13,19 @@ import { isOpenFavoriteEditorShortcut } from "../../keybindings";
 import { m } from "../../i18n/messages";
 import { announce } from "../../lib/announce";
 import { useOwnerWindow } from "../../lib/ownerWindow";
-import { openRemoteEditorUrl, useRemoteCapableEditors, useRemoteOpenState } from "../../remoteOpen";
+import {
+  openRemoteEditor,
+  remoteEditorOpenFailureToast,
+  useRemoteCapableEditors,
+  useRemoteOpenHint,
+  useRemoteOpenState,
+  type RemoteOpenHost,
+} from "../../remoteOpen";
 import { registerCommands } from "../../shortcuts/dispatcher";
+import { readEnvironmentScope } from "../../state/session";
 import { shellEnvironment } from "../../state/shell";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { toastManager } from "../ui/toast";
 
 /** Marks an OpenInPicker's primary button as the target of `editor.openFavorite`. */
 export const OPEN_FAVORITE_EDITOR_ATTRIBUTE = "data-open-favorite-editor";
@@ -52,23 +61,58 @@ export function registerOpenFavoriteEditorCommand(): () => void {
   );
 }
 
+function triggerRemoteFavoriteEditorOpen(input: {
+  readonly editor: EditorId;
+  readonly host: RemoteOpenHost;
+  readonly openInCwd: string;
+  readonly openInCwdIsFile: boolean;
+  readonly openInProjectRoot: string | undefined;
+  readonly label: string;
+  readonly markRemoteHintSeen: () => void;
+}) {
+  void openRemoteEditor({
+    editor: input.editor,
+    host: input.host.host,
+    ...(input.host.username === undefined ? {} : { username: input.host.username }),
+    ...(input.host.port === undefined ? {} : { port: input.host.port }),
+    absolutePath: input.openInCwd,
+    isFile: input.openInCwdIsFile,
+    ...(input.openInProjectRoot ? { projectRoot: input.openInProjectRoot } : {}),
+  }).then((opened) => {
+    if (opened) {
+      input.markRemoteHintSeen();
+      announce(m(msg("Opened in {editor}", { editor: input.label })));
+      return;
+    }
+    toastManager.add({
+      type: "error",
+      ...remoteEditorOpenFailureToast({ editor: input.editor, host: input.host, resolve: m }),
+    });
+  });
+}
+
 export function useOpenFavoriteEditorShortcut({
   enabled,
   environmentId,
   keybindings,
   availableEditors,
   openInCwd,
+  openInCwdIsFile = false,
+  openInProjectRoot,
 }: {
   enabled: boolean;
   environmentId: EnvironmentId;
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   openInCwd: string | null;
+  openInCwdIsFile?: boolean;
+  openInProjectRoot?: string | undefined;
 }) {
   const ownerWindow = useOwnerWindow();
   const openInEditorMutation = useAtomCommand(shellEnvironment.openInEditor, "open in editor");
   const remote = useRemoteOpenState(environmentId);
   const remoteCapableEditors = useRemoteCapableEditors();
+  const [, markRemoteHintSeen] = useRemoteOpenHint();
   // Matches the picker: remote editors run on the viewing machine.
   const [preferredEditor] = usePreferredEditor(
     remote.mode === "local-exec" ? availableEditors : remoteCapableEditors,
@@ -81,32 +125,36 @@ export function useOpenFavoriteEditorShortcut({
       if (
         event.repeat ||
         event.defaultPrevented ||
-        !isOpenFavoriteEditorShortcut(event, keybindings)
-      )
+        !isOpenFavoriteEditorShortcut(event, keybindings) ||
+        !openInCwd ||
+        !preferredEditor
+      ) {
         return;
-      if (!openInCwd || !preferredEditor) return;
+      }
+      if (
+        remote.mode === "local-exec" &&
+        !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+      ) {
+        return;
+      }
 
       event.preventDefault();
       const label = editorLabelForPlatform(preferredEditor, navigator.platform);
       if (remote.mode === "remote-links") {
-        const url = buildRemoteOpenUrl({
+        triggerRemoteFavoriteEditorOpen({
           editor: preferredEditor,
-          ...remote.host,
-          absolutePath: openInCwd,
-        });
-        if (url === undefined) return;
-        void openRemoteEditorUrl(url).then((opened) => {
-          if (opened) announce(m(msg("Opened in {editor}", { editor: label })));
+          host: remote.host,
+          openInCwd,
+          openInCwdIsFile,
+          openInProjectRoot,
+          label,
+          markRemoteHintSeen,
         });
         return;
       }
       void openInEditorMutation({
         environmentId,
-        input: {
-          cwd: openInCwd,
-          editor: preferredEditor,
-          position: {},
-        },
+        input: { cwd: openInCwd, editor: preferredEditor, position: {} },
       }).then((result) => {
         if (result._tag === "Success") announce(m(msg("Opened in {editor}", { editor: label })));
       });
@@ -117,8 +165,11 @@ export function useOpenFavoriteEditorShortcut({
     enabled,
     environmentId,
     keybindings,
+    markRemoteHintSeen,
     openInCwd,
+    openInCwdIsFile,
     openInEditorMutation,
+    openInProjectRoot,
     ownerWindow,
     preferredEditor,
     remote,

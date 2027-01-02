@@ -1,11 +1,11 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EditorId, EnvironmentId } from "@t3tools/contracts";
 import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
 import { msg } from "gt-react";
 
 import { m } from "../../i18n/messages";
 
 import type { MarkdownFileLinkMeta } from "../../markdown-links";
-import type { RemoteOpenMode } from "../../remoteOpen";
+import { canOpenEditorInRemoteMode, type RemoteOpenMode } from "../../remoteOpen";
 
 export function canUseMarkdownFileShellActions(
   environmentId: EnvironmentId | null,
@@ -13,6 +13,17 @@ export function canUseMarkdownFileShellActions(
   isRemoteOpenResolved: boolean,
 ): boolean {
   return environmentId !== null && isRemoteOpenResolved && remoteOpenMode === "local-exec";
+}
+
+export function canOpenMarkdownFileInEditor(input: {
+  readonly environmentId: EnvironmentId | null;
+  readonly remoteOpenMode: RemoteOpenMode;
+  readonly isRemoteOpenResolved: boolean;
+  readonly canOperateHost: boolean;
+  readonly remoteCapableEditors: ReadonlyArray<EditorId>;
+}): boolean {
+  if (input.environmentId === null || !input.isRemoteOpenResolved) return false;
+  return canOpenEditorInRemoteMode(input);
 }
 
 export function hasMarkdownFilePrimaryAction(input: {

@@ -1,6 +1,5 @@
 import {
   AuthOrchestrationOperateScope,
-  buildRemoteOpenUrl,
   EDITORS,
   type ContextMenuItem,
   type EditorId,
@@ -18,7 +17,8 @@ import { useFileCopy } from "./components/files/useFileCopy";
 import { useEditorMenuIcons } from "./editorMenuIcons";
 import { readLocalApi } from "./localApi";
 import {
-  openRemoteEditorUrl,
+  openRemoteEditor,
+  remoteEditorOpenFailureToast,
   useRemoteCapableEditors,
   useRemoteOpenResolution,
 } from "./remoteOpen";
@@ -174,17 +174,20 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
     if (action !== "open" && !reveal && !capabilities.editorIds.includes(editor)) return;
 
     if (remoteHost !== null) {
-      const url = buildRemoteOpenUrl({
+      const isFile = target.isDirectory !== true;
+      const opened = await openRemoteEditor({
         editor,
-        ...remoteHost,
+        host: remoteHost.host,
+        ...(remoteHost.username === undefined ? {} : { username: remoteHost.username }),
+        ...(remoteHost.port === undefined ? {} : { port: remoteHost.port }),
         absolutePath,
-        isFile: target.isDirectory !== true,
+        isFile,
+        ...(isFile && target.workspaceRoot ? { projectRoot: target.workspaceRoot } : {}),
       });
-      if (url !== undefined && (await openRemoteEditorUrl(url))) return;
+      if (opened) return;
       toastManager.add({
         type: "error",
-        title: editorFailureTitle(editor),
-        description: absolutePath,
+        ...remoteEditorOpenFailureToast({ editor, host: remoteHost, resolve }),
       });
       return;
     }

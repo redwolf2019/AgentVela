@@ -12,7 +12,8 @@ const state = vi.hoisted(() => ({
   remote: { mode: "local-exec" } as RemoteOpenState,
   clientEditors: ["vscode"] as readonly EditorId[],
   run: vi.fn(),
-  openUrl: vi.fn(),
+  openRemote: vi.fn(),
+  toastAdd: vi.fn(),
   setPreferred: vi.fn(),
   markHintSeen: vi.fn(),
   listeners: new Set<() => void>(),
@@ -68,12 +69,22 @@ vi.mock(import("../../editorPreferences"), async (importOriginal) => {
     },
   };
 });
+vi.mock(import("../ui/toast"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    toastManager: {
+      ...actual.toastManager,
+      add: state.toastAdd,
+    },
+  };
+});
 vi.mock(import("../../remoteOpen"), async (importOriginal) => ({
   ...(await importOriginal()),
   useRemoteOpenState: () => state.remote,
   useRemoteCapableEditors: () => state.clientEditors,
   useRemoteOpenHint: () => [false, state.markHintSeen] as const,
-  openRemoteEditorUrl: state.openUrl,
+  openRemoteEditor: state.openRemote,
 }));
 
 import { OpenInPicker } from "./OpenInPicker";
@@ -92,7 +103,8 @@ async function setup() {
   state.remote = { mode: "local-exec" };
   state.clientEditors = editors;
   state.run.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.openUrl.mockReset().mockResolvedValue(true);
+  state.openRemote.mockReset().mockResolvedValue(true);
+  state.toastAdd.mockReset();
   state.setPreferred.mockReset();
   state.markHintSeen.mockReset();
   state.listeners.clear();
@@ -110,7 +122,12 @@ async function setup() {
   async function renderPicker(
     availableEditors: readonly EditorId[] = editors,
     panel = false,
-    { openInCwd = "/work/project", fileManagerAction = "open" as FileManagerAction } = {},
+    {
+      openInCwd = "/work/project",
+      openInCwdIsFile = false,
+      openInProjectRoot = undefined as string | undefined,
+      fileManagerAction = "open" as FileManagerAction,
+    } = {},
   ) {
     await act(async () => {
       for (const listener of state.listeners) listener();
@@ -120,6 +137,8 @@ async function setup() {
           openFavoriteEditorShortcutLabel={null}
           availableEditors={availableEditors}
           openInCwd={openInCwd}
+          openInCwdIsFile={openInCwdIsFile}
+          openInProjectRoot={openInProjectRoot}
           fileManagerAction={fileManagerAction}
           displayMode={panel ? "panel" : "toolbar"}
           compact={!panel}
@@ -154,13 +173,23 @@ async function setup() {
     return event;
   }
 
-  function FavoriteEditorFallback({ openInCwd = "/work/project" }: { openInCwd?: string }) {
+  function FavoriteEditorFallback({
+    openInCwd = "/work/project",
+    openInCwdIsFile = false,
+    openInProjectRoot,
+  }: {
+    openInCwd?: string;
+    openInCwdIsFile?: boolean;
+    openInProjectRoot?: string;
+  }) {
     useOpenFavoriteEditorShortcut({
       enabled: true,
       environmentId: selected,
       keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
       availableEditors: editors,
       openInCwd,
+      openInCwdIsFile,
+      openInProjectRoot,
     });
     return null;
   }
@@ -230,17 +259,80 @@ describe("file manager", () => {
 });
 
 describe("remote editor links", () => {
-  it("opens the link from the fallback when the picker is not mounted", async () => {
+  it("opens the link from the fallback when the picker is not mounted and toasts on failure", async () => {
     await using fixture = await setup();
     const { screen, pressOpenFavorite, FavoriteEditorFallback } = fixture;
-    state.remote = { mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } };
+    state.remote = {
+      mode: "remote-links",
+      host: { kind: "ssh-alias", host: "sol", username: "me", port: 2222 },
+    };
+    state.clientEditors = ["zed"];
     // A successful open would announce on a real timer that fires in the next test.
-    state.openUrl.mockResolvedValueOnce(false);
-    await act(async () => screen.rerender(<FavoriteEditorFallback />));
+    state.openRemote.mockResolvedValueOnce(false);
+    await act(async () =>
+      screen.rerender(
+        <FavoriteEditorFallback
+          openInCwd="/work/project/src/index.ts"
+          openInCwdIsFile
+          openInProjectRoot="/work/project"
+        />,
+      ),
+    );
 
     expect((await pressOpenFavorite()).defaultPrevented).toBe(true);
-    expect(state.openUrl).toHaveBeenCalledWith(expect.stringContaining("ssh-remote+sol"));
+    expect(state.openRemote).toHaveBeenCalledExactlyOnceWith({
+      editor: "zed",
+      host: "sol",
+      username: "me",
+      port: 2222,
+      absolutePath: "/work/project/src/index.ts",
+      isFile: true,
+      projectRoot: "/work/project",
+    });
     expect(state.run).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(state.toastAdd).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "error",
+          title: "Could not open in Zed",
+          description: expect.stringContaining("me@sol:2222"),
+        }),
+      ),
+    );
+  });
+
+  it("shows an error toast from the picker when opening a remote editor fails", async () => {
+    await using fixture = await setup();
+    const { renderPicker, primaryButton, click } = fixture;
+    state.remote = {
+      mode: "remote-links",
+      host: { kind: "ssh-alias", host: "sol", port: 2222 },
+    };
+    state.clientEditors = ["zed"];
+    state.openRemote.mockResolvedValueOnce(false);
+    await renderPicker(editors, false, {
+      openInCwd: "/work/project/notes.md",
+      openInCwdIsFile: true,
+      openInProjectRoot: "/work/project",
+    });
+
+    await click(primaryButton());
+    expect(state.openRemote).toHaveBeenCalledExactlyOnceWith({
+      editor: "zed",
+      host: "sol",
+      port: 2222,
+      absolutePath: "/work/project/notes.md",
+      isFile: true,
+      projectRoot: "/work/project",
+    });
+    expect(state.toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        title: "Could not open in Zed",
+        description: expect.stringContaining("sol:2222"),
+      }),
+    );
+    expect(state.markHintSeen).not.toHaveBeenCalled();
   });
 
   it("explains why a phone or tablet browser has no editor to open", async () => {
@@ -259,7 +351,7 @@ describe("remote editor links", () => {
       ]),
     );
     expect(menuItems()[0]!.getAttribute("aria-disabled")).toBe("true");
-    expect(state.openUrl).not.toHaveBeenCalled();
+    expect(state.openRemote).not.toHaveBeenCalled();
   });
 });
 

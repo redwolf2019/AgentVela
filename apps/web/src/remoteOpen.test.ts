@@ -8,9 +8,9 @@ import {
 } from "@t3tools/client-runtime/connection";
 import { buildRemoteOpenUrl, EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import { remoteFallbackEditors, resolveRemoteOpenState } from "./remoteOpen";
+import { openRemoteEditor, remoteFallbackEditors, resolveRemoteOpenState } from "./remoteOpen";
 
 const environmentId = EnvironmentId.make("environment-1");
 
@@ -22,14 +22,24 @@ const primaryTarget = (httpBaseUrl: string) =>
     wsBaseUrl: httpBaseUrl.replace("http", "ws"),
   });
 
-const sshRoute = (target: { readonly alias: string; readonly username: string | null }) => ({
+const sshRoute = (target: {
+  readonly alias: string;
+  readonly hostname?: string;
+  readonly username: string | null;
+  readonly port?: number | null;
+}) => ({
   target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
   profile: Option.some(
     new SshConnectionProfile({
       connectionId: "ssh-1",
       environmentId,
       label: "sol",
-      target: { ...target, hostname: "sol.tail1234.ts.net", port: null },
+      target: {
+        alias: target.alias,
+        username: target.username,
+        hostname: target.hostname ?? "sol.tail1234.ts.net",
+        port: target.port ?? null,
+      },
     }),
   ),
 });
@@ -231,6 +241,78 @@ describe("resolveRemoteOpenState", () => {
       buildRemoteOpenUrl({ editor: "zed", ...state.host, absolutePath: "/work/project" }),
     ).toBe("zed://ssh/sol-alias/work/project");
   });
+
+  it("preserves non-default SSH ports and falls back to hostname when alias is blank", () => {
+    const customPort = resolveRemoteOpenState({
+      target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
+      routes: [sshRoute({ alias: "  ", hostname: "2001:db8::1", username: "me", port: 2222 })],
+      isDesktopRenderer: true,
+      remoteOpenTargets: TAILSCALE_TARGETS,
+      hostEnvironmentId: null,
+    });
+    expect(customPort).toEqual({
+      mode: "remote-links",
+      host: { kind: "ssh-alias", host: "2001:db8::1", username: "me", port: 2222 },
+    });
+
+    const defaultPort = resolveRemoteOpenState({
+      target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
+      routes: [sshRoute({ alias: "sol", username: null, port: 22 })],
+      isDesktopRenderer: true,
+      remoteOpenTargets: TAILSCALE_TARGETS,
+      hostEnvironmentId: null,
+    });
+    expect(defaultPort).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } });
+
+    const advertisedPort = resolveRemoteOpenState({
+      target: new RelayConnectionTarget({ environmentId, label: "sol" }),
+      routes: [],
+      isDesktopRenderer: false,
+      remoteOpenTargets: [
+        { kind: "tailscale", host: "sol.tail1234.ts.net", username: "me", port: 2200 },
+      ],
+      hostEnvironmentId: null,
+    });
+    expect(advertisedPort).toEqual({
+      mode: "remote-links",
+      host: { kind: "tailscale", host: "sol.tail1234.ts.net", username: "me", port: 2200 },
+    });
+  });
+
+  it("handles malformed SSH aliases without emitting empty hosts or usernames", () => {
+    expect(
+      resolveRemoteOpenState({
+        target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
+        routes: [sshRoute({ alias: "@sol", username: null })],
+        isDesktopRenderer: true,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+      }),
+    ).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } });
+
+    expect(
+      resolveRemoteOpenState({
+        target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
+        routes: [sshRoute({ alias: "me@", hostname: "sol.example.com", username: null })],
+        isDesktopRenderer: true,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+      }),
+    ).toEqual({
+      mode: "remote-links",
+      host: { kind: "ssh-alias", host: "sol.example.com", username: "me" },
+    });
+
+    expect(
+      resolveRemoteOpenState({
+        target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
+        routes: [sshRoute({ alias: " me @ sol ", username: null })],
+        isDesktopRenderer: true,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+      }),
+    ).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "sol", username: "me" } });
+  });
 });
 
 describe("remoteFallbackEditors", () => {
@@ -314,13 +396,19 @@ describe("buildRemoteOpenUrl", () => {
     expect(new URL(url ?? "").searchParams.get("windowId")).toBe("_blank");
   });
 
-  it("drops the Windows drive letter for Zed", () => {
+  it("normalizes Windows drive paths for Zed", () => {
     expect(
       buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "C:\\Users\\theo" }),
     ).toBe("zed://ssh/sol/Users/theo");
     expect(buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "/C:/project" })).toBe(
-      "zed://ssh/sol/C%3A/project",
+      "zed://ssh/sol/project",
     );
+    expect(
+      buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "D:\\repo\\file.ts" }),
+    ).toBe("zed://ssh/sol/D:/repo/file.ts");
+    expect(
+      buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "/D:/repo/file.ts" }),
+    ).toBe("zed://ssh/sol/D:/repo/file.ts");
   });
 
   it("adds a file position only for confirmed VS Code-family file targets", () => {
@@ -351,6 +439,97 @@ describe("buildRemoteOpenUrl", () => {
         }),
         `${editor}, isFile=${isFile}`,
       ).toBe(expected);
+    }
+  });
+});
+
+describe("openRemoteEditor", () => {
+  it("delegates to desktopBridge.openRemoteEditor when available", async () => {
+    const bridgeOpen = vi.fn(async () => true);
+    vi.stubGlobal("window", { desktopBridge: { openRemoteEditor: bridgeOpen } });
+    try {
+      await expect(
+        openRemoteEditor({
+          editor: "zed",
+          host: "sol",
+          username: "me",
+          port: 2222,
+          absolutePath: "/work/project/src/index.ts",
+          isFile: true,
+          line: 14,
+          column: 2,
+          projectRoot: "/work/project",
+        }),
+      ).resolves.toBe(true);
+      expect(bridgeOpen).toHaveBeenCalledExactlyOnceWith({
+        editor: "zed",
+        host: "sol",
+        username: "me",
+        port: 2222,
+        absolutePath: "/work/project/src/index.ts",
+        isFile: true,
+        line: 14,
+        column: 2,
+        projectRoot: "/work/project",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("falls back to desktopBridge.openExternal when openRemoteEditor is unavailable", async () => {
+    const openExternal = vi.fn(async () => true);
+    vi.stubGlobal("window", { desktopBridge: { openExternal } });
+    try {
+      await expect(
+        openRemoteEditor({
+          editor: "zed",
+          host: "sol",
+          port: 2222,
+          absolutePath: "/work/project/src/index.ts",
+          isFile: true,
+          line: 10,
+        }),
+      ).resolves.toBe(true);
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith(
+        "zed://ssh/sol:2222/work/project/src/index.ts:10",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("omits blank optional fields and rejects unsafe SSH authorities before invoking desktopBridge", async () => {
+    const bridgeOpen = vi.fn(async () => true);
+    vi.stubGlobal("window", { desktopBridge: { openRemoteEditor: bridgeOpen } });
+    try {
+      await expect(
+        openRemoteEditor({
+          editor: "zed",
+          host: " sol ",
+          username: "   ",
+          port: 22,
+          absolutePath: "/work/app.ts",
+          projectRoot: "   ",
+        }),
+      ).resolves.toBe(true);
+      expect(bridgeOpen).toHaveBeenCalledExactlyOnceWith({
+        editor: "zed",
+        host: "sol",
+        absolutePath: "/work/app.ts",
+      });
+
+      bridgeOpen.mockClear();
+      await expect(
+        openRemoteEditor({
+          editor: "zed",
+          host: "-oProxyCommand=id",
+          absolutePath: "/work/app.ts",
+        }),
+      ).resolves.toBe(false);
+      expect(bridgeOpen).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });
